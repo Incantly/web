@@ -18,14 +18,14 @@ const navLinkClass = 'text-foreground no-underline underline-offset-4 transition
 export function SiteHeader({ current }: { current?: 'home' | 'pricing' }) {
   const home = current === 'home'
   return (
-    <header className="flex min-h-[4.75rem] items-center justify-between gap-4 bg-canvas px-[clamp(1.25rem,4vw,5.5rem)] pb-4 pt-[max(1rem,env(safe-area-inset-top))]">
+    <header className="flex min-h-[4.75rem] items-center justify-between gap-2 bg-canvas px-[clamp(1rem,4vw,5.5rem)] pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:gap-4">
       <Link className="flex min-h-11 flex-none items-center gap-2 whitespace-nowrap font-display text-[clamp(1.45rem,2vw,1.8rem)] tracking-[-0.055em] text-foreground no-underline" href={home ? '#top' : '/'} aria-label="Incantly home">
         <Image src="/incantly-logo.svg" alt="" width={24} height={33} className="h-[1.75rem] w-auto" aria-hidden="true" /> incantly
       </Link>
 
-      <nav className="hidden items-center gap-[clamp(1.5rem,2.8vw,2.5rem)] text-[0.875rem] lg:flex" aria-label="Primary navigation">
-        {sections.map((section) => <Link key={section.hash} className={navLinkClass} href={home ? section.hash : `/${section.hash}`}>{section.label}</Link>)}
-        <Link className={navLinkClass} href="/pricing" aria-current={current === 'pricing' ? 'page' : undefined}>Pricing</Link>
+      <nav className="flex items-center gap-[clamp(1.5rem,2.8vw,2.5rem)] text-[0.875rem]" aria-label="Primary navigation">
+        {sections.map((section) => <Link key={section.hash} className={`hidden lg:inline ${navLinkClass}`} href={home ? section.hash : `/${section.hash}`}>{section.label}</Link>)}
+        <Link className={`inline-flex min-h-11 items-center ${navLinkClass}`} href="/pricing" aria-current={current === 'pricing' ? 'page' : undefined}>Pricing</Link>
       </nav>
 
       <div className="flex flex-none items-center gap-2 sm:gap-3">

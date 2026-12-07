@@ -207,7 +207,7 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
                 style={{ '--incantly-document-background': 'transparent', '--incantly-document-surface': 'transparent', '--incantly-document-padding-block': 'clamp(1rem, 3vw, 2rem)', '--incantly-document-content-width': '46rem' } as CSSProperties}>
                 <div className="incantly-document-editor__content">
                   <div className="ProseMirror" key={scene.noteId}>
-                    <h1>{scene.title}</h1>
+                    <h3 style={{ fontSize: 'clamp(1.875rem, 1.4rem + 2vw, 2.5rem)', letterSpacing: '-0.02em' }}>{scene.title}</h3>
                     {scene.body}
                     <VizBlock key={scene.kind} kind={scene.kind} state={shownVisual} update={update} onVisualize={visualize} prompt={scene.prompt} />
                   </div>
