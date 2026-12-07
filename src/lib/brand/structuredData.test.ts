@@ -12,14 +12,17 @@ describe('home structured data', () => {
     expect(byType('WebSite')).toMatchObject({ name: 'Incantly', publisher: { '@id': 'https://www.incantly.xyz/#organization' } })
   })
 
-  it('lists the contact address and leaves out details that are not known yet', () => {
+  it('lists the contact address, official social profiles, and leaves out unknown details', () => {
     const organization = byType('Organization')
     expect(organization.contactPoint).toEqual([
       { '@type': 'ContactPoint', contactType: 'customer support', email: 'team@incantly.xyz' },
       { '@type': 'ContactPoint', contactType: 'privacy', email: 'team@incantly.xyz' },
     ])
+    expect(organization.sameAs).toEqual([
+      'https://x.com/Incantly',
+      'https://www.linkedin.com/company/incantly/',
+    ])
     expect(organization).not.toHaveProperty('address')
-    expect(organization).not.toHaveProperty('sameAs')
   })
 
   it('escapes < so the JSON cannot close its script tag', () => {

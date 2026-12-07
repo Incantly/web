@@ -28,4 +28,7 @@ export function pageMetadata({ title, description, path }: { title: string; desc
 export const noIndex: Metadata = { robots: { index: false, follow: false } }
 
 /** Incantly's official profiles elsewhere (LinkedIn, X, Instagram…). Search engines use them to tie the brand together. */
-export const socialProfiles: string[] = []
+export const socialProfiles: string[] = [
+  'https://x.com/Incantly',
+  'https://www.linkedin.com/company/incantly/',
+]
