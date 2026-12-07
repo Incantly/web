@@ -115,7 +115,9 @@ export function generationStateCopy(state: GenerationState, progress?: Generatio
     case 'EXPIRED':
       return 'Expired'
     case 'AWAITING_CLARIFICATION':
-      return 'Paused'
+      return 'Needs clarification'
+    case 'AWAITING_OUTLINE_APPROVAL':
+      return 'Waiting for outline approval'
     default:
       return 'Working…'
   }
@@ -137,12 +139,36 @@ export function artifactStatusCopy(status: ArtifactStatus): string {
 
 /** Plain words for an artifact's type. */
 export function artifactTypeCopy(type: ArtifactType): string {
-  return type === 'QUIZ' ? 'Quiz' : 'Flashcard deck'
+  switch (type) {
+    case 'QUIZ':
+      return 'Quiz'
+    case 'FLASHCARD_DECK':
+      return 'Flashcard deck'
+    case 'STUDY_GUIDE':
+      return 'Study guide'
+    case 'ROADMAP':
+      return 'Roadmap'
+    case 'LESSON_PLAN':
+      return 'Lesson plan'
+  }
 }
 
-/** Where an artifact opens for taking or review: the existing quiz or deck view. */
-export function artifactOpenView(artifact: Pick<Artifact, 'id' | 'type'>): `quiz:${string}` | `deck:${string}` {
-  return artifact.type === 'QUIZ' ? `quiz:${artifact.id}` : `deck:${artifact.id}`
+/** Where an artifact opens for taking, reviewing, or reading. */
+export function artifactOpenView(
+  artifact: Pick<Artifact, 'id' | 'type'>,
+): `quiz:${string}` | `deck:${string}` | `guide:${string}` | `roadmap:${string}` | `lesson:${string}` {
+  switch (artifact.type) {
+    case 'QUIZ':
+      return `quiz:${artifact.id}`
+    case 'FLASHCARD_DECK':
+      return `deck:${artifact.id}`
+    case 'STUDY_GUIDE':
+      return `guide:${artifact.id}`
+    case 'ROADMAP':
+      return `roadmap:${artifact.id}`
+    case 'LESSON_PLAN':
+      return `lesson:${artifact.id}`
+  }
 }
 
 /**
@@ -220,8 +246,9 @@ export const DEFAULT_QUIZ_PREFERENCES: QuizPreferencesForm = {
 
 /** The preferences for the generation request: trimmed, clamped, and defaulted like the server. */
 export function buildQuizPreferences(form: QuizPreferencesForm): QuizPreferencesInput {
-  const title = form.title.trim()
-  const topic = form.topic.trim()
+  const title = form.title.trim().slice(0, 120)
+  const rawTopic = form.topic.trim().slice(0, 200)
+  const topic = rawTopic.length >= 2 ? rawTopic : ''
   const language = form.language.trim() || 'en'
   const itemCount = Math.min(QUIZ_ITEM_COUNT_MAX, Math.max(QUIZ_ITEM_COUNT_MIN, Math.round(form.itemCount) || QUIZ_ITEM_COUNT_MIN))
   const optionCount = Math.min(QUIZ_OPTION_COUNT_MAX, Math.max(QUIZ_OPTION_COUNT_MIN, Math.round(form.optionCount) || QUIZ_OPTION_COUNT_MIN))

@@ -11,7 +11,6 @@ import {
 import { Editor, type FocusPosition } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { isChangeOrigin } from '@tiptap/extension-collaboration'
-import { flushFigures } from '@incantly/tiptap'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import {
   createDocument,
@@ -21,7 +20,6 @@ import {
   type IncantlyDocument,
 } from '@incantly/canvas-core/document'
 import { incantlyDocumentToProseMirror, type DocumentAdapterIssue } from './conversion'
-import { hydrateFigures } from './figures'
 import type * as Y from 'yjs'
 import { createIncantlyDocumentExtensions } from './schema/index'
 import { DocumentEditorProvider } from './DocumentEditorContext'
@@ -240,9 +238,6 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
       },
       getDocument() {
         const activeEditor = liveEditor()
-        // The SDK contract: learner values and teaching position pending in figure node views
-        // are written to the nodes before the document is read.
-        if (activeEditor) flushFigures(activeEditor)
         return activeEditor ? cloneDocument(currentDocumentRef.current) : null
       },
       replaceDocument(document: IncantlyDocument, options: ReplaceDocumentOptions = {}) {
@@ -256,7 +251,6 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
           replaceEditorDocument(activeEditor, prepared.document)
           currentDocumentRef.current = prepared.document
           checkpointTrackerRef.current.markCheckpoint()
-          void hydrateFigures(activeEditor).catch(() => undefined)
           if (prepared.issues.length) callbacksRef.current.onValidationIssue?.(prepared.issues, activeEditor)
           if (options.emitChange) {
             const event: CanonicalDocumentChangeEvent = {
@@ -286,9 +280,6 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
     if (initialRef.current?.issues.length)
       callbacksRef.current.onValidationIssue?.(initialRef.current.issues, editor)
     callbacksRef.current.onReady?.(editor, apiRef.current)
-    // Hydration writes a device-local fragment reference into the node: on a live editor that
-    // would write into the shared room, so live notes warm the figure store instead.
-    if (!collaborationRef.current) void hydrateFigures(editor).catch(() => undefined)
   }, [editor])
 
   useEffect(() => {
@@ -317,7 +308,6 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
       replaceEditorDocument(editor, prepared.document)
       currentDocumentRef.current = prepared.document
       checkpointTrackerRef.current.markCheckpoint()
-      void hydrateFigures(editor).catch(() => undefined)
       if (prepared.issues.length) callbacksRef.current.onValidationIssue?.(prepared.issues, editor)
     } catch (error) {
       reportError(error, 'controlled-update')

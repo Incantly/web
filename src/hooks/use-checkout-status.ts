@@ -43,6 +43,6 @@ export function useCheckoutStatus(): CheckoutStatus {
 
   if (!intentId) return { kind: 'missing' }
   if (active && data) return { kind: 'active', planName: data.plan === 'MAX' ? 'Max' : 'Pro' }
-  if (intent.isError || data?.state === 'FAILED' || data?.state === 'EXPIRED') return { kind: 'failed' }
+  if (intent.isError || data?.state === 'FAILED' || data?.state === 'EXPIRED' || data?.state === 'SUPERSEDED') return { kind: 'failed' }
   return patient ? { kind: 'confirming' } : { kind: 'slow' }
 }

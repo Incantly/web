@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
 import { assetsApi } from '../../../lib/api/assets'
+import { safeExternalUrl } from '../../../lib/security/safeUrl'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { EvidenceDto, IndexStatusDto } from '../../../lib/api/context'
 import { groupEvidence, indexBadge, locatorLabel, previewBanners, youtubeLink } from './contextModel'
@@ -43,8 +44,10 @@ async function openEvidence(item: EvidenceDto, target: EvidenceTarget): Promise<
   const tab = window.open('', '_blank')
   try {
     const { url } = await assetsApi.download(citation.assetId)
-    if (tab) { tab.opener = null; tab.location.href = url + fragment; return null }
-    return window.open(url + fragment, '_blank', 'noopener,noreferrer') ? null : 'Your browser blocked the new tab. Allow pop-ups to open the file.'
+    const targetUrl = safeExternalUrl(url)
+    if (!targetUrl) { tab?.close(); return 'This file link is invalid.' }
+    if (tab) { tab.opener = null; tab.location.href = targetUrl + fragment; return null }
+    return window.open(targetUrl + fragment, '_blank', 'noopener,noreferrer') ? null : 'Your browser blocked the new tab. Allow pop-ups to open the file.'
   } catch (cause) {
     tab?.close()
     return apiErrorMessage(cause)

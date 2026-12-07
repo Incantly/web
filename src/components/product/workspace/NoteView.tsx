@@ -34,9 +34,6 @@ import { useNotes } from '@/hooks/use-notes'
 import { useNotifications } from '@/hooks/use-notifications'
 import { useSelectionPresence } from '@/hooks/use-selection-presence'
 import { useNoteSuggestions } from '@/hooks/use-note-suggestions'
-import { useSimulationFigure } from '@/hooks/use-simulations'
-import { CHAT_SIMULATION_EVENT, hideSimulationPlaceholder, showSimulationPlaceholder, updateSimulationPlaceholder, type ChatSimulationDetail } from '@/lib/document-editor/simulationPlaceholder'
-import { FigureChangePopup } from './FigureChangePopup'
 import { useHeaderFooter } from '@/hooks/use-header-footer'
 import { usePageSetup } from '@/hooks/use-page-setup'
 import { useNoteExport } from '@/hooks/use-note-export'
@@ -325,41 +322,8 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   const [editor, setEditor] = useState<Editor | null>(null)
   const review = useNoteSuggestions(noteId, session, editor)
   const selectionToChat = useAddSelectionToChat(noteId, session)
-  const simulation = useSimulationFigure(noteId, session, editor)
   // Remote carets and selections render once both the editor and the room exist.
   useSelectionPresence(editor, room)
-  // An assistant run generating into this note draws its progress here, at the end where the
-  // figure will attach. Other notes' jobs are ignored; a reload drops the widget anyway.
-  useEffect(() => {
-    const shown = new Set<string>()
-    const onChatSimulation = (event: Event) => {
-      const detail = (event as CustomEvent<ChatSimulationDetail>).detail
-      if (!detail || detail.noteId !== noteId) return
-      const live = editorRef.current
-      if (!live || live.isDestroyed) return
-      const key = `chat:${detail.jobId}`
-      if (detail.phase === 'hide') {
-        if (!shown.delete(key)) return
-        hideSimulationPlaceholder(live, key, false)
-        return
-      }
-      if (!shown.has(key)) {
-        shown.add(key)
-        showSimulationPlaceholder(live, {
-          key,
-          anchorNodeId: null,
-          label: detail.label,
-          energy: detail.energy,
-          onRetry: () => {},
-          onDismiss: () => {},
-        })
-        return
-      }
-      updateSimulationPlaceholder(live, key, detail.label, detail.energy)
-    }
-    window.addEventListener(CHAT_SIMULATION_EVENT, onChatSimulation)
-    return () => window.removeEventListener(CHAT_SIMULATION_EVENT, onChatSimulation)
-  }, [noteId])
   const [missingBlock, setMissingBlock] = useState(false)
   // Jump to a cited passage once the editor (re)loads; the nonce repeats a jump to the same block.
   useEffect(() => {
@@ -462,10 +426,9 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
             className={handoff.hideIncoming ? 'invisible absolute inset-x-0 top-0' : undefined}
             onReady={(ready) => { editorRef.current = ready; setEditor(ready); setEditorReady((value) => value + 1); handoff.onReady(editorKey); if (liveNote.binding) liveNote.onEditorReady(ready) }}
             onChange={(document, event) => { if (!session.live) session.record({ mode: event.mode, operations: event.operations, document }) }}>
-            <DocumentBubbleToolbar leading={(current) => <><DocumentToolbarAction label="Add to chat" onRun={() => void selectionToChat.addToChat(current)}><AppIcon name="sparkles" className="size-4" /><span>Add to chat</span></DocumentToolbarAction><DocumentToolbarAction label="Generate simulation" onRun={() => simulation.generate(current)}><AppIcon name="play" className="size-4" /><span>Generate simulation</span></DocumentToolbarAction></>} /><DocumentSlashMenu items={incantlySlashMenuItems} /><TableHandle /><TableSelectionOverlay showResizeHandles cellMenu={WorkspaceTableCellMenu} /><TableExtendRowColumnButtons /><DocumentFileUploads afterUpload={libraryFollowUp} /><DocumentFindBar open={findOpen} onOpenChange={setFindOpen} showToggle={false} />
+            <DocumentBubbleToolbar leading={(current) => <DocumentToolbarAction label="Add to chat" onRun={() => void selectionToChat.addToChat(current)}><AppIcon name="sparkles" className="size-4" /><span>Add to chat</span></DocumentToolbarAction>} /><DocumentSlashMenu items={incantlySlashMenuItems} /><TableHandle /><TableSelectionOverlay showResizeHandles cellMenu={WorkspaceTableCellMenu} /><TableExtendRowColumnButtons /><DocumentFileUploads afterUpload={libraryFollowUp} /><DocumentFindBar open={findOpen} onOpenChange={setFindOpen} showToggle={false} />
           </DocumentEditor>
           </div>
-          <FigureChangePopup editor={editor} session={session} />
           <NoteSuggestionsBar review={review} />
       </div>
     </> : null}

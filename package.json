@@ -21,8 +21,6 @@
     "@floating-ui/react": "^0.27.20",
     "@incantly/canvas-core": "file:vendor/incantly-canvas-core-0.3.0.tgz",
     "@incantly/canvas-react": "0.3.0",
-    "@incantly/core": "0.2.0",
-    "@incantly/tiptap": "0.2.0",
     "@liveblocks/client": "^3.24.5",
     "@liveblocks/yjs": "3.24.5",
     "@next/env": "16.3.8",

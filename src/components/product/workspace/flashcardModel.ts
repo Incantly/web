@@ -67,6 +67,11 @@ export function dueQueueCopy(remaining: number, reviewed: number, hasMore: boole
   return hasMore ? `${head} (more loading)` : head
 }
 
+/** Replaces `[[c1]]` cloze markers with visual underscores for compact list rows. */
+export function formatClozePlainText(front: string): string {
+  return front.replace(/\[\[[^\]]+\]\]/g, '____')
+}
+
 /** Splits a front on its `[[c1]]` cloze marker into text and blank runs (render the blank as a gap, never HTML). */
 export function splitCloze(front: string): ({ kind: 'text'; text: string } | { kind: 'blank'; id: string })[] {
   const runs: ({ kind: 'text'; text: string } | { kind: 'blank'; id: string })[] = []

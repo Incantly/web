@@ -228,7 +228,7 @@ function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify,
   onClarify: ReturnType<typeof useAssistantChat>['clarify']
   onRevealed: (id: string) => void
   onApproval: (turn: AssistantTurn, toolCallId: string, decision: 'approve' | 'reject') => void
-  onAnswer: (turn: AssistantTurn, option: Pick<RunClarifyOption, 'option' | 'figureId'>) => void
+  onAnswer: (turn: AssistantTurn, option: Pick<RunClarifyOption, 'option'>) => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -324,7 +324,7 @@ function StepsDisclosure({ steps }: { steps: ActivityStep[] }) {
   </details>
 }
 
-function AssistantReply(props: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option' | 'figureId'>) => void }) {
+function AssistantReply(props: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
   const { turn } = props
   const live = turn.state === 'sending' || turn.state === 'running'
   return <>
@@ -333,7 +333,7 @@ function AssistantReply(props: { turn: AssistantTurn; lookup: Lookup; onRetry: (
   </>
 }
 
-function ReplyBody({ turn, lookup, onRetry, onClarify, onRevealed, onApproval, onAnswer }: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option' | 'figureId'>) => void }) {
+function ReplyBody({ turn, lookup, onRetry, onClarify, onRevealed, onApproval, onAnswer }: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
   if (turn.state === 'sending' || turn.state === 'running') return <div className="space-y-3">
     {turn.steps?.length ? <StepList steps={turn.steps} /> : null}
     <LiveSources turn={turn} lookup={lookup} />
@@ -427,9 +427,12 @@ function Inline({ nodes, idPrefix, onCite }: { nodes: InlineNode[]; idPrefix: st
  */
 function TeX({ tex, display = false }: { tex: string; display?: boolean }) {
   const html = useMemo(() => katex.renderToString(tex, { throwOnError: false, displayMode: display, output: 'htmlAndMathml' }), [tex, display])
-  return display
-    ? <div className="overflow-x-auto py-1" dangerouslySetInnerHTML={{ __html: html }} />
-    : <span dangerouslySetInnerHTML={{ __html: html }} />
+  if (display) {
+    // eslint-disable-next-line incantly/no-raw-html-injection -- KaTeX renderToString output with trust: false
+    return <div className="overflow-x-auto py-1" dangerouslySetInnerHTML={{ __html: html }} />
+  }
+  // eslint-disable-next-line incantly/no-raw-html-injection -- KaTeX renderToString output with trust: false
+  return <span dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 const headingClass = { 1: 'font-display text-lg leading-snug', 2: 'font-display text-base leading-snug', 3: 'text-[0.9375rem] font-semibold' } as const
@@ -522,14 +525,14 @@ function ApprovalCard({ approval, busy, disabled, onDecide }: { approval: Pendin
   </div>
 }
 
-const clarifyIcon: Record<RunClarifyOption['option'], IconName> = { answer_in_chat: 'quote', edit_note: 'edit', generate_simulation: 'sparkles', change_figure: 'document' }
+const clarifyIcon: Record<RunClarifyOption['option'], IconName> = { answer_in_chat: 'quote', edit_note: 'edit' }
 
 /**
  * The run's waiting choice, inline in the thread (never a modal): one stacked button per server
  * option. One pick disables the card and the same run resumes; Stop in the composer below
  * dismisses it. Server labels render as text; descriptions stay off for a compact card.
  */
-function ClarifyCard({ turn, onAnswer }: { turn: AssistantTurn; onAnswer: (option: Pick<RunClarifyOption, 'option' | 'figureId'>) => void }) {
+function ClarifyCard({ turn, onAnswer }: { turn: AssistantTurn; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
   const clarification = turn.clarification!
   const busy = turn.clarifying !== undefined
   const group = useRef<HTMLDivElement>(null)

@@ -5,18 +5,22 @@ import { ArtifactsProvider } from './artifacts/ArtifactsProvider'
 import { AssistantProvider } from './assistant/AssistantProvider'
 import { BillingProvider } from './billing/BillingProvider'
 import { CommentsProvider } from './comments/CommentsProvider'
+import { EntitlementsProvider } from './entitlements/EntitlementsProvider'
 import { FlashcardsProvider } from './flashcards/FlashcardsProvider'
 import { ImportsProvider } from './imports/ImportsProvider'
+import { LessonPlansProvider } from './lesson-plans/LessonPlansProvider'
 import { LibraryProvider } from './library/LibraryProvider'
 import { LiveCollabProvider } from './live-collab/LiveCollabProvider'
 import { NavigationProvider } from './navigation/NavigationProvider'
 import { NoteBindingsProvider } from './note-bindings/NoteBindingsProvider'
 import { QuizProvider } from './quiz/QuizProvider'
+import { RoadmapsProvider } from './roadmaps/RoadmapsProvider'
 import { NotesProvider } from './notes/NotesProvider'
 import { NotificationsProvider } from './notifications/NotificationsProvider'
 import { SharedNotesProvider } from './shared-notes/SharedNotesProvider'
 import { SharingProvider } from './sharing/SharingProvider'
 import { SpacesProvider } from './spaces/SpacesProvider'
+import { StudyGuidesProvider } from './study-guides/StudyGuidesProvider'
 import { TrashProvider } from './trash/TrashProvider'
 import { WorkspaceUIProvider } from './workspace-ui/WorkspaceUIProvider'
 
@@ -32,6 +36,9 @@ export function WorkspaceProviders({ children }: { children: ReactNode }) {
       <QuizProvider>
       <FlashcardsProvider>
       <ArtifactsProvider>
+      <StudyGuidesProvider>
+      <RoadmapsProvider>
+      <LessonPlansProvider>
       <SpacesProvider>
         <NotesProvider>
           <TrashProvider>
@@ -43,7 +50,11 @@ export function WorkspaceProviders({ children }: { children: ReactNode }) {
                       <LibraryProvider>
                         <NoteBindingsProvider>
                           <ImportsProvider>
-                            <AssistantProvider><BillingProvider>{children}</BillingProvider></AssistantProvider>
+                            <AssistantProvider>
+                              <BillingProvider>
+                                <EntitlementsProvider>{children}</EntitlementsProvider>
+                              </BillingProvider>
+                            </AssistantProvider>
                           </ImportsProvider>
                         </NoteBindingsProvider>
                       </LibraryProvider>
@@ -55,6 +66,9 @@ export function WorkspaceProviders({ children }: { children: ReactNode }) {
           </TrashProvider>
         </NotesProvider>
       </SpacesProvider>
+      </LessonPlansProvider>
+      </RoadmapsProvider>
+      </StudyGuidesProvider>
       </ArtifactsProvider>
       </FlashcardsProvider>
       </QuizProvider>

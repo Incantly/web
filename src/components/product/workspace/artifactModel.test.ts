@@ -95,9 +95,9 @@ describe('generation progress copy', () => {
   })
 
   it('reads the failure code and published version id from the wire shapes', () => {
-    expect(generationFailureCode(generation({ state: 'FAILED', failureCode: 'ARTIFACT_TOO_FEW_VALID_ITEMS' as unknown as Record<string, never> }))).toBe('ARTIFACT_TOO_FEW_VALID_ITEMS')
+    expect(generationFailureCode(generation({ state: 'FAILED', failureCode: 'ARTIFACT_TOO_FEW_VALID_ITEMS' }))).toBe('ARTIFACT_TOO_FEW_VALID_ITEMS')
     expect(generationFailureCode(generation({ state: 'GENERATING' }))).toBeNull()
-    expect(generationVersionId(generation({ state: 'COMPLETED', versionId: 'v_2' as unknown as Record<string, never> }))).toBe('v_2')
+    expect(generationVersionId(generation({ state: 'COMPLETED', versionId: 'v_2' }))).toBe('v_2')
     expect(generationVersionId(generation())).toBeNull()
   })
 
@@ -121,11 +121,17 @@ describe('artifact status and type copy', () => {
   it('maps every artifact type to plain words', () => {
     expect(artifactTypeCopy('QUIZ')).toBe('Quiz')
     expect(artifactTypeCopy('FLASHCARD_DECK')).toBe('Flashcard deck')
+    expect(artifactTypeCopy('STUDY_GUIDE')).toBe('Study guide')
+    expect(artifactTypeCopy('ROADMAP')).toBe('Roadmap')
+    expect(artifactTypeCopy('LESSON_PLAN')).toBe('Lesson plan')
   })
 
-  it('opens quizzes in the quiz view and decks in the deck view', () => {
+  it('opens each artifact type in its matching view', () => {
     expect(artifactOpenView({ id: 'art_1', type: 'QUIZ' })).toBe('quiz:art_1')
     expect(artifactOpenView({ id: 'deck_1', type: 'FLASHCARD_DECK' })).toBe('deck:deck_1')
+    expect(artifactOpenView({ id: 'sg_1', type: 'STUDY_GUIDE' })).toBe('guide:sg_1')
+    expect(artifactOpenView({ id: 'rm_1', type: 'ROADMAP' })).toBe('roadmap:rm_1')
+    expect(artifactOpenView({ id: 'lp_1', type: 'LESSON_PLAN' })).toBe('lesson:lp_1')
   })
 
   it('reads the list cursor as an opaque string', () => {

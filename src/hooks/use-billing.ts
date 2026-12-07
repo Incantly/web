@@ -6,6 +6,7 @@ import { createFeatureContext, useFeatureContext } from '@/components/product/fe
 import { useCurrentUser } from '@/components/product/SessionGate'
 import { offersUpgrade, paysThroughBilling, planLabel, planName, planStatus, refundMessage, usageReset, usageValue } from '@/components/product/workspace/billingModel'
 import { billingApi, billingKeys, type Subscription } from '@/lib/api/billing'
+import { safeExternalUrl } from '@/lib/security/safeUrl'
 import { apiErrorMessage, isApiError } from '@/lib/api/errors'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import { poll } from '@/lib/api/poll'
@@ -88,7 +89,11 @@ export function useBillingState(): BillingValue {
 
   const manageBilling = useCallback(() => {
     // A fresh link per click, opened at once and never kept.
-    void run(async () => { window.location.assign((await billingApi.portal()).url) })
+    void run(async () => {
+      const target = safeExternalUrl((await billingApi.portal()).url, { allowHttp: false })
+      if (!target) throw new Error('Billing portal returned an invalid URL.')
+      window.location.assign(target)
+    })
   }, [run])
 
   const cancel = useCallback(() => {
