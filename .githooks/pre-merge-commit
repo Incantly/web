@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+# Blocks merging any branch other than `staging` into `main`.
+branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+if [ "$branch" = "main" ]; then
+  merge_msg="$(cat .git/MERGE_MSG 2>/dev/null || true)"
+  case "$merge_msg" in
+    *"branch 'staging'"*|*"branch 'origin/staging'"*|*"Merge 'staging'"*|*"Merge remote-tracking branch 'origin/staging'"*)
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Direct merges into 'main' are only permitted from 'staging'." >&2
+      echo "Merge your branch into 'staging' first, test it there, then promote 'staging' -> 'main' via PR." >&2
+      exit 1
+      ;;
+  esac
+fi

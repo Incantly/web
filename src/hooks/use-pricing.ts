@@ -8,6 +8,7 @@ import {
   type CardAction, type ChangeConfirmation, type ComparisonSection, type PlanCopy, type PlanPrice, type Visitor,
 } from '@/components/pricing/pricingModel'
 import { billingApi, billingKeys, type BillingInterval, type Plan, type PlanId, type PlanSelection, type Subscription } from '@/lib/api/billing'
+import { safeExternalUrl } from '@/lib/security/safeUrl'
 import { abortableSleep } from '@/lib/api/client'
 import { ApiError, apiErrorMessage, isApiError } from '@/lib/api/errors'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
@@ -112,8 +113,9 @@ export function usePricingState(): PricingValue {
     for (let attempt = 1; ; attempt++) {
       try {
         const intent = await billingApi.checkout(selection, key)
-        if (!intent.checkoutUrl) throw new ApiError(409, 'CHECKOUT_PENDING', null, null)
-        window.location.assign(intent.checkoutUrl)
+        const target = safeExternalUrl(intent.checkoutUrl, { allowHttp: false })
+        if (!target) throw new ApiError(409, 'CHECKOUT_PENDING', null, null)
+        window.location.assign(target)
         return
       } catch (cause) {
         if (!isApiError(cause, 'CHECKOUT_PENDING') || attempt >= CHECKOUT_PENDING_TRIES) throw cause
@@ -142,7 +144,11 @@ export function usePricingState(): PricingValue {
       })
     } else if (action.kind === 'portal') {
       // Polar's portal shows the new price and takes the confirmation; its webhooks bring the change back here.
-      void run(planId, async () => { window.location.assign((await billingApi.portal()).url) })
+      void run(planId, async () => {
+        const target = safeExternalUrl((await billingApi.portal()).url, { allowHttp: false })
+        if (!target) throw new Error('Billing portal returned an invalid URL.')
+        window.location.assign(target)
+      })
     } else if (action.kind === 'resume') {
       void run(planId, async () => { settle(await billingApi.resume()); setNotice('Your plan will keep renewing.') })
     }
@@ -157,7 +163,11 @@ export function usePricingState(): PricingValue {
   }, [run, settle])
 
   const manageBilling = useCallback(() => {
-    void run('portal', async () => { window.location.assign((await billingApi.portal()).url) })
+    void run('portal', async () => {
+      const target = safeExternalUrl((await billingApi.portal()).url, { allowHttp: false })
+      if (!target) throw new Error('Billing portal returned an invalid URL.')
+      window.location.assign(target)
+    })
   }, [run])
 
   // After "Get Pro" → sign up, the visitor lands back here with `?plan=pro&interval=year`: start that

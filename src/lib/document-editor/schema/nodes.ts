@@ -291,5 +291,5 @@ export const INCANTLY_NODE_ID_TYPES = new Set([
   'paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem',
   'checklist', 'checklistItem', 'horizontalRule', 'details', 'codeBlock', 'blockMath', 'table',
   'tableRow', 'tableHeaderCell', 'tableCell', 'image', 'fileAttachment', 'audio',
-  'videoEmbed', 'pdfEmbed', 'canvasEmbed', 'incantlyFigure', 'pageBreak',
+  'videoEmbed', 'pdfEmbed', 'canvasEmbed', 'pageBreak',
 ])

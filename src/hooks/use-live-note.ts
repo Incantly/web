@@ -12,7 +12,6 @@ import { deleteOlderRoomGenerations, discardRoomOfflineData, prepareLiveOfflineD
 import { isOfflineCopyFresh, liveDocReadiness, type OfflineCopyState } from '@/components/product/workspace/noteOpenModel'
 import type { NoteSession } from '@/components/product/workspace/useNoteSession'
 import { useLiveCollab } from '@/hooks/use-live-collab'
-import { warmFigureSources } from '@/lib/document-editor/figures'
 import { createYjsNoteBinding, openYjsRoomCopy, type CarryOverEdit, type YjsNoteBinding, type YjsRoomCopy, type YjsRoomDoc } from '@/lib/document-editor/yjsBinding'
 import { forgetNoteOpen } from '@/lib/notes/noteOpenCache'
 
@@ -286,10 +285,6 @@ export function useLiveNote(noteId: string, session: NoteSession): LiveNote {
     setRetriedBinding(shown.id)
     rejoin()
   }, [phase, shown, retriedBinding, rejoin])
-
-  // Figures render from fragments kept in this tab's memory: load them without writing the room.
-  const head = enabled ? session.document : null
-  useEffect(() => { if (head) void warmFigureSources(head) }, [head])
 
   const [liveEditor, setLiveEditor] = useState<{ editor: Editor; bindingId: number } | null>(null)
   const onEditorReady = useCallback((editor: Editor) => {

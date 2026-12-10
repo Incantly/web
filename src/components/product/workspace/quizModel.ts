@@ -95,6 +95,11 @@ export function setBlank(current: DraftAnswer, blankId: string, text: string): R
   return map
 }
 
+/** Replaces `[[b1]]` blank markers with visual underscores for plain-text display. */
+export function formatPromptDisplay(prompt: string): string {
+  return prompt.replace(/\[\[[^\]]+\]\]/g, '____')
+}
+
 /** Splits a fill-in-the-blank prompt on its `[[b1]]` markers into text and blank runs. */
 export function splitFillBlanks(prompt: string): ({ kind: 'text'; text: string } | { kind: 'blank'; id: string })[] {
   const runs: ({ kind: 'text'; text: string } | { kind: 'blank'; id: string })[] = []
@@ -120,7 +125,7 @@ export function isAnswered(question: QuizQuestionDto, value: DraftAnswer): boole
     case 'TRUE_FALSE':
       return typeof value === 'boolean'
     case 'MULTIPLE_SELECT':
-      return Array.isArray(value)
+      return Array.isArray(value) && value.length > 0
     case 'ORDERING':
       return Array.isArray(value) && value.length === (question.options ?? []).length
     case 'FILL_IN_THE_BLANK': {
@@ -146,7 +151,7 @@ export function questionTypeHint(type: QuizQuestionDto['type']): string | null {
     case 'MULTIPLE_SELECT':
       return 'Choose every answer that fits. There is no partial credit.'
     case 'SHORT_ANSWER':
-      return 'A short factual answer. Spelling close to the source counts; punctuation must match.'
+      return 'A short factual answer. Exact wording (case-insensitive) is required.'
     case 'FILL_IN_THE_BLANK':
       return 'Fill every blank. There is no partial credit.'
     case 'MATCHING':

@@ -6,6 +6,7 @@
 
 import { useId, useState, type ReactNode } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
+import { safeExternalUrl } from '../../../lib/security/safeUrl'
 
 export type CitationItem = {
   id: string
@@ -66,10 +67,11 @@ function CitationRow({ citation, index, idPrefix }: { citation: CitationItem; in
   </>
   const className = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors'
   const id = citationTargetId(idPrefix, citation.id)
-  // A paper row carries a second line (identifiers, PDF link), so the focus target wraps both.
-  const rich = Boolean(citation.meta ?? citation.pdfUrl)
-  const main = citation.href
-    ? <a id={rich ? undefined : id} href={citation.href} target="_blank" rel="noopener noreferrer" className={`${className} hover:bg-surface`}>{content}</a>
+  const href = safeExternalUrl(citation.href)
+  const pdfUrl = safeExternalUrl(citation.pdfUrl)
+  const rich = Boolean(citation.meta ?? pdfUrl)
+  const main = href
+    ? <a id={rich ? undefined : id} href={href} target="_blank" rel="noopener noreferrer" className={`${className} hover:bg-surface`}>{content}</a>
     : citation.onOpen
       ? <button id={rich ? undefined : id} type="button" onClick={citation.onOpen} className={`${className} hover:bg-surface`}>{content}</button>
       : <div id={rich ? undefined : id} tabIndex={-1} className={className}>{content}</div>
@@ -78,7 +80,7 @@ function CitationRow({ citation, index, idPrefix }: { citation: CitationItem; in
     {main}
     <div className="pb-1 pl-11 pr-2">
       {citation.meta ? <p className="break-words text-xs leading-5 text-muted">{citation.meta}</p> : null}
-      {citation.pdfUrl ? <a href={citation.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-xs font-medium text-accent">
+      {pdfUrl ? <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 rounded-md text-xs font-medium text-accent">
         <AppIcon name="pdf" className="size-4" />Open PDF<span className="sr-only">(opens in a new tab)</span></a> : null}
     </div>
   </div>

@@ -75,10 +75,8 @@ export type AssistantTurn = {
   /** The picked option while its answer is being sent (`clarifyKey`). */
   clarifying?: string
   /** The last sent pick, kept so a failed send can be retried. */
-  clarifyPick?: { option: ClarifyOptionId; figureId?: string }
+  clarifyPick?: { option: ClarifyOptionId }
   clarifyError?: string
-  /** The simulation job a parked tool call waits on, followed for staged progress. */
-  simJobId?: string
 }
 
 export type Turn = UserTurn | AssistantTurn
@@ -102,9 +100,6 @@ const tools: Record<string, ToolCopy> = {
   read_web_page: { running: 'Reading a web page', done: 'Read a web page', failed: 'Couldn’t read the web page' },
   list_images: { running: 'Looking through your images', done: 'Looked through your images', failed: 'Couldn’t look through your images', detail: (data) => (data.images === 0 ? 'none found' : count(data.images, 'image', 'images')) },
   web_task: { running: 'Researching on the web', done: 'Researched on the web', failed: 'Couldn’t finish the web research', detail: (data) => count(data.sources, 'source', 'sources') },
-  request_simulation: { running: 'Making your figure', done: 'Made your figure', failed: 'Couldn’t make your figure' },
-  request_figure_change: { running: 'Changing your figure', done: 'Changed your figure', failed: 'Couldn’t change your figure' },
-  list_note_figures: { running: 'Looking through your figures', done: 'Looked through your figures', failed: 'Couldn’t look through your figures', detail: (data) => count(data.figures, 'figure', 'figures') },
 }
 /** Why a step didn't work, in plain words (TOOL_FINISHED `reason`). Unknown codes show no detail. */
 const refusalReasons: Record<string, string> = {
@@ -147,50 +142,6 @@ export function activitySteps(steps: readonly ActivityStep[], event: Pick<AiJobE
   const reason = outcome !== 'done' && typeof data.reason === 'string' && data.reason ? data.reason : undefined
   const finished: ActivityStep = { id, tool, state: outcome, label: outcome === 'done' ? copy.done : copy.failed, ...(detail ? { detail } : {}), ...(reason ? { reason } : {}) }
   return existing >= 0 ? steps.map((step, index) => (index === existing ? finished : step)) : [...steps, finished]
-}
-
-/** Tools whose wait is a simulation job the chat can follow for staged progress. */
-const SIM_WAIT_TOOLS: ReadonlySet<string> = new Set(['request_simulation', 'request_figure_change'])
-
-/**
- * The simulation job a TOOL_WAITING event parks on, if any: the tool must be a simulation
- * tool and the event must name the vendor task. Older events (and crash re-parks) carry no
- * task, so the chat keeps its generic copy for those.
- */
-export function simWaitingTarget(event: Pick<AiJobEvent, 'type' | 'data'>): { tool: string; simJobId: string } | null {
-  if (event.type !== 'TOOL_WAITING') return null
-  const data = event.data ?? {}
-  const tool = typeof data.tool === 'string' ? data.tool : ''
-  const simJobId = typeof data.externalTaskId === 'string' ? data.externalTaskId : ''
-  if (!SIM_WAIT_TOOLS.has(tool) || data.vendor !== 'simulations' || !simJobId) return null
-  return { tool, simJobId }
-}
-
-/**
- * True when a generation finished: its figure was attached to the note as a new revision,
- * so the open note must reload to show it. A failed generation attached nothing; a figure
- * change never attaches server-side (the caller swaps it), so neither reloads.
- */
-export function simGenerationDone(steps: readonly ActivityStep[] = []): boolean {
-  return steps.some((step) => step.tool === 'request_simulation' && step.state === 'done')
-}
-
-/**
- * Retitles the running simulation step with the job's stage copy (the same labels the
- * in-note placeholder shows). The step list appends its own ellipsis, so one trailing
- * ellipsis is stripped. Steps for other tools, and finished sim steps, are untouched.
- */
-export function simStageStep(steps: readonly ActivityStep[], label: string): ActivityStep[] {
-  const text = label.replace(/(\u2026|\.\.\.)$/, '')
-  let changed = false
-  const next = steps.map((step) => {
-    if (!changed && step.state === 'running' && SIM_WAIT_TOOLS.has(step.tool) && step.label !== text) {
-      changed = true
-      return { ...step, label: text }
-    }
-    return step
-  })
-  return changed ? next : (steps as ActivityStep[])
 }
 
 /**
@@ -383,9 +334,9 @@ export function touchesClarification(event: Pick<AiJobEvent, 'type'>) {
   return event.type === 'CLARIFICATION_REQUESTED' || event.type === 'CLARIFIED' || event.type === 'CLARIFICATION_EXPIRED'
 }
 
-/** One option's identity within a waiting choice: the enum plus its figure, if targeted. */
-export function clarifyKey(option: Pick<RunClarifyOption, 'option' | 'figureId'>) {
-  return option.figureId ? `${option.option}:${option.figureId}` : option.option
+/** One option's identity within a waiting choice. */
+export function clarifyKey(option: Pick<RunClarifyOption, 'option'>) {
+  return option.option
 }
 
 /** A finished web or paper search: new results may have landed, so the live sources are refetched. */

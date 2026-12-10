@@ -36,9 +36,9 @@ export type ApprovalDecision = Schema<'ApprovalDecisionDto'>['decision']
  * Mid-run clarification: one inline choice while a job waits (WAITING_CLARIFICATION), then the
  * same run resumes. Option ids are a closed server enum; labels are server-written, render as text.
  */
-export type ClarifyOptionId = 'answer_in_chat' | 'edit_note' | 'generate_simulation' | 'change_figure'
+export type ClarifyOptionId = 'answer_in_chat' | 'edit_note'
 export type ClarifyKind = 'SIM_AMBIGUOUS' | 'FIGURE_TARGET'
-export type RunClarifyOption = { option: ClarifyOptionId; figureId?: string; label: string; description?: string }
+export type RunClarifyOption = { option: ClarifyOptionId; label: string; description?: string }
 export type RunClarification = { kind: ClarifyKind; options: RunClarifyOption[]; expiresAt: string; stateVersion: number }
 
 const id = (value: string) => encodeURIComponent(value)
@@ -83,7 +83,7 @@ export const aiApi = {
    * `stateVersion` is 409 AI_JOB_STATE_CHANGED (reload the choices), an expired wait is 410
    * AI_CLARIFICATION_EXPIRED, and an option outside the checkpoint is 422 AI_CLARIFICATION_INVALID.
    */
-  async answerClarification(jobId: string, body: { option: ClarifyOptionId; figureId?: string; stateVersion: number }, idempotencyKey: string) {
+  async answerClarification(jobId: string, body: { option: ClarifyOptionId; stateVersion: number }, idempotencyKey: string) {
     return (await apiFetch<AiJob>(`/v1/ai/jobs/${id(jobId)}/clarification`, { method: 'POST', body, idempotencyKey, maxAttempts: 2 })).data
   },
   async allowance(signal?: AbortSignal) {

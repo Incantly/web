@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Blocks direct pushes to `main`. Promote tested work via a GitHub PR from `staging` -> `main`.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "ERROR: Direct pushes to 'main' are blocked." >&2
+    echo "Push your branch to origin and open a PR targeting 'staging'. Only tested PRs from 'staging' may merge into 'main'." >&2
+    exit 1
+  fi
+done
+exit 0
