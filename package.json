@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "node server.mjs",
     "build": "next build",
     "build:cf": "NEXT_PUBLIC_SIGN_IN_OPEN=${NEXT_PUBLIC_SIGN_IN_OPEN:-false} AUTH_BACKEND_URL=${AUTH_BACKEND_URL:-https://api.incantly.xyz} opennextjs-cloudflare build",

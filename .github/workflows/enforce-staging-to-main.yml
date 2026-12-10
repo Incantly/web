@@ -1,0 +1,25 @@
+name: Enforce Staging-to-Main Promotion
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  enforce-staging-source:
+    name: Require PRs to main to originate from staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify head branch is staging
+        run: |
+          HEAD_REF="${{ github.head_ref }}"
+          echo "PR head branch: ${HEAD_REF} -> base branch: ${{ github.base_ref }}"
+          if [ "${HEAD_REF}" != "staging" ]; then
+            echo "::error::Direct merges to 'main' are blocked. Please target the 'staging' branch first, verify tests on staging, and then open a promotion PR from 'staging' to 'main'."
+            exit 1
+          fi
+          echo "Verified: promotion PR originates from 'staging'."
