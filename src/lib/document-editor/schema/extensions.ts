@@ -11,9 +11,6 @@ import Underline from '@tiptap/extension-underline'
 import Placeholder from '@tiptap/extension-placeholder'
 import TextAlign from '@tiptap/extension-text-align'
 import { fileDropHub } from '../fileUploads'
-import { IncantlyFigure } from '../figures'
-import { FigureChange } from '../figureChange'
-import { SimulationPlaceholder } from '../simulationPlaceholder'
 import { incantlyDocumentMarks } from './marks'
 import { IncantlyNodeIds } from './nodeIds'
 import { IncantlyTableSchemaRoles, incantlyDocumentNodes } from './nodes'
@@ -165,9 +162,6 @@ export function createIncantlyDocumentExtensions(
       includeChildren: false,
     }),
     ...incantlyDocumentNodes,
-    IncantlyFigure,
-    FigureChange,
-    SimulationPlaceholder,
     IncantlyTableSchemaRoles,
     TableHandleExtension,
     ...incantlyDocumentMarks,

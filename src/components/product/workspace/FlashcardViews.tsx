@@ -12,6 +12,7 @@ import {
   REVIEW_GRADES,
   cardTypeLabel,
   dueQueueCopy,
+  formatClozePlainText,
   splitCloze,
   type DeckScopeKind,
 } from './flashcardModel'
@@ -59,6 +60,7 @@ function DeckGenerateScreen() {
 
 function GenerationProgressScreen({ value }: { value: DeckGenerateValue }) {
   const { online, generation, generationStatus, generationProgress, generationFailure, generating, retryGenerate, backToForm } = value
+  const canceled = generation?.state === 'CANCELED'
   return <PageFrame>
     <PageHeading title="Making your deck" subtitle="Cards are written in batches. This page follows along on its own."
       actions={<button type="button" onClick={backToForm} className={buttonSecondary}>Back to options</button>} />
@@ -66,6 +68,15 @@ function GenerationProgressScreen({ value }: { value: DeckGenerateValue }) {
     <div className="mt-8">
       {generationStatus.loading ? <ListSkeleton rows={2} label="Reading generation progress" />
         : generationStatus.error ? <ErrorState message={apiErrorMessage(generationStatus.error)} onRetry={generationStatus.retry} />
+        : canceled ? <div role="status" className="flex flex-col items-center rounded-[1.15rem] border border-default px-6 py-10 text-center">
+          <AppIcon name="stop" className="size-6 text-muted" />
+          <p className="mt-3 text-base font-medium text-foreground">Generation canceled</p>
+          <p className="mt-1.5 max-w-[24rem] text-sm leading-6 text-muted">Nothing was published. Try again with the same options, or change what it covers.</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={() => void retryGenerate()} disabled={generating || !online} className={buttonPrimary}>{generating ? 'Trying again…' : 'Try again'}</button>
+            <button type="button" onClick={backToForm} className={buttonSecondary}>Change what it covers</button>
+          </div>
+        </div>
         : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} onRetry={() => void retryGenerate()} />
         : <div role="status" className="flex items-center gap-3 rounded-[1.15rem] border border-default bg-raised p-5">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-muted"><AppIcon name="card" className="size-5" /></span>
@@ -74,7 +85,7 @@ function GenerationProgressScreen({ value }: { value: DeckGenerateValue }) {
             <span className="mt-0.5 block text-sm text-muted">Safe to leave — the deck keeps generating{generation?.reused ? ' (matched your existing deck, no charge)' : ''}.</span>
           </span>
         </div>}
-      {generationFailure ? <div className="mt-4 flex flex-wrap gap-3">
+      {generationFailure && !canceled ? <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" onClick={() => void retryGenerate()} disabled={generating || !online} className={buttonPrimary}>{generating ? 'Trying again…' : 'Try again'}</button>
         <button type="button" onClick={backToForm} className={buttonSecondary}>Change what it covers</button>
       </div> : null}
@@ -189,12 +200,17 @@ function ReviewQueue({ value }: { value: DeckReviewValue }) {
   </div>
 }
 
-/** One front as text, with each `[[c1]]` cloze marker drawn as a blank gap. */
-function FrontText({ front, cloze }: { front: string; cloze: boolean }) {
+/** One front as text, with each `[[c1]]` cloze marker drawn as a blank gap or revealed inline answer. */
+function FrontText({ front, cloze, clozeAnswers }: { front: string; cloze: boolean; clozeAnswers?: Record<string, string> }) {
   if (!cloze) return <>{front}</>
-  return <>{splitCloze(front).map((run, index) => run.kind === 'text'
-    ? <span key={index}>{run.text}</span>
-    : <span key={index} role="img" aria-label={`blank ${run.id}`} className="mx-1 inline-block min-w-16 rounded-md border-b-2 border-strong bg-surface px-2 text-center text-subtle">⋯</span>)}</>
+  return <>{splitCloze(front).map((run, index) => {
+    if (run.kind === 'text') return <span key={index}>{run.text}</span>
+    const filled = clozeAnswers?.[run.id]
+    if (filled) {
+      return <span key={index} className="mx-1 inline-block rounded-md bg-feature-research px-2 py-0.5 font-semibold text-accent">{filled}</span>
+    }
+    return <span key={index} role="img" aria-label={`blank ${run.id}`} className="mx-1 inline-block min-w-16 rounded-md border-b-2 border-strong bg-surface px-2 text-center text-subtle">⋯</span>
+  })}</>
 }
 
 function CurrentCard({ value, card }: { value: DeckReviewValue; card: DueCard }) {
@@ -210,7 +226,7 @@ function CurrentCard({ value, card }: { value: DeckReviewValue; card: DueCard })
         <AppIcon name="sparkles" className="size-4" />Replace this card
       </button>
     </div>
-    <p id="deck-current-front" className="mt-2 text-lg font-medium leading-8 text-foreground"><FrontText front={card.front} cloze={card.type === 'CLOZE'} /></p>
+    <p id="deck-current-front" className="mt-2 text-lg font-medium leading-8 text-foreground"><FrontText front={card.front} cloze={card.type === 'CLOZE'} clozeAnswers={revealed?.clozeAnswers} /></p>
     {hint ? <p className="mt-2 text-sm text-muted">Hint: {hint}</p> : null}
     {!revealed ? <div className="mt-5">
       {revealStatus.loading ? <ListSkeleton rows={1} label="Revealing answer" />
@@ -269,7 +285,7 @@ function DueList({ value }: { value: DeckReviewValue }) {
             <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${current ? 'bg-button text-inverse' : 'bg-surface text-muted'}`}>
               <AppIcon name={done ? 'checkCircle' : 'card'} className="size-4" />
             </span>
-            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{entry.front}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{entry.type === 'CLOZE' ? formatClozePlainText(entry.front) : entry.front}</span>
             <span className="shrink-0 text-xs text-muted">{done ? 'Reviewed' : current ? 'Now' : cardTypeLabel(entry)}</span>
           </button>
         </li>

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "dev": "node server.mjs",
     "build": "next build",
     "build:cf": "NEXT_PUBLIC_SIGN_IN_OPEN=${NEXT_PUBLIC_SIGN_IN_OPEN:-false} AUTH_BACKEND_URL=${AUTH_BACKEND_URL:-https://api.incantly.xyz} opennextjs-cloudflare build",
@@ -21,8 +22,6 @@
     "@floating-ui/react": "^0.27.20",
     "@incantly/canvas-core": "file:vendor/incantly-canvas-core-0.3.0.tgz",
     "@incantly/canvas-react": "0.3.0",
-    "@incantly/core": "0.2.0",
-    "@incantly/tiptap": "0.2.0",
     "@liveblocks/client": "^3.24.5",
     "@liveblocks/yjs": "3.24.5",
     "@next/env": "16.3.8",

@@ -1,8 +1,9 @@
 'use client'
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
+import { useCurrentUser } from '@/components/product/SessionGate'
 import type { ListStatus } from '@/components/product/workspace/views'
 import {
   QUIZ_RESULT_POLL_MS,
@@ -16,11 +17,12 @@ import {
 import { isApiError } from '@/lib/api/errors'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import { quizApi, type AttemptDto, type AttemptResultDto, type AttemptSummaryDto, type QuizAnswerInput, type QuizAnswerMap } from '@/lib/api/quiz'
+import { confirmActionMachine, useMachine } from '@/lib/state-machine'
 import { useOnlineStatus } from '@/hooks/use-sharing'
 
-export const quizHistoryKey = (quizId: string) => ['quiz-history', quizId] as const
-export const quizAttemptKey = (attemptId: string) => ['quiz-attempt', attemptId] as const
-export const quizResultKey = (attemptId: string) => ['quiz-result', attemptId] as const
+export const quizHistoryKey = (userId: string, quizId: string) => ['quiz-history', userId, quizId] as const
+export const quizAttemptKey = (userId: string, attemptId: string) => ['quiz-attempt', userId, attemptId] as const
+export const quizResultKey = (userId: string, attemptId: string) => ['quiz-result', userId, attemptId] as const
 
 export type OpenQuizAttempt = { quizId: string; attemptId: string }
 
@@ -66,10 +68,11 @@ export type QuizScreenValue = {
  * draws this state; taking and results live in `useQuizAttempt`.
  */
 export function useQuizScreen(quizId: string): QuizScreenValue {
+  const user = useCurrentUser()
   const client = useQueryClient()
   const { online, openQuizAttempt, closeQuizAttempt } = useQuiz()
   const query = useQuery({
-    queryKey: quizHistoryKey(quizId),
+    queryKey: quizHistoryKey(user.id, quizId),
     queryFn: ({ signal }) => quizApi.history(quizId, signal),
     meta: { silentErrors: true },
   })
@@ -84,14 +87,14 @@ export function useQuizScreen(quizId: string): QuizScreenValue {
     try {
       // One key per Start press, reused unchanged if the request itself retries.
       const started = await quizApi.start(quizId, newIdempotencyKey())
-      void client.invalidateQueries({ queryKey: quizHistoryKey(quizId) })
+      void client.invalidateQueries({ queryKey: quizHistoryKey(user.id, quizId) })
       openQuizAttempt(quizId, started.attempt.attemptId)
     } catch (failure) {
       setStartError(failure)
     } finally {
       setStarting(false)
     }
-  }, [starting, quizId, client, openQuizAttempt])
+  }, [starting, quizId, user.id, client, openQuizAttempt])
 
   const resumeAttempt = useCallback((attemptId: string) => openQuizAttempt(quizId, attemptId), [openQuizAttempt, quizId])
   const backToHistory = useCallback(() => closeQuizAttempt(), [closeQuizAttempt])
@@ -163,35 +166,38 @@ function dirtyEntries(draft: DraftAnswers, saved: DraftAnswers): QuizAnswerMap {
  * server-side; this only sends answers and renders what comes back.
  */
 export function useQuizAttempt(quizId: string, attemptId: string): QuizAttemptValue {
+  const user = useCurrentUser()
   const client = useQueryClient()
   const { online, closeQuizAttempt } = useQuiz()
   const attemptQuery = useQuery({
-    queryKey: quizAttemptKey(attemptId),
+    queryKey: quizAttemptKey(user.id, attemptId),
     queryFn: ({ signal }) => quizApi.getAttempt(attemptId, signal),
     meta: { silentErrors: true },
   })
   const attempt = attemptQuery.data ?? null
   const submitted = attempt?.state === 'SUBMITTED'
 
-  const [submitResult, setSubmitResult] = useState<AttemptResultDto | null>(null)
+  const [justSubmitted, setJustSubmitted] = useState(false)
   const resultQuery = useQuery({
-    queryKey: quizResultKey(attemptId),
+    queryKey: quizResultKey(user.id, attemptId),
     queryFn: ({ signal }) => quizApi.result(attemptId, signal),
-    enabled: submitted || submitResult !== null,
+    enabled: submitted || justSubmitted,
     // Explanations land in the background: re-read until they are complete.
     refetchInterval: (query) => (query.state.data?.explanationsComplete === false ? QUIZ_RESULT_POLL_MS : false),
     meta: { silentErrors: true },
   })
-  const result = submitResult ?? resultQuery.data ?? null
+  const result = resultQuery.data ?? null
 
   const [draft, setDraft] = useState<DraftAnswers>({})
   const [hydratedId, setHydratedId] = useState<string | null>(null)
-  /** The last answers the server confirmed (or stopped accepting), for the dirty check. */
+  /** The last answers the server confirmed, for the dirty check. */
   const [saved, setSaved] = useState<DraftAnswers>({})
   const [saveState, setSaveState] = useState<QuizSaveState>('idle')
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const [saveError, setSaveError] = useState<unknown>(null)
+  const [saveExpired, setSaveExpired] = useState(false)
   const [saveNonce, setSaveNonce] = useState(0)
+  const saveSeq = useRef(0)
 
   // A fresh attempt (or a resumed one) starts the draft from its saved answers.
   // Adjusted during render from the previous attempt id, so no effect is needed.
@@ -202,91 +208,110 @@ export function useQuizAttempt(quizId: string, attemptId: string): QuizAttemptVa
     setHydratedId(attempt.attemptId)
     setSaveState('idle')
     setSaveError(null)
+    setSaveExpired(false)
+    setJustSubmitted(false)
   }
 
   const saveNow = useCallback(async (answers: QuizAnswerMap) => {
+    const seq = ++saveSeq.current
     setSaveState('saving')
     try {
       const merged = await quizApi.saveAnswers(attemptId, answers)
+      if (saveSeq.current !== seq) return
       setSaved((current) => ({ ...current, ...answers }))
-      client.setQueryData<AttemptDto>(quizAttemptKey(attemptId), merged)
+      client.setQueryData<AttemptDto>(quizAttemptKey(user.id, attemptId), merged)
       setSaveState('saved')
       setSavedAt(Date.now())
       setSaveError(null)
     } catch (failure) {
-      if (isApiError(failure, 'QUIZ_ATTEMPT_EXPIRED') || isApiError(failure, 'QUIZ_ATTEMPT_SUBMITTED')) {
-        // The attempt moved on (autosave stops mattering): don't retry these forever.
+      if (saveSeq.current !== seq) return
+      if (isApiError(failure, 'QUIZ_ATTEMPT_SUBMITTED')) {
         setSaved((current) => ({ ...current, ...answers }))
+      } else if (isApiError(failure, 'QUIZ_ATTEMPT_EXPIRED')) {
+        // Keep unsaved answers dirty so confirmSubmit merges them within the 30s grace window.
+        setSaveExpired(true)
       }
       setSaveState('error')
       setSaveError(failure)
     }
-  }, [attemptId, client])
+  }, [attemptId, user.id, client])
 
   // Autosave: debounce the draft, hold it while offline, retry on reconnect.
-  // The indicator reads 'saving' from the edit handlers and 'offline' from the
-  // render below, so this effect only schedules the request itself.
   useEffect(() => {
-    if (!attempt || submitted || hydratedId !== attempt.attemptId || !online) return
+    if (!attempt || submitted || justSubmitted || saveExpired || hydratedId !== attempt.attemptId || !online) return
     const dirty = dirtyEntries(draft, saved)
-    if (Object.keys(dirty).length === 0) return
+    if (Object.keys(dirty).length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- revert indicator when an edit returns to its saved value
+      setSaveState((current) => (current === 'saving' ? (savedAt ? 'saved' : 'idle') : current))
+      return
+    }
     const timer = setTimeout(() => void saveNow(dirty), QUIZ_SAVE_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [attempt, submitted, hydratedId, draft, saved, online, saveNonce, saveNow])
+  }, [attempt, submitted, justSubmitted, saveExpired, hydratedId, draft, saved, savedAt, online, saveNonce, saveNow])
+
+  const submitMachine = useMachine(confirmActionMachine, { tag: 'idle', error: null })
+  const submitting = submitMachine.state.tag === 'working'
+  const confirming = submitMachine.state.tag === 'confirming'
+  const submitError = submitMachine.state.error
 
   const setAnswer = useCallback((questionId: string, value: QuizAnswerInput | undefined) => {
+    if (submitting) return
     setSaveState('saving')
     setDraft((current) => (value === undefined ? Object.fromEntries(Object.entries(current).filter(([key]) => key !== questionId)) : { ...current, [questionId]: value }))
-  }, [])
+  }, [submitting])
   const clearAnswer = useCallback((questionId: string) => {
+    if (submitting) return
     setSaveState('saving')
     setDraft((current) => ({ ...current, [questionId]: null }))
-  }, [])
+  }, [submitting])
   const retrySave = useCallback(() => {
     setSaveError(null)
+    setSaveExpired(false)
     setSaveState('saving')
     setSaveNonce((nonce) => nonce + 1)
   }, [])
 
-  const [confirming, setConfirming] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState<unknown>(null)
-
-  const requestSubmit = useCallback(() => {
-    setSubmitError(null)
-    setConfirming(true)
-  }, [])
-  const cancelSubmit = useCallback(() => setConfirming(false), [])
-  const clearSubmitError = useCallback(() => setSubmitError(null), [])
+  const requestSubmit = useCallback(() => submitMachine.dispatch({ type: 'REQUEST' }), [submitMachine.dispatch])
+  const cancelSubmit = useCallback(() => submitMachine.dispatch({ type: 'CANCEL' }), [submitMachine.dispatch])
+  const clearSubmitError = useCallback(() => submitMachine.dispatch({ type: 'CLEAR_ERROR' }), [submitMachine.dispatch])
 
   const confirmSubmit = useCallback(async () => {
     if (submitting) return
-    setSubmitting(true)
-    setSubmitError(null)
+    const run = submitMachine.beginEpoch()
+    submitMachine.dispatch({ type: 'CONFIRM' })
+    saveSeq.current += 1
     try {
       // Merge whatever never saved (offline edits, expired autosave) into the grade.
       const dirty = dirtyEntries(draft, saved)
       const graded = await quizApi.submit(attemptId, Object.keys(dirty).length > 0 ? { answers: dirty } : {}, newIdempotencyKey())
+      if (!run.isCurrent()) return
       setSaved((current) => ({ ...current, ...dirty }))
-      setSubmitResult(graded)
-      setConfirming(false)
-      void client.invalidateQueries({ queryKey: quizHistoryKey(quizId) })
-      void client.invalidateQueries({ queryKey: quizAttemptKey(attemptId) })
+      // Seed React Query cache directly so background explanation polls update the rendered result instead of being shadowed.
+      client.setQueryData<AttemptResultDto>(quizResultKey(user.id, attemptId), graded)
+      setJustSubmitted(true)
+      submitMachine.dispatch({ type: 'SUCCEED' })
+      void client.invalidateQueries({ queryKey: quizHistoryKey(user.id, quizId) })
+      void client.invalidateQueries({ queryKey: quizAttemptKey(user.id, attemptId) })
     } catch (failure) {
-      setSubmitError(failure)
-    } finally {
-      setSubmitting(false)
+      if (!run.isCurrent()) return
+      submitMachine.dispatch({ type: 'FAIL', error: failure })
     }
-  }, [submitting, draft, saved, attemptId, quizId, client])
+  }, [submitting, submitMachine, draft, saved, attemptId, quizId, user.id, client])
 
-  // The countdown ticks locally but always from the server deadline.
-  const deadline = attempt && !submitted ? attemptDeadline(attempt) : null
+  // The countdown ticks locally from the server deadline and stops once expired.
+  const deadline = attempt && !submitted && !justSubmitted ? attemptDeadline(attempt) : null
+  const deadlineMs = deadline ? Date.parse(deadline) : Number.NaN
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!deadline) return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
+    if (!Number.isFinite(deadlineMs)) return
+    if (Date.now() >= deadlineMs) return
+    const timer = setInterval(() => {
+      const current = Date.now()
+      setNow(current)
+      if (current >= deadlineMs) clearInterval(timer)
+    }, 1000)
     return () => clearInterval(timer)
-  }, [deadline])
+  }, [deadlineMs])
 
   const backToHistory = useCallback(() => closeQuizAttempt(), [closeQuizAttempt])
 

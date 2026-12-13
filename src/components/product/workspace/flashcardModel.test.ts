@@ -8,6 +8,7 @@ import {
   currentCard,
   dueNextCursor,
   dueQueueCopy,
+  formatClozePlainText,
   generationFailureCode,
   generationOutcome,
   generationProgressCopy,
@@ -90,8 +91,9 @@ describe('reveal state', () => {
     ])
   })
 
-  it('leaves plain fronts as one text run', () => {
+  it('leaves plain fronts as one text run and strips markers for list rows', () => {
     expect(splitCloze('What is TCP?')).toEqual([{ kind: 'text', text: 'What is TCP?' }])
+    expect(formatClozePlainText('TCP [[c1]] delivery.')).toBe('TCP ____ delivery.')
   })
 
   it('labels card types with the reverse direction under test', () => {

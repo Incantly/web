@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# Blocks direct commits to `main`. All changes must go through a feature branch -> `staging` -> `main`.
+branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+if [ "$branch" = "main" ]; then
+  echo "ERROR: Direct commits to 'main' are blocked." >&2
+  echo "Create a feature branch, merge into 'staging' for testing, then open a PR from 'staging' to 'main'." >&2
+  exit 1
+fi

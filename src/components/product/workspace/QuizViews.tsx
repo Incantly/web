@@ -8,6 +8,7 @@ import {
   QUIZ_SHORT_ANSWER_MAX,
   citationCopy,
   formatAnswerText,
+  formatPromptDisplay,
   historySummaryCopy,
   moveOrderingItem,
   orderingFromOptions,
@@ -97,7 +98,7 @@ function QuizAttemptScreen({ quizId, attemptId }: { quizId: string; attemptId: s
 }
 
 function QuizTakerScreen({ value, attempt }: { value: QuizAttemptValue; attempt: AttemptDto }) {
-  const { online, draft, saveState, savedAt, saveError, retrySave, answered, total, timeLeft, backToHistory } = value
+  const { online, draft, saveState, savedAt, saveError, saveExpired, retrySave, answered, total, timeLeft, backToHistory } = value
   return <PageFrame>
     <PageHeading title={attempt.title} subtitle={attempt.instructions || undefined}
       actions={<button type="button" onClick={backToHistory} className={buttonSecondary}>All attempts</button>} />
@@ -110,7 +111,9 @@ function QuizTakerScreen({ value, attempt }: { value: QuizAttemptValue; attempt:
       </span>
     </div>
     {!online ? <OfflineNotice copy="You’re offline. Your answers stay on this page and save when you reconnect." /> : null}
-    {saveError ? <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
+    {saveExpired ? <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
+      <span className="min-w-0 flex-1 basis-48">Time is up — autosave closed, but submitting now will still include your answers.</span>
+    </div> : saveError ? <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1 basis-48">{apiErrorMessage(saveError)}</span>
       <button type="button" onClick={retrySave} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Try again</button>
     </div> : null}
@@ -149,7 +152,7 @@ function QuestionCard({ value, question, index, answer }: { value: QuizAttemptVa
   return <fieldset className="min-w-0 rounded-[1.15rem] border border-default bg-raised p-5">
     <legend className="sr-only">Question {index + 1}, {question.points} {question.points === 1 ? 'point' : 'points'}</legend>
     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Question {index + 1} · {question.points} {question.points === 1 ? 'point' : 'points'}</p>
-    <p className="mt-1 text-base font-medium leading-7 text-foreground">{question.prompt}</p>
+    {question.type !== 'FILL_IN_THE_BLANK' ? <p className="mt-1 text-base font-medium leading-7 text-foreground">{question.prompt}</p> : null}
     {hint ? <p className="mt-1 text-sm text-muted">{hint}</p> : null}
     <div className="mt-4">
       <QuestionInput value={value} question={question} answer={answer} />
@@ -270,7 +273,7 @@ function ResultCard({ question, index }: { question: ResultQuestionDto; index: n
         <AppIcon name={question.correct ? 'checkCircle' : 'alert'} className="size-3.5" />{question.correct ? 'Correct' : 'Incorrect'}
       </span>
     </div>
-    <h2 id={`result-${question.id}`} className="mt-1 text-base font-medium leading-7 text-foreground">{question.prompt}</h2>
+    <h2 id={`result-${question.id}`} className="mt-1 text-base font-medium leading-7 text-foreground">{question.type === 'FILL_IN_THE_BLANK' ? formatPromptDisplay(question.prompt) : question.prompt}</h2>
     <dl className="mt-4 grid gap-3">
       <div className="rounded-xl bg-surface px-4 py-3">
         <dt className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Your answer</dt>

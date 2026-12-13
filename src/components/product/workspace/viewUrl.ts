@@ -17,10 +17,16 @@ export function viewFromSearch(search: string): UrlState {
   const space = params.get('space')
   const quiz = params.get('quiz')
   const deck = params.get('deck')
+  const guide = params.get('guide')
+  const roadmap = params.get('roadmap')
+  const lesson = params.get('lesson')
   const artifact = params.get('artifact')
   if (note) return { view: `note:${note}`, noteSpaceId: space || null }
   if (quiz) return { view: `quiz:${quiz}`, noteSpaceId: null }
   if (deck) return { view: `deck:${deck}`, noteSpaceId: null }
+  if (guide) return { view: `guide:${guide}`, noteSpaceId: null }
+  if (roadmap) return { view: `roadmap:${roadmap}`, noteSpaceId: null }
+  if (lesson) return { view: `lesson:${lesson}`, noteSpaceId: null }
   if (artifact) return { view: `artifact:${artifact}`, noteSpaceId: null }
   if (space) return { view: `space:${space}`, noteSpaceId: null }
   const page = params.get('view')
@@ -37,6 +43,12 @@ export function searchForView(view: WorkspaceView, noteSpaceId: string | null = 
     params.set('quiz', view.slice(5))
   } else if (view.startsWith('deck:')) {
     params.set('deck', view.slice(5))
+  } else if (view.startsWith('guide:')) {
+    params.set('guide', view.slice(6))
+  } else if (view.startsWith('roadmap:')) {
+    params.set('roadmap', view.slice(8))
+  } else if (view.startsWith('lesson:')) {
+    params.set('lesson', view.slice(7))
   } else if (view.startsWith('artifact:')) {
     params.set('artifact', view.slice(9))
   } else if (view.startsWith('space:')) {

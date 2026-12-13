@@ -7,6 +7,36 @@ export type SourceProcessingDto = Schema<'SourceProcessingDto'>
 export type CreateSource = Schema<'CreateSourceDto'>
 export type UpdateSource = Schema<'UpdateSourceDto'>
 
+export type LiveAudioMediaType =
+  | 'audio/wav'
+  | 'audio/mpeg'
+  | 'audio/mp4'
+  | 'audio/webm'
+  | 'audio/ogg'
+
+export type TranscribeLiveAudioChunkRequest = {
+  audioBase64: string
+  mediaType: LiveAudioMediaType
+  offsetMs?: number
+}
+
+export type LiveTranscriptSegment = {
+  startMs: number
+  endMs: number
+  text: string
+}
+
+export type LiveTranscriptChunk = {
+  provider: string
+  model: string
+  language: string | null
+  text: string
+  segments: LiveTranscriptSegment[]
+}
+
+/** Matches backend 1.25 MiB decoded / ~1.75 MB base64 cap inside the 2 MB JSON limit. */
+export const MAX_LIVE_AUDIO_BASE64_LENGTH = 1_800_000
+
 const id = (value: string) => encodeURIComponent(value)
 
 /** `/v1/library/*` (frontend-api-integration.md, "Library Sources and versions" and "Processing controls"). */
@@ -46,5 +76,22 @@ export const libraryApi = {
   },
   async cancel(sourceId: string) {
     return (await apiFetch<SourceProcessingDto>(`/v1/library/sources/${id(sourceId)}/cancel-processing`, { method: 'POST' })).data
+  },
+  /**
+   * Sends a bounded live class audio chunk to the backend OpenRouter Muse proxy.
+   * Never calls OpenRouter directly from the browser; API keys remain server-side.
+   */
+  async transcribeLiveAudioChunk(body: TranscribeLiveAudioChunkRequest, signal?: AbortSignal) {
+    if (!body.audioBase64 || body.audioBase64.length > MAX_LIVE_AUDIO_BASE64_LENGTH) {
+      throw new Error('LIVE_AUDIO_CHUNK_TOO_LARGE')
+    }
+    return (
+      await apiFetch<LiveTranscriptChunk>('/v1/library/sources/live-audio/transcribe-chunk', {
+        method: 'POST',
+        body,
+        signal,
+        maxAttempts: 2,
+      })
+    ).data
   },
 }

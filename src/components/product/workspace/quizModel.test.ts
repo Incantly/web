@@ -6,6 +6,7 @@ import {
   countAnswered,
   draftFromAttempt,
   formatAnswerText,
+  formatPromptDisplay,
   historySummaryCopy,
   isAnswered,
   moveOrderingItem,
@@ -126,6 +127,7 @@ describe('draft updates', () => {
       { kind: 'text', text: ' orbit.' },
     ])
     expect(splitFillBlanks('No markers.')).toEqual([{ kind: 'text', text: 'No markers.' }])
+    expect(formatPromptDisplay('[[b1]] and [[b2]] orbit.')).toBe('____ and ____ orbit.')
   })
 })
 
@@ -134,7 +136,8 @@ describe('isAnswered / countAnswered', () => {
     expect(isAnswered(question(), 'b')).toBe(true)
     expect(isAnswered(question(), '')).toBe(false)
     expect(isAnswered(question({ type: 'TRUE_FALSE' }), false)).toBe(true)
-    expect(isAnswered(question({ type: 'MULTIPLE_SELECT', options }), [])).toBe(true)
+    expect(isAnswered(question({ type: 'MULTIPLE_SELECT', options }), [])).toBe(false)
+    expect(isAnswered(question({ type: 'MULTIPLE_SELECT', options }), ['a'])).toBe(true)
     expect(isAnswered(question({ type: 'ORDERING', options }), ['a', 'b'])).toBe(false)
     expect(isAnswered(question({ type: 'ORDERING', options }), ['a', 'b', 'c'])).toBe(true)
     const fill = question({ type: 'FILL_IN_THE_BLANK', blanks: ['b1', 'b2'] })

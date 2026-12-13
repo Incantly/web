@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
+import { useCurrentUser } from '@/components/product/SessionGate'
 import type { ListStatus } from '@/components/product/workspace/views'
 import { useLibrary } from '@/hooks/use-library'
 import { useNavigation } from '@/hooks/use-navigation'
@@ -42,12 +43,13 @@ import {
   type VersionContent,
 } from '@/lib/api/artifacts'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
+import { confirmActionMachine, useMachine } from '@/lib/state-machine'
 
-export const artifactsListKey = (typeFilter: ArtifactTypeFilter, includeArchived: boolean) => ['artifacts-list', typeFilter, includeArchived] as const
-export const artifactKey = (artifactId: string) => ['artifact', artifactId] as const
-export const artifactVersionsKey = (artifactId: string) => ['artifact-versions', artifactId] as const
-export const artifactVersionKey = (artifactId: string, versionId: string) => ['artifact-version', artifactId, versionId] as const
-export const artifactGenerationKey = (jobId: string) => ['artifact-generation', jobId] as const
+export const artifactsListKey = (userId: string, typeFilter: ArtifactTypeFilter, includeArchived: boolean) => ['artifacts-list', userId, typeFilter, includeArchived] as const
+export const artifactKey = (userId: string, artifactId: string) => ['artifact', userId, artifactId] as const
+export const artifactVersionsKey = (userId: string, artifactId: string) => ['artifact-versions', userId, artifactId] as const
+export const artifactVersionKey = (userId: string, artifactId: string, versionId: string) => ['artifact-version', userId, artifactId, versionId] as const
+export const artifactGenerationKey = (userId: string, jobId: string) => ['artifact-generation', userId, jobId] as const
 
 export type ArtifactTypeFilter = 'ALL' | ArtifactType
 
@@ -100,6 +102,7 @@ type FollowedGeneration = {
  * stream aborts on unmount or when the pending job changes (no leaks).
  */
 function useFollowedGeneration(pending: PendingArtifactGeneration | null): FollowedGeneration {
+  const user = useCurrentUser()
   const client = useQueryClient()
   const { online } = useArtifacts()
   const jobId = pending?.jobId ?? null
@@ -111,7 +114,7 @@ function useFollowedGeneration(pending: PendingArtifactGeneration | null): Follo
 
   const polling = jobId !== null && (typeof EventSource === 'undefined' || polledJobs.includes(jobId))
   const query = useQuery({
-    queryKey: jobId ? artifactGenerationKey(jobId) : ['artifact-generation', 'idle'],
+    queryKey: jobId ? artifactGenerationKey(user.id, jobId) : ['artifact-generation', user.id, 'idle'],
     queryFn: ({ signal }) => artifactsApi.generation(jobId ?? '', signal),
     enabled: jobId !== null,
     refetchInterval: (item) => (item.state.data && polling && generationOutcome(item.state.data.state) === 'pending' ? ARTIFACT_GENERATION_POLL_MS : false),
@@ -124,34 +127,55 @@ function useFollowedGeneration(pending: PendingArtifactGeneration | null): Follo
     const controller = new AbortController()
     void streamArtifactGeneration(jobId, (event) => {
       if (event.type === 'state') {
-        client.setQueryData<ArtifactGeneration>(artifactGenerationKey(jobId), (current) => (current ? { ...current, state: event.state, progress: event.progress } : current))
+        client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), (current) => (current
+          ? {
+            ...current,
+            state: event.state,
+            progress: event.progress,
+            ...(event.stateVersion !== undefined ? { stateVersion: event.stateVersion } : {}),
+            ...(event.clarification ? { clarification: event.clarification } : {}),
+          }
+          : current))
       } else if (event.type === 'batch') {
-        client.setQueryData<ArtifactGeneration>(artifactGenerationKey(jobId), (current) => {
+        client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), (current) => {
           if (!current || current.preview.some((entry) => entry.batch === event.batch.batch)) return current
           return { ...current, preview: [...current.preview, event.batch] }
         })
       } else if (event.type === 'done') {
-        client.setQueryData<ArtifactGeneration>(artifactGenerationKey(jobId), (current) => (current ? { ...current, state: event.state } : current))
-        void client.invalidateQueries({ queryKey: artifactGenerationKey(jobId) })
-        void client.invalidateQueries({ queryKey: artifactKey(artifactId) })
-        void client.invalidateQueries({ queryKey: artifactVersionsKey(artifactId) })
-        void client.invalidateQueries({ queryKey: ['artifacts-list'] })
+        const resolvedArtifactId = event.artifactId || artifactId
+        client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), (current) => (current
+          ? {
+            ...current,
+            state: event.state,
+            artifactId: resolvedArtifactId,
+            versionId: event.versionId,
+            failureCode: event.failureCode,
+            reused: event.reused,
+          }
+          : current))
+        void client.invalidateQueries({ queryKey: artifactGenerationKey(user.id, jobId) })
+        void client.invalidateQueries({ queryKey: artifactKey(user.id, resolvedArtifactId) })
+        void client.invalidateQueries({ queryKey: artifactVersionsKey(user.id, resolvedArtifactId) })
+        if (resolvedArtifactId !== artifactId) void client.invalidateQueries({ queryKey: artifactKey(user.id, artifactId) })
+        void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
       }
     }, controller.signal).then((result) => {
-      if (result === 'fallback') setPolledJobs((current) => (current.includes(jobId) ? current : [...current, jobId]))
+      if (result === 'fallback' && !controller.signal.aborted) {
+        setPolledJobs((current) => (current.includes(jobId) ? current : [...current, jobId]))
+      }
     })
     return () => controller.abort()
     // The queries refresh on their own once the stream hands over or delivers `done`.
-  }, [jobId, artifactId, online, polling, client])
+  }, [user.id, jobId, artifactId, online, polling, client])
 
   // A terminal poll refreshes the same reads the `done` event does.
   const terminal = generation && generationOutcome(generation.state) !== 'pending'
   useEffect(() => {
     if (!terminal || !jobId || !artifactId) return
-    void client.invalidateQueries({ queryKey: artifactKey(artifactId) })
-    void client.invalidateQueries({ queryKey: artifactVersionsKey(artifactId) })
-    void client.invalidateQueries({ queryKey: ['artifacts-list'] })
-  }, [terminal, jobId, artifactId, client])
+    void client.invalidateQueries({ queryKey: artifactKey(user.id, artifactId) })
+    void client.invalidateQueries({ queryKey: artifactVersionsKey(user.id, artifactId) })
+    void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+  }, [user.id, terminal, jobId, artifactId, client])
 
   const cancel = useCallback(async () => {
     if (!jobId || cancelling) return
@@ -159,17 +183,17 @@ function useFollowedGeneration(pending: PendingArtifactGeneration | null): Follo
     setCancelError(null)
     try {
       const stopped = await artifactsApi.cancel(jobId)
-      client.setQueryData<ArtifactGeneration>(artifactGenerationKey(jobId), stopped)
+      client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), stopped)
       if (artifactId) {
-        void client.invalidateQueries({ queryKey: artifactKey(artifactId) })
-        void client.invalidateQueries({ queryKey: ['artifacts-list'] })
+        void client.invalidateQueries({ queryKey: artifactKey(user.id, artifactId) })
+        void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
       }
     } catch (failure) {
       setCancelError(failure)
     } finally {
       setCancelling(false)
     }
-  }, [jobId, artifactId, cancelling, client])
+  }, [user.id, jobId, artifactId, cancelling, client])
 
   const clearCancelError = useCallback(() => setCancelError(null), [])
 
@@ -202,11 +226,12 @@ export type ArtifactsListValue = {
 
 /** The quizzes-and-decks list: type filter, archived toggle, and cursor paging. The view only draws this state. */
 export function useArtifactsList(): ArtifactsListValue {
+  const user = useCurrentUser()
   const { online } = useArtifacts()
   const [typeFilter, setTypeFilter] = useState<ArtifactTypeFilter>('ALL')
   const [includeArchived, setIncludeArchived] = useState(false)
   const query = useInfiniteQuery({
-    queryKey: artifactsListKey(typeFilter, includeArchived),
+    queryKey: artifactsListKey(user.id, typeFilter, includeArchived),
     queryFn: ({ signal, pageParam }) => artifactsApi.list({
       ...(typeFilter === 'ALL' ? {} : { type: typeFilter }),
       ...(includeArchived ? { includeArchived: true } : {}),
@@ -239,8 +264,8 @@ export type ArtifactDetailValue = {
   online: boolean
   artifact: Artifact | null
   artifactStatus: ListStatus
-  /** Where the Take/Review button opens: the existing quiz or deck view. Null until the artifact loads. */
-  openView: `quiz:${string}` | `deck:${string}` | null
+  /** Where the Take/Review/Open button opens. Null until the artifact loads. */
+  openView: `quiz:${string}` | `deck:${string}` | `guide:${string}` | `roadmap:${string}` | `lesson:${string}` | null
   versions: ArtifactVersion[]
   versionsStatus: ListStatus
   selectedVersionId: string | null
@@ -282,19 +307,20 @@ export type ArtifactDetailValue = {
  * only fetches it and runs the actions.
  */
 export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
+  const user = useCurrentUser()
   const client = useQueryClient()
   const { navigate } = useNavigation()
   const { online, pending, trackGeneration, clearGeneration } = useArtifacts()
 
   const artifactQuery = useQuery({
-    queryKey: artifactKey(artifactId),
+    queryKey: artifactKey(user.id, artifactId),
     queryFn: ({ signal }) => artifactsApi.get(artifactId, signal),
     meta: { silentErrors: true },
   })
   const artifact = artifactQuery.data ?? null
 
   const versionsQuery = useQuery({
-    queryKey: artifactVersionsKey(artifactId),
+    queryKey: artifactVersionsKey(user.id, artifactId),
     queryFn: ({ signal }) => artifactsApi.versions(artifactId, signal),
     meta: { silentErrors: true },
   })
@@ -304,7 +330,7 @@ export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
   const [droppedVersionId, setDroppedVersionId] = useState<string | null>(null)
   const selectedVersionId = selectVersionId(versions, pickedVersionId === droppedVersionId ? null : pickedVersionId)
   const versionQuery = useQuery({
-    queryKey: selectedVersionId ? artifactVersionKey(artifactId, selectedVersionId) : ['artifact-version', 'idle'],
+    queryKey: selectedVersionId ? artifactVersionKey(user.id, artifactId, selectedVersionId) : ['artifact-version', user.id, 'idle'],
     queryFn: ({ signal }) => artifactsApi.version(artifactId, selectedVersionId ?? '', signal),
     enabled: selectedVersionId !== null,
     meta: { silentErrors: true },
@@ -319,9 +345,8 @@ export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
 
   const regenPending = pending?.mode === 'REGENERATE' && pending.artifactId === artifactId ? pending : null
   const followed = useFollowedGeneration(regenPending)
-  const [regenState, setRegenState] = useState<ArtifactDetailValue['regenState']>('idle')
+  const regenMachine = useMachine(confirmActionMachine, { tag: 'idle', error: null })
   const [pickedQuestionIds, setPickedQuestionIds] = useState<readonly string[]>([])
-  const [regenError, setRegenError] = useState<unknown>(null)
 
   // A finished replacement publishes a new version: follow it with fresh reads.
   const regenOutcome = followed.generation ? generationOutcome(followed.generation.state) : null
@@ -329,16 +354,15 @@ export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
     if (!regenPending || regenOutcome === 'pending' || regenOutcome === null) return
     if (regenOutcome === 'ready') {
       clearGeneration()
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- settle regen state when the followed replacement finishes
-      setRegenState('idle')
-      setRegenError(null)
+      regenMachine.dispatch({ type: 'SUCCEED' })
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear selected question ids when replacement succeeds
       setPickedQuestionIds([])
       setPickedVersionId(generationVersionId(followed.generation as ArtifactGeneration) ?? null)
-      void client.invalidateQueries({ queryKey: artifactVersionsKey(artifactId) })
+      void client.invalidateQueries({ queryKey: artifactVersionsKey(user.id, artifactId) })
     } else {
-      setRegenState('failed')
+      regenMachine.dispatch({ type: 'FAIL', error: followed.failure })
     }
-  }, [regenPending, regenOutcome, followed.generation, clearGeneration, client, artifactId])
+  }, [regenPending, regenOutcome, followed.generation, followed.failure, clearGeneration, regenMachine.dispatch, client, user.id, artifactId])
 
   const toggleQuestionId = useCallback((questionId: string) => {
     setPickedQuestionIds((current) => {
@@ -347,64 +371,67 @@ export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
       return [...current, questionId]
     })
   }, [])
-  const requestRegen = useCallback(() => { setRegenError(null); setRegenState('confirming') }, [])
-  const cancelRegen = useCallback(() => setRegenState((current) => (current === 'working' ? current : 'idle')), [])
+  const requestRegen = useCallback(() => regenMachine.dispatch({ type: 'REQUEST' }), [regenMachine.dispatch])
+  const cancelRegen = useCallback(() => regenMachine.dispatch({ type: 'CANCEL' }), [regenMachine.dispatch])
   const confirmRegen = useCallback(async () => {
-    if (pickedQuestionIds.length === 0 || regenState === 'working') return
-    setRegenState('working')
-    setRegenError(null)
+    if (pickedQuestionIds.length === 0 || regenMachine.state.tag === 'working') return
+    const run = regenMachine.beginEpoch()
+    regenMachine.dispatch({ type: 'CONFIRM' })
     try {
       // One key per Replace press; a same-key retry replays the same replacement.
       const accepted = await artifactsApi.regenerate(artifactId, [...pickedQuestionIds], newIdempotencyKey())
+      if (!run.isCurrent()) return
+      client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, accepted.generation.id), accepted.generation)
       trackGeneration({ jobId: accepted.generation.id, artifactId, mode: 'REGENERATE' })
     } catch (failure) {
+      if (!run.isCurrent()) return
       if (isApiError(failure, 'ARTIFACT_NOT_READY') || isApiError(failure, 'ARTIFACT_QUESTIONS_INVALID')) {
-        void client.invalidateQueries({ queryKey: artifactKey(artifactId) })
-        void client.invalidateQueries({ queryKey: artifactVersionsKey(artifactId) })
+        void client.invalidateQueries({ queryKey: artifactKey(user.id, artifactId) })
+        void client.invalidateQueries({ queryKey: artifactVersionsKey(user.id, artifactId) })
       }
-      setRegenError(failure)
-      setRegenState('failed')
+      regenMachine.dispatch({ type: 'FAIL', error: failure })
     }
-  }, [pickedQuestionIds, regenState, artifactId, trackGeneration, client])
+  }, [pickedQuestionIds, regenMachine, artifactId, user.id, trackGeneration, client])
 
-  const [archiveState, setArchiveState] = useState<ArtifactDetailValue['archiveState']>('idle')
-  const [archiveError, setArchiveError] = useState<unknown>(null)
-  const clearArchiveError = useCallback(() => setArchiveError(null), [])
-  const requestArchive = useCallback(() => { setArchiveError(null); setArchiveState('confirming') }, [])
-  const cancelArchive = useCallback(() => setArchiveState('idle'), [])
+  const archiveMachine = useMachine(confirmActionMachine, { tag: 'idle', error: null })
+  const clearArchiveError = useCallback(() => archiveMachine.dispatch({ type: 'CLEAR_ERROR' }), [archiveMachine.dispatch])
+  const requestArchive = useCallback(() => archiveMachine.dispatch({ type: 'REQUEST' }), [archiveMachine.dispatch])
+  const cancelArchive = useCallback(() => archiveMachine.dispatch({ type: 'CANCEL' }), [archiveMachine.dispatch])
   const confirmArchive = useCallback(async () => {
-    if (archiveState === 'working') return
-    setArchiveState('working')
-    setArchiveError(null)
+    if (archiveMachine.state.tag === 'working') return
+    const run = archiveMachine.beginEpoch()
+    archiveMachine.dispatch({ type: 'CONFIRM' })
     try {
       const archived = await artifactsApi.archive(artifactId)
-      client.setQueryData<Artifact>(artifactKey(artifactId), archived)
-      void client.invalidateQueries({ queryKey: ['artifacts-list'] })
-      setArchiveState('idle')
+      if (!run.isCurrent()) return
+      client.setQueryData<Artifact>(artifactKey(user.id, artifactId), archived)
+      void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+      archiveMachine.dispatch({ type: 'SUCCEED' })
     } catch (failure) {
-      setArchiveError(failure)
-      setArchiveState('idle')
+      if (!run.isCurrent()) return
+      archiveMachine.dispatch({ type: 'FAIL', error: failure })
     }
-  }, [archiveState, artifactId, client])
+  }, [archiveMachine, artifactId, user.id, client])
 
-  const [deleteState, setDeleteState] = useState<ArtifactDetailValue['deleteState']>('idle')
-  const [deleteError, setDeleteError] = useState<unknown>(null)
-  const requestDelete = useCallback(() => { setDeleteError(null); setDeleteState('confirming') }, [])
-  const cancelDelete = useCallback(() => setDeleteState('idle'), [])
+  const deleteMachine = useMachine(confirmActionMachine, { tag: 'idle', error: null })
+  const requestDelete = useCallback(() => deleteMachine.dispatch({ type: 'REQUEST' }), [deleteMachine.dispatch])
+  const cancelDelete = useCallback(() => deleteMachine.dispatch({ type: 'CANCEL' }), [deleteMachine.dispatch])
   const confirmDelete = useCallback(async () => {
-    if (deleteState === 'working') return
-    setDeleteState('working')
-    setDeleteError(null)
+    if (deleteMachine.state.tag === 'working') return
+    const run = deleteMachine.beginEpoch()
+    deleteMachine.dispatch({ type: 'CONFIRM' })
     try {
       await artifactsApi.remove(artifactId)
+      if (!run.isCurrent()) return
       if (pending?.artifactId === artifactId) clearGeneration()
-      void client.invalidateQueries({ queryKey: ['artifacts-list'] })
+      void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+      deleteMachine.dispatch({ type: 'SUCCEED' })
       navigate('artifacts')
     } catch (failure) {
-      setDeleteError(failure)
-      setDeleteState('idle')
+      if (!run.isCurrent()) return
+      deleteMachine.dispatch({ type: 'FAIL', error: failure })
     }
-  }, [deleteState, artifactId, pending, clearGeneration, client, navigate])
+  }, [deleteMachine, artifactId, user.id, pending, clearGeneration, client, navigate])
 
   const backToList = useCallback(() => navigate('artifacts'), [navigate])
 
@@ -420,31 +447,31 @@ export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
     showingCurrent: artifact !== null && selectedVersionId !== null && isCurrentVersion(artifact, selectedVersionId),
     versionContent: versionQuery.data && selectedVersionId && versionQuery.data.id === selectedVersionId ? versionQuery.data : null,
     versionStatus: { loading: versionQuery.isPending, error: versionQuery.isError ? versionQuery.error : null, retry: () => void versionQuery.refetch() },
-    regenState,
+    regenState: regenMachine.state.tag,
     pickedQuestionIds,
     toggleQuestionId,
     canRegen: pickedQuestionIds.length >= 1 && pickedQuestionIds.length <= ARTIFACT_REGEN_MAX,
     requestRegen,
     cancelRegen,
     confirmRegen,
-    regenError: regenError ?? followed.failure ?? followed.cancelError ?? (followed.status.error ?? null),
+    regenError: regenMachine.state.error ?? followed.failure ?? followed.cancelError ?? (followed.status.error ?? null),
     regenProgress: regenPending ? followed.progress : null,
     regenCanceled: followed.canceled,
     cancelRegenGeneration: followed.cancel,
     cancellingRegen: followed.cancelling,
-    archiveState,
-    archiveError,
+    archiveState: archiveMachine.state.tag === 'failed' ? 'idle' : archiveMachine.state.tag,
+    archiveError: archiveMachine.state.error,
     clearArchiveError,
     requestArchive,
     cancelArchive,
     confirmArchive,
-    deleteState,
+    deleteState: deleteMachine.state.tag === 'failed' ? 'idle' : deleteMachine.state.tag,
     requestDelete,
     cancelDelete,
     confirmDelete,
-    deleteError,
+    deleteError: deleteMachine.state.error,
     backToList,
-  }), [online, artifact, artifactQuery, versions, versionsQuery, selectedVersionId, selectVersion, versionQuery, regenState, pickedQuestionIds, toggleQuestionId, requestRegen, cancelRegen, confirmRegen, regenError, followed, regenPending, archiveState, archiveError, clearArchiveError, requestArchive, cancelArchive, confirmArchive, deleteState, requestDelete, cancelDelete, confirmDelete, deleteError, backToList])
+  }), [online, artifact, artifactQuery, versions, versionsQuery, selectedVersionId, selectVersion, versionQuery, regenMachine.state, pickedQuestionIds, toggleQuestionId, requestRegen, cancelRegen, confirmRegen, followed, regenPending, archiveMachine.state, clearArchiveError, requestArchive, cancelArchive, confirmArchive, deleteMachine.state, requestDelete, cancelDelete, confirmDelete, backToList])
 }
 
 /** The generation request as posted, kept so "Try again" resends the same body with a new key. */
@@ -494,6 +521,8 @@ export type ArtifactGenerateValue = {
  * live progress until the quiz is ready to take. The form only draws this state.
  */
 export function useArtifactGenerate(): ArtifactGenerateValue {
+  const user = useCurrentUser()
+  const client = useQueryClient()
   const { online, pending, trackGeneration, clearGeneration } = useArtifacts()
   const { notes, status: notesStatus } = useNotes()
   const { spaces, status: spacesStatus } = useSpaces()
@@ -519,13 +548,15 @@ export function useArtifactGenerate(): ArtifactGenerateValue {
   const createPending = pending?.mode === 'CREATE' ? pending : null
   const followed = useFollowedGeneration(createPending)
   const generation = createPending ? followed.generation : null
-  const readyArtifactId = createPending && generation && generationOutcome(generation.state) === 'ready' ? createPending.artifactId : null
+  // Use generation.artifactId (not the initial placeholder) so duplicate reuse opens the live artifact instead of a deleted placeholder ID.
+  const readyArtifactId = createPending && generation && generationOutcome(generation.state) === 'ready' ? generation.artifactId : null
 
   const post = useCallback(async (scope: GenerationScope, preferences: QuizPreferencesInput) => {
     // One key per Generate press, retried unchanged only by the transport itself.
     const accepted = await artifactsApi.generate(scope, preferences, newIdempotencyKey())
+    client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, accepted.generation.id), accepted.generation)
     trackGeneration({ jobId: accepted.generation.id, artifactId: accepted.generation.artifactId, mode: 'CREATE' })
-  }, [trackGeneration])
+  }, [user.id, client, trackGeneration])
 
   const buildSelection = useCallback(() => scopeKind === 'NOTE'
     ? { kind: 'NOTE', noteId } as const

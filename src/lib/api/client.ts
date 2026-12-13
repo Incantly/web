@@ -89,6 +89,7 @@ export async function apiFetch<T>(path: string, init: ApiFetchInit = {}): Promis
   const method = (rest.method ?? 'GET').toUpperCase()
   const headers = new Headers(initHeaders)
   headers.set('Accept', 'application/json')
+  if (method !== 'GET' && method !== 'HEAD') headers.set('X-Requested-With', 'fetch')
   if (body !== undefined) headers.set('Content-Type', 'application/json')
   if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey)
   const payload = body === undefined ? undefined : JSON.stringify(body)
@@ -114,6 +115,7 @@ export async function apiFetch<T>(path: string, init: ApiFetchInit = {}): Promis
     // A 304 has no body by definition: surface it as a signal without reading one.
     if (response.status === 304) return { status: 304, data: undefined as T, requestId, etag }
     if (response.ok) {
+      unauthorizedNotified = false
       if (response.status === 204) return { status: 204, data: undefined as T, requestId, etag }
       const data = (await response.json().catch(() => undefined)) as T
       return { status: response.status, data, requestId, etag }

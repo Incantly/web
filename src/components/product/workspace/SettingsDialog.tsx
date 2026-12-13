@@ -3,13 +3,16 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useAssistant } from '@/hooks/use-assistant'
 import { useBilling } from '@/hooks/use-billing'
+import { useEntitlements } from '@/hooks/use-entitlements'
 import { useNotifications } from '@/hooks/use-notifications'
+import { useUserProfile } from '@/hooks/use-user-profile'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
-import { displayName } from '../../../lib/identity'
 import { AppIcon, type IconName } from '../AppIcon'
 import { useCurrentUser } from '../SessionGate'
 import { SignOutButton } from '../SignOutButton'
+import { DeleteAccountControl, ProfileNameControl } from './AccountSettingsControls'
 import { BillingMessage, CancelPlanButton, ManageBillingButton, MarketingEmailToggle, PlanLink, RefundButton, ResumePlanButton, UsageValue } from './BillingControls'
+import { formatAiAllowanceStatus } from './entitlementsModel'
 import { CollaborationEmailToggle, NoteEmailToggle, ThreadEmailToggle } from './NotificationsSettings'
 import { iconButton } from './ui'
 
@@ -42,10 +45,12 @@ function useSections(): Section[] {
   const user = useCurrentUser()
   const { allowance } = useAssistant()
   const billing = useBilling()
+  const entitlements = useEntitlements()
   const notifications = useNotifications()
+  const profile = useUserProfile()
   const resets = allowance.data ? resetTime(allowance.data.resetsAt) : null
   const allowanceValue = allowance.isPending ? 'Checking…'
-    : allowance.data ? `$${allowance.data.remainingUsd.toFixed(2)} left today`
+    : allowance.data ? formatAiAllowanceStatus(allowance.data)
     : isApiError(allowance.error, 'AI_ALLOWANCE_UNAVAILABLE') ? 'Not available right now' : 'Couldn’t load'
 
   return [
@@ -57,10 +62,11 @@ function useSections(): Section[] {
     },
     {
       id: 'account', label: 'Account', icon: 'user', rows: [
-        { id: 'name', label: 'Name', keywords: 'profile', control: <Value>{displayName(user)}</Value> },
+        { id: 'name', label: 'Name', description: 'Shown on shared notes and collaboration threads.', keywords: 'profile rename display name', control: <ProfileNameControl profile={profile} /> },
         { id: 'email', label: 'Email', keywords: 'profile address', control: <Value>{user.email}</Value> },
         { id: 'emails', label: 'Product emails', description: 'News about Incantly and plan offers. Billing emails are always sent.', keywords: 'marketing newsletter unsubscribe', control: <MarketingEmailToggle /> },
         { id: 'sign-in', label: 'Sign-in', description: 'Connect Google for faster sign-in, or sign out of this device.', keywords: 'google sign out logout', control: <SignOutButton /> },
+        { id: 'delete-account', label: 'Delete account', description: 'Permanently delete your account and all notes, sources, and artifacts.', keywords: 'danger remove account close', control: <DeleteAccountControl profile={profile} /> },
       ],
     },
     {
@@ -105,7 +111,22 @@ function useSections(): Section[] {
     {
       id: 'usage', label: 'Usage', icon: 'sparkles', rows: [
         ...billing.usage.rows.map((row) => ({ id: `usage-${row.key}`, label: row.label, keywords: 'limit quota plan', control: <UsageValue value={row.value} reset={row.reset} state={row.state} /> })),
-        { id: 'allowance', label: 'AI allowance', description: allowance.data?.limitedBy === 'global' ? 'Limited by overall service demand today.' : 'An estimate of what the assistant can still spend today.', keywords: 'chat assistant limit quota', control: <Value>{allowanceValue}</Value> },
+        ...(entitlements.loading
+          ? [{ id: 'entitlements-loading', label: 'Collaboration usage', keywords: 'live minutes comments quota', control: <Value>Checking…</Value> }]
+          : entitlements.error
+            ? [{
+              id: 'entitlements-error', label: 'Collaboration usage', description: apiErrorMessage(entitlements.error), keywords: 'live minutes comments quota',
+              control: <button type="button" onClick={entitlements.retry} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-button hover:bg-surface">Try again</button>,
+            }]
+            : entitlements.rows.map((row) => ({
+              id: `entitlement-${row.key}`,
+              label: row.label,
+              description: entitlements.planLabel ? `Current plan: ${entitlements.planLabel}` : undefined,
+              keywords: 'collaboration live minutes comments limit quota',
+              control: <UsageValue value={row.value} reset={row.reset} state={row.state} />,
+            }))),
+        ...(entitlements.upgradePlan ? [{ id: 'entitlement-upgrade', label: `Need more collaboration room?`, description: `Upgrade to ${entitlements.upgradePlan === 'MAX' ? 'Max' : 'Pro'} for higher limits.`, keywords: 'upgrade plan pro max', control: <PlanLink /> }] : []),
+        { id: 'allowance', label: 'AI allowance', description: allowance.data?.limitedBy === 'global' ? 'Limited by overall service demand today.' : 'Daily assistant allowance remaining.', keywords: 'chat assistant limit quota', control: <Value>{allowanceValue}</Value> },
         { id: 'reset', label: 'Resets', description: 'Your allowance renews every day.', keywords: 'limit', control: <Value>{resets ?? '—'}</Value> },
       ],
     },

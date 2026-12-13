@@ -28,7 +28,8 @@ import {
   versionLabel,
   type ArtifactScopeKind,
 } from './artifactModel'
-import { readNumber, readText } from './quizModel'
+import { formatPromptDisplay, readNumber, readText } from './quizModel'
+import { formatClozePlainText } from './flashcardModel'
 import { updatedLabel } from './SpaceViews'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, Tabs, buttonDanger, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
 
@@ -56,15 +57,24 @@ const TYPE_FILTERS: { id: ArtifactTypeFilter; label: string }[] = [
   { id: 'ALL', label: 'All' },
   { id: 'QUIZ', label: 'Quizzes' },
   { id: 'FLASHCARD_DECK', label: 'Decks' },
+  { id: 'STUDY_GUIDE', label: 'Guides' },
+  { id: 'ROADMAP', label: 'Roadmaps' },
+  { id: 'LESSON_PLAN', label: 'Lessons' },
 ]
 
-/** The quizzes-and-decks list: filter by type, open one, or make a new quiz. */
+/** The study artifacts list: filter by type, open one, or create any artifact. */
 export function ArtifactsView() {
   const { online, typeFilter, setTypeFilter, includeArchived, setIncludeArchived, items, listStatus } = useArtifactsList()
   const { navigate } = useNavigation()
   return <PageFrame>
-    <PageHeading title="Quizzes & decks" subtitle="Everything generated from your material. Open one to take it, review it, or see its versions."
-      actions={<button type="button" onClick={() => navigate('artifact:new')} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New quiz</button>} />
+    <PageHeading title="Study artifacts" subtitle="Everything generated from your material — quizzes, flashcards, study guides, roadmaps, and lesson plans."
+      actions={<span className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => navigate('artifact:new')} className={buttonPrimary}><AppIcon name="plus" className="size-4" />Quiz</button>
+        <button type="button" onClick={() => navigate('deck:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Deck</button>
+        <button type="button" onClick={() => navigate('guide:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Guide</button>
+        <button type="button" onClick={() => navigate('roadmap:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Roadmap</button>
+        <button type="button" onClick={() => navigate('lesson:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Lesson</button>
+      </span>} />
     {!online ? <OfflineNotice copy="You’re offline. Your quizzes and decks are listed when you reconnect." /> : null}
     <div className="mt-8">
       <Tabs tabs={TYPE_FILTERS} value={typeFilter} onChange={setTypeFilter} label="Filter by type" />
@@ -81,7 +91,7 @@ export function ArtifactsView() {
             {items.map((artifact) => <li key={artifact.id}>
               <button type="button" onClick={() => navigate(`artifact:${artifact.id}`)} className="flex min-h-[4.25rem] w-full min-w-0 items-center gap-3 py-3 text-left">
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
-                  <AppIcon name={artifact.type === 'QUIZ' ? 'edit' : 'card'} className="size-4" />
+                  <AppIcon name={artifact.type === 'QUIZ' ? 'edit' : artifact.type === 'FLASHCARD_DECK' ? 'card' : 'document'} className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-foreground">{artifact.title}</span>
@@ -138,15 +148,31 @@ function DetailActions({ value }: { value: ArtifactDetailValue }) {
   const { navigate } = useNavigation()
   const { online, artifact, openView, archiveState, archiveError, clearArchiveError, requestArchive, cancelArchive, confirmArchive } = value
   if (!artifact || !openView) return null
-  const takeLabel = artifact.type === 'QUIZ' ? 'Take quiz' : 'Review deck'
+  const takeLabel = artifact.type === 'QUIZ'
+    ? 'Take quiz'
+    : artifact.type === 'FLASHCARD_DECK'
+      ? 'Review deck'
+      : artifact.type === 'STUDY_GUIDE'
+        ? 'Open study guide'
+        : artifact.type === 'ROADMAP'
+          ? 'Open roadmap'
+          : 'Open lesson plan'
+  const canOpen = artifact.status === 'READY' || artifact.status === 'ARCHIVED'
+  const disabledTitle = !online
+    ? 'Reconnect to open this'
+    : artifact.status === 'GENERATING'
+      ? 'Still generating — check back shortly'
+      : artifact.status === 'FAILED'
+        ? 'Generation failed — cannot open'
+        : undefined
   return <div className="mt-8">
     {archiveError ? <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1 basis-48">{apiErrorMessage(archiveError)}</span>
       <button type="button" onClick={clearArchiveError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
     </div> : null}
     <div className="flex flex-wrap gap-3">
-      <button type="button" onClick={() => navigate(openView)} disabled={!online} className={buttonPrimary} title={!online ? 'Reconnect to open this' : undefined}>
-        <AppIcon name={artifact.type === 'QUIZ' ? 'edit' : 'card'} className="size-4" />{takeLabel}
+      <button type="button" onClick={() => navigate(openView)} disabled={!online || !canOpen} className={buttonPrimary} title={disabledTitle}>
+        <AppIcon name={artifact.type === 'QUIZ' ? 'edit' : artifact.type === 'FLASHCARD_DECK' ? 'card' : 'document'} className="size-4" />{takeLabel}
       </button>
       {artifact.status !== 'ARCHIVED' ? <button type="button" onClick={requestArchive} disabled={archiveState === 'working' || !online} className={buttonSecondary} title={!online ? 'Reconnect to archive' : undefined}>
         <AppIcon name="archive" className="size-4" />{archiveState === 'working' ? 'Archiving…' : 'Archive'}
@@ -266,7 +292,7 @@ function VersionContentView({ content }: { content: VersionContent }) {
     {questions.length > 0 ? <ol className="mt-5 grid gap-4">
       {questions.map((question, index) => <li key={question.id} className="rounded-xl bg-surface px-4 py-3">
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Question {index + 1} · {question.points} {question.points === 1 ? 'point' : 'points'}</p>
-        <p className="mt-1 text-base text-foreground">{question.prompt}</p>
+        <p className="mt-1 text-base text-foreground">{question.type === 'FILL_IN_THE_BLANK' ? formatPromptDisplay(question.prompt) : question.prompt}</p>
         {(question.options ?? []).length > 0 ? <ul className="mt-2 grid gap-1">
           {(question.options ?? []).map((option) => <li key={option.id} className="text-sm text-muted">· {option.text}</li>)}
         </ul> : null}
@@ -277,7 +303,7 @@ function VersionContentView({ content }: { content: VersionContent }) {
         const hint = readText(card.hint as unknown)
         return <li key={card.id} className="rounded-xl bg-surface px-4 py-3">
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Card {index + 1}</p>
-          <p className="mt-1 text-base text-foreground">{card.front}</p>
+          <p className="mt-1 text-base text-foreground">{card.type === 'CLOZE' ? formatClozePlainText(card.front) : card.front}</p>
           {hint ? <p className="mt-1 text-sm text-muted">Hint: {hint}</p> : null}
         </li>
       })}

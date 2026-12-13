@@ -17,7 +17,10 @@ export function sanitizeDocumentHtml(html: string): { html: string; report: Docu
     }
     for (const name of ['href', 'src']) {
       const value = element.getAttribute(name)
-      if (value && !/^(?:https?:|mailto:|tel:|data:image\/)/i.test(value)) { element.removeAttribute(name); issues.push({ code: 'unsafe-url', message: `Removed unsafe ${name}` }) }
+      const ok = name === 'href'
+        ? /^(?:https?:|mailto:|tel:)/i.test(value ?? '')
+        : /^(?:https?:|data:image\/(?:png|jpe?g|gif|webp|avif);)/i.test(value ?? '')
+      if (value && !ok) { element.removeAttribute(name); issues.push({ code: 'unsafe-url', message: `Removed unsafe ${name}` }) }
     }
   }
   return { html: documentValue.body.innerHTML, report: { issues } }

@@ -16,6 +16,9 @@ export type WorkspaceView =
   | `note:${string}`
   | `quiz:${string}`
   | `deck:${string}`
+  | `guide:${string}`
+  | `roadmap:${string}`
+  | `lesson:${string}`
   | `artifact:${string}`
 
 export type Navigate = (view: WorkspaceView) => void

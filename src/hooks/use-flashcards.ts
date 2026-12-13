@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
+import { useCurrentUser } from '@/components/product/SessionGate'
 import type { ListStatus } from '@/components/product/workspace/views'
 import { useLibrary } from '@/hooks/use-library'
 import { useNotes } from '@/hooks/use-notes'
@@ -40,10 +41,11 @@ import {
   type ReviewRating,
 } from '@/lib/api/flashcards'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
+import { confirmActionMachine, useMachine } from '@/lib/state-machine'
 
-export const flashcardsDueKey = (deckId: string) => ['flashcards-due', deckId] as const
-export const flashcardRevealKey = (deckId: string, versionId: string, cardId: string) => ['flashcard-reveal', deckId, versionId, cardId] as const
-export const flashcardGenerationKey = (jobId: string) => ['flashcard-generation', jobId] as const
+export const flashcardsDueKey = (userId: string, deckId: string) => ['flashcards-due', userId, deckId] as const
+export const flashcardRevealKey = (userId: string, deckId: string, versionId: string, cardId: string) => ['flashcard-reveal', userId, deckId, versionId, cardId] as const
+export const flashcardGenerationKey = (userId: string, jobId: string) => ['flashcard-generation', userId, jobId] as const
 
 /** A deck generation or card replacement being followed, so leaving the screen does not lose it. Memory only. */
 export type PendingGeneration = { jobId: string; deckId: string; mode: 'CREATE' | 'REGENERATE' }
@@ -114,6 +116,8 @@ export type DeckGenerateValue = {
  * progress until the deck is ready to review. The form only draws this state.
  */
 export function useDeckGenerate(): DeckGenerateValue {
+  const user = useCurrentUser()
+  const client = useQueryClient()
   const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
   const { notes, status: notesStatus } = useNotes()
   const { spaces, status: spacesStatus } = useSpaces()
@@ -137,20 +141,27 @@ export function useDeckGenerate(): DeckGenerateValue {
         : { kind: 'LIBRARY' }, [scopeKind, noteId, spaceId, sourceIds])
 
   const generationQuery = useQuery({
-    queryKey: pending?.mode === 'CREATE' ? flashcardGenerationKey(pending.jobId) : ['flashcard-generation', 'idle'],
+    queryKey: pending?.mode === 'CREATE' ? flashcardGenerationKey(user.id, pending.jobId) : ['flashcard-generation', user.id, 'idle'],
     queryFn: ({ signal }) => flashcardsApi.generation(pending?.jobId ?? '', signal),
     enabled: pending?.mode === 'CREATE',
     refetchInterval: (query) => (query.state.data && generationOutcome(query.state.data.state) === 'pending' ? FLASHCARD_GENERATION_POLL_MS : false),
     meta: { silentErrors: true },
   })
   const generation = pending?.mode === 'CREATE' ? generationQuery.data ?? null : null
-  const readyDeckId = pending?.mode === 'CREATE' && generation && generationOutcome(generation.state) === 'ready' ? pending.deckId : null
+  // Always read generation.artifactId so duplicate reuse opens the live deck rather than a deleted placeholder ID.
+  const readyDeckId = pending?.mode === 'CREATE' && generation && generationOutcome(generation.state) === 'ready' ? generation.artifactId : null
+
+  useEffect(() => {
+    if (!readyDeckId) return
+    void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+  }, [readyDeckId, client, user.id])
 
   const post = useCallback(async (scope: DeckScope, preferences: ReturnType<typeof buildDeckPreferences>) => {
     // One key per Generate press, retried unchanged only by the transport itself.
     const accepted = await flashcardsApi.generate(scope, preferences, newIdempotencyKey())
+    client.setQueryData(flashcardGenerationKey(user.id, accepted.generation.id), accepted.generation)
     trackGeneration({ jobId: accepted.generation.id, deckId: accepted.generation.artifactId, mode: 'CREATE' })
-  }, [trackGeneration])
+  }, [user.id, client, trackGeneration])
 
   const generate = useCallback(async () => {
     const selection: DeckScopeSelection = scopeKind === 'NOTE'
@@ -278,11 +289,12 @@ export type DeckReviewValue = {
  * what comes back. Never auto-submits a second rating after a conflict.
  */
 export function useDeckReview(deckId: string): DeckReviewValue {
+  const user = useCurrentUser()
   const client = useQueryClient()
   const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
 
   const dueQuery = useInfiniteQuery({
-    queryKey: flashcardsDueKey(deckId),
+    queryKey: flashcardsDueKey(user.id, deckId),
     queryFn: ({ signal, pageParam }) => flashcardsApi.due(deckId, { limit: FLASHCARD_DUE_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
     initialPageParam: '',
     getNextPageParam: (last) => dueNextCursor(last) ?? undefined,
@@ -299,7 +311,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const card = currentCard(items, reviewedIds, pickedId)
   const revealRequested = card !== null && cardVersionId !== null && requestedIds.includes(card.id)
   const revealQuery = useQuery({
-    queryKey: card && cardVersionId ? flashcardRevealKey(deckId, cardVersionId, card.id) : ['flashcard-reveal', 'idle'],
+    queryKey: card && cardVersionId ? flashcardRevealKey(user.id, deckId, cardVersionId, card.id) : ['flashcard-reveal', user.id, 'idle'],
     queryFn: ({ signal }) => flashcardsApi.reveal(deckId, cardVersionId ?? '', card?.id ?? '', signal),
     enabled: revealRequested,
     meta: { silentErrors: true },
@@ -316,10 +328,19 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const [gradeStale, setGradeStale] = useState(false)
 
   const refreshDue = useCallback(() => {
+    setReviewedIds([])
     setRequestedIds([])
     setPickedId(null)
-    void client.invalidateQueries({ queryKey: flashcardsDueKey(deckId) })
-  }, [client, deckId])
+    void client.invalidateQueries({ queryKey: flashcardsDueKey(user.id, deckId) })
+  }, [client, user.id, deckId])
+
+  useEffect(() => {
+    if (!revealQuery.isError) return
+    if (isApiError(revealQuery.error, 'FLASHCARD_VERSION_NOT_FOUND') || isApiError(revealQuery.error, 'FLASHCARD_NOT_FOUND')) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh due queue when the active deck version changed
+      refreshDue()
+    }
+  }, [revealQuery.isError, revealQuery.error, refreshDue])
 
   const grade = useCallback(async (rating: ReviewRating) => {
     if (!card || !cardVersionId || grading) return
@@ -347,15 +368,17 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     if (!card || !online) return
     setRequestedIds((current) => (current.includes(card.id) ? current : [...current, card.id]))
   }, [card, online])
-  const jumpTo = useCallback((cardId: string) => setPickedId(cardId), [])
+  const jumpTo = useCallback((cardId: string) => {
+    if (grading) return
+    setPickedId(cardId)
+  }, [grading])
   const reviewed = useCallback((cardId: string) => reviewedIds.includes(cardId), [reviewedIds])
   const clearGradeError = useCallback(() => { setGradeError(null); setGradeStale(false) }, [])
 
-  const [regenState, setRegenState] = useState<DeckReviewValue['regenState']>('idle')
-  const [regenError, setRegenError] = useState<unknown>(null)
+  const regenMachine = useMachine(confirmActionMachine, { tag: 'idle', error: null })
   const regenPending = pending?.mode === 'REGENERATE' && pending.deckId === deckId ? pending : null
   const regenQuery = useQuery({
-    queryKey: regenPending ? flashcardGenerationKey(regenPending.jobId) : ['flashcard-generation', 'idle'],
+    queryKey: regenPending ? flashcardGenerationKey(user.id, regenPending.jobId) : ['flashcard-generation', user.id, 'idle'],
     queryFn: ({ signal }) => flashcardsApi.generation(regenPending?.jobId ?? '', signal),
     enabled: regenPending !== null,
     refetchInterval: (query) => (query.state.data && generationOutcome(query.state.data.state) === 'pending' ? FLASHCARD_GENERATION_POLL_MS : false),
@@ -369,30 +392,33 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     if (!regenPending || regenOutcome === 'pending' || regenOutcome === null) return
     if (regenOutcome === 'ready') {
       clearGeneration()
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- settle regen state when the polled replacement finishes
-      setRegenState('idle')
-      setRegenError(null)
+      regenMachine.dispatch({ type: 'SUCCEED' })
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset local due queue state when replacement finishes
       refreshDue()
     } else {
-      setRegenState('failed')
+      clearGeneration()
+      const code = regenGeneration ? generationFailureCode(regenGeneration) : null
+      regenMachine.dispatch({ type: 'FAIL', error: code ? new ApiError(500, code, null, null) : null })
     }
-  }, [regenPending, regenOutcome, clearGeneration, refreshDue])
+  }, [regenPending, regenOutcome, regenGeneration, clearGeneration, regenMachine.dispatch, refreshDue])
 
-  const requestRegen = useCallback(() => { setRegenError(null); setRegenState('confirming') }, [])
-  const cancelRegen = useCallback(() => setRegenState('idle'), [])
+  const requestRegen = useCallback(() => regenMachine.dispatch({ type: 'REQUEST' }), [regenMachine.dispatch])
+  const cancelRegen = useCallback(() => regenMachine.dispatch({ type: 'CANCEL' }), [regenMachine.dispatch])
   const confirmRegen = useCallback(async () => {
-    if (!card || regenState === 'working') return
-    setRegenState('working')
-    setRegenError(null)
+    if (!card || regenMachine.state.tag === 'working' || grading) return
+    const run = regenMachine.beginEpoch()
+    regenMachine.dispatch({ type: 'CONFIRM' })
     try {
       const accepted = await flashcardsApi.regenerate(deckId, [card.id], newIdempotencyKey())
+      if (!run.isCurrent()) return
+      client.setQueryData(flashcardGenerationKey(user.id, accepted.generation.id), accepted.generation)
       trackGeneration({ jobId: accepted.generation.id, deckId, mode: 'REGENERATE' })
     } catch (failure) {
+      if (!run.isCurrent()) return
       if (isApiError(failure, 'FLASHCARD_VERSION_CHANGED') || isApiError(failure, 'FLASHCARD_DECK_NOT_READY')) refreshDue()
-      setRegenError(failure)
-      setRegenState('failed')
+      regenMachine.dispatch({ type: 'FAIL', error: failure })
     }
-  }, [card, regenState, deckId, trackGeneration, refreshDue])
+  }, [card, regenMachine, grading, deckId, user.id, client, trackGeneration, refreshDue])
 
   return useMemo<DeckReviewValue>(() => ({
     online,
@@ -422,11 +448,11 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     gradeError,
     clearGradeError,
     gradeStale,
-    regenState,
+    regenState: regenMachine.state.tag,
     requestRegen,
     cancelRegen,
     confirmRegen,
-    regenError: regenError ?? (regenQuery.isError ? regenQuery.error : null) ?? (regenOutcome === 'failed' && regenGeneration && generationFailureCode(regenGeneration) ? new ApiError(500, generationFailureCode(regenGeneration) as string, null, null) : null),
+    regenError: regenMachine.state.error ?? (regenQuery.isError ? regenQuery.error : null) ?? (regenOutcome === 'failed' && regenGeneration && generationFailureCode(regenGeneration) ? new ApiError(500, generationFailureCode(regenGeneration) as string, null, null) : null),
     regenProgress: regenPending && regenOutcome === 'pending' ? 'Writing replacement cards…' : null,
-  }), [online, items, dueQuery, reviewedIds, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenState, requestRegen, cancelRegen, confirmRegen, regenError, regenQuery, regenOutcome, regenGeneration, regenPending])
+  }), [online, items, dueQuery, reviewedIds, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
 }
