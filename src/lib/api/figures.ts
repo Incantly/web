@@ -32,6 +32,13 @@ export interface UpdateFigureRequest {
   caption?: string | null
 }
 
+export interface DrawFigureRequest {
+  prompt: string
+  mode?: string
+  before?: string
+  after?: string
+}
+
 const id = (value: string) => encodeURIComponent(value)
 
 export const figuresApi = {
@@ -54,6 +61,15 @@ export const figuresApi = {
   async update(figureId: string, body: UpdateFigureRequest, signal?: AbortSignal): Promise<FigureDto> {
     const response = await apiFetch<FigureDto>(`/v1/figures/${id(figureId)}`, {
       method: 'PATCH',
+      body: JSON.stringify(body),
+      signal,
+    })
+    return response.data
+  },
+
+  async draw(figureId: string, body: DrawFigureRequest, signal?: AbortSignal): Promise<FigureDto> {
+    const response = await apiFetch<FigureDto>(`/v1/figures/${id(figureId)}/draw`, {
+      method: 'POST',
       body: JSON.stringify(body),
       signal,
     })

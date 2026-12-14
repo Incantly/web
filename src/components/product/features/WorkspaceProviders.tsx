@@ -6,6 +6,7 @@ import { AssistantProvider } from './assistant/AssistantProvider'
 import { BillingProvider } from './billing/BillingProvider'
 import { CommentsProvider } from './comments/CommentsProvider'
 import { EntitlementsProvider } from './entitlements/EntitlementsProvider'
+import { FiguresProvider } from './figures/FiguresProvider'
 import { FlashcardsProvider } from './flashcards/FlashcardsProvider'
 import { ImportsProvider } from './imports/ImportsProvider'
 import { LessonPlansProvider } from './lesson-plans/LessonPlansProvider'
@@ -50,11 +51,13 @@ export function WorkspaceProviders({ children }: { children: ReactNode }) {
                       <LibraryProvider>
                         <NoteBindingsProvider>
                           <ImportsProvider>
-                            <AssistantProvider>
-                              <BillingProvider>
-                                <EntitlementsProvider>{children}</EntitlementsProvider>
-                              </BillingProvider>
-                            </AssistantProvider>
+                            <FiguresProvider>
+                              <AssistantProvider>
+                                <BillingProvider>
+                                  <EntitlementsProvider>{children}</EntitlementsProvider>
+                                </BillingProvider>
+                              </AssistantProvider>
+                            </FiguresProvider>
                           </ImportsProvider>
                         </NoteBindingsProvider>
                       </LibraryProvider>

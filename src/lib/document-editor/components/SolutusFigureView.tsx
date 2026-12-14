@@ -1,41 +1,43 @@
 'use client'
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createApp, type AppModeId, type MountedApp } from '@incantly/sdk'
-import { DEFAULT_FIGURE_HEIGHT, useFigureHostOrLocal, type DocumentFigureRecord } from '../figureHost'
-
-const MODE_OPTIONS: ReadonlyArray<{ id: AppModeId; label: string }> = [
-  { id: 'figure', label: 'Figure' },
-  { id: 'graphing', label: '2D Graph' },
-  { id: 'graphing3d', label: '3D Space' },
-]
+import {
+  clampFigureHeight,
+  FIGURE_HEIGHT_DEFAULT,
+  FIGURE_HEIGHT_PRESETS,
+  FIGURE_MODES,
+  normalizeFigurePrompt,
+  resolveFigureMode,
+} from '@/components/product/workspace/figureModel'
+import { useFigureHostOrLocal, type DocumentFigureRecord } from '../figureHost'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
-
-function isSupportedMode(mode: string): mode is AppModeId {
-  return MODE_OPTIONS.some((item) => item.id === mode)
-}
 
 type LoadState =
   | { status: 'loading'; figureId: string | null }
   | { status: 'ready'; figureId: string; record: DocumentFigureRecord }
   | { status: 'error'; figureId: string | null; message: string }
 
-export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps) {
+export function SolutusFigureView({ node, selected, editor, updateAttributes }: ReactNodeViewProps) {
   const host = useFigureHostOrLocal()
   const figureId = strAttr(node.attrs.figureId)
   const title = strAttr(node.attrs.concept)
   const caption = strAttr(node.attrs.description)
   const editable = editor.isEditable
+  const canAskAi = editable && typeof host.draw === 'function'
 
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading', figureId })
   const [mode, setMode] = useState<AppModeId>('figure')
   const [script, setScript] = useState('')
   const [draftScript, setDraftScript] = useState('')
-  const [height, setHeight] = useState(DEFAULT_FIGURE_HEIGHT)
+  const [height, setHeight] = useState(FIGURE_HEIGHT_DEFAULT)
   const [showCode, setShowCode] = useState(false)
+  const [showAi, setShowAi] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [drawing, setDrawing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [runVersion, setRunVersion] = useState(0)
@@ -49,11 +51,10 @@ export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps
     host.load(id, { signal: controller.signal }).then(
       (record) => {
         if (controller.signal.aborted) return
-        const resolvedMode: AppModeId = isSupportedMode(record.mode) ? record.mode : 'figure'
-        setMode(resolvedMode)
+        setMode(resolveFigureMode(record.mode))
         setScript(record.script)
         setDraftScript(record.script)
-        setHeight(record.height || DEFAULT_FIGURE_HEIGHT)
+        setHeight(clampFigureHeight(record.height))
         setLoadState({ status: 'ready', figureId: id, record })
       },
       (error: unknown) => {
@@ -142,6 +143,13 @@ export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps
     void persistUpdate({ mode: nextMode })
   }
 
+  const handleHeightChange = (nextHeight: number) => {
+    if (!editable || nextHeight === height) return
+    const clamped = clampFigureHeight(nextHeight)
+    setHeight(clamped)
+    void persistUpdate({ height: clamped })
+  }
+
   const handleApplyScript = () => {
     if (!editable) return
     setScript(draftScript)
@@ -153,6 +161,35 @@ export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
       event.preventDefault()
       handleApplyScript()
+    }
+  }
+
+  const handleAskAiSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canAskAi || !figureId || drawing || !host.draw) return
+    const prompt = normalizeFigurePrompt(aiPrompt)
+    if (!prompt) return
+
+    setDrawing(true)
+    setSaveError(null)
+    try {
+      const updated = await host.draw(figureId, { prompt, mode })
+      setMode(resolveFigureMode(updated.mode))
+      setScript(updated.script)
+      setDraftScript(updated.script)
+      setHeight(clampFigureHeight(updated.height))
+      setRunVersion((v) => v + 1)
+      setAiPrompt('')
+      if (updated.title !== title || updated.caption !== caption) {
+        updateAttributes({
+          ...(updated.title ? { concept: updated.title } : {}),
+          ...(updated.caption ? { description: updated.caption } : {}),
+        })
+      }
+    } catch (error: unknown) {
+      setSaveError(host.describeError?.(error) ?? 'Could not draw this figure with AI.')
+    } finally {
+      setDrawing(false)
     }
   }
 
@@ -170,7 +207,7 @@ export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps
         <div className="incantly-figure-view__controls">
           {editable ? (
             <div className="incantly-figure-view__modes" role="group" aria-label="Figure mode">
-              {MODE_OPTIONS.map((option) => (
+              {FIGURE_MODES.map((option) => (
                 <button
                   key={option.id}
                   type="button"
@@ -184,6 +221,33 @@ export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps
             </div>
           ) : null}
           {editable ? (
+            <div className="incantly-figure-view__sizes" role="group" aria-label="Figure height">
+              {FIGURE_HEIGHT_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="incantly-figure-view__btn"
+                  data-active={height === preset.height ? 'true' : undefined}
+                  aria-label={`Set figure height to ${preset.id}`}
+                  onClick={() => handleHeightChange(preset.height)}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {canAskAi ? (
+            <button
+              type="button"
+              className="incantly-figure-view__btn"
+              aria-expanded={showAi}
+              data-active={showAi ? 'true' : undefined}
+              onClick={() => setShowAi((open) => !open)}
+            >
+              Ask AI
+            </button>
+          ) : null}
+          {editable ? (
             <button
               type="button"
               className="incantly-figure-view__btn"
@@ -194,9 +258,32 @@ export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps
               {showCode ? 'Hide script' : 'Script'}
             </button>
           ) : null}
-          {saving ? <span className="incantly-figure-view__status">Saving…</span> : null}
+          {saving || drawing ? (
+            <span className="incantly-figure-view__status">{drawing ? 'Drawing…' : 'Saving…'}</span>
+          ) : null}
         </div>
       </div>
+
+      {showAi && canAskAi && loadState.status === 'ready' ? (
+        <form className="incantly-figure-view__ai" onSubmit={handleAskAiSubmit}>
+          <input
+            type="text"
+            value={aiPrompt}
+            onChange={(event) => setAiPrompt(event.target.value)}
+            disabled={drawing}
+            aria-label="Ask AI to draw or edit this figure"
+            placeholder="Describe what to plot or change (e.g. damped sine wave with slider)…"
+            className="incantly-figure-view__ai-input"
+          />
+          <button
+            type="submit"
+            disabled={drawing || !aiPrompt.trim()}
+            className="incantly-figure-view__btn incantly-figure-view__btn--primary"
+          >
+            {drawing ? 'Drawing…' : 'Draw'}
+          </button>
+        </form>
+      ) : null}
 
       {loadState.status === 'loading' ? (
         <div className="incantly-figure-view__state" style={{ minHeight: height }}>
@@ -232,7 +319,7 @@ export function SolutusFigureView({ node, selected, editor }: ReactNodeViewProps
             rows={5}
             spellCheck={false}
             aria-label="Solutus figure script"
-            placeholder="y = sin(x)"
+            placeholder="f(x) = sin(x)"
             className="incantly-figure-view__textarea"
           />
           <div className="incantly-figure-view__code-actions">

@@ -43,9 +43,9 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { DocumentAssetsProvider } from '../../../lib/document-editor/assetHost'
 import { DocumentFiguresProvider } from '../../../lib/document-editor/figureHost'
+import { useFigures } from '@/hooks/use-figures'
 import { useNoteSession } from './useNoteSession'
 import { libraryFollowUp, useServerAssetHost } from './useAssets'
-import { useServerFigureHost } from './useFiguresHost'
 import { ConnectionBanner, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
 import { LiveCollabNotice, LivePresence } from './LivePresence'
 import { CommentsPanel } from './CommentsPanel'
@@ -286,7 +286,7 @@ function NoteSessionScope({ noteId, mode, onNoteIsLive }: { noteId: string; mode
     if (current.phase === 'ready' && !current.sync?.pending) void current.applyServerHead().catch(() => {})
   }), [registerNoteReloader, noteId])
   const assets = useServerAssetHost(user.id)
-  const figures = useServerFigureHost(noteId)
+  const { host: figures } = useFigures()
   return (
     <DocumentAssetsProvider host={assets}>
       <DocumentFiguresProvider host={figures}>
