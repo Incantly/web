@@ -381,7 +381,62 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
       contentEditable={false}
       className="incantly-figure-view"
     >
-      {editable ? (
+      {!isControlsOnly ? (
+        <div className="incantly-figure-view__frame">
+          {editable ? (
+            <div
+              className="incantly-figure-view__corner-actions"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                className="incantly-figure-view__corner-btn"
+                aria-expanded={editingOpen}
+                aria-label={editingOpen ? 'Close figure editor' : 'Edit figure'}
+                onClick={() => setEditingOpen((open) => !open)}
+              >
+                {editingOpen ? 'Done' : 'Edit'}
+              </button>
+              <button
+                type="button"
+                className="incantly-figure-view__corner-btn incantly-figure-view__corner-btn--danger"
+                aria-label="Delete figure"
+                onClick={handleDelete}
+              >
+                Delete
+              </button>
+            </div>
+          ) : null}
+
+          {loadState.status === 'loading' ? (
+            <div className="incantly-figure-view__state" style={{ minHeight: height }}>
+              Loading figure…
+            </div>
+          ) : loadState.status === 'error' ? (
+            <div className="incantly-figure-view__state" style={{ minHeight: 120 }}>
+              <span>{loadState.message}</span>
+              {figureId ? (
+                <button
+                  type="button"
+                  className="incantly-figure-view__btn"
+                  onClick={() => { void loadFigure(figureId) }}
+                >
+                  Retry
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              ref={mountRef}
+              className="incantly-figure-view__stage"
+              style={{ minHeight: height }}
+              onMouseDown={(event) => event.stopPropagation()}
+            />
+          )}
+
+          {renderError ? <div className="incantly-figure-view__error-bar">{renderError}</div> : null}
+        </div>
+      ) : editable ? (
         <div
           className="incantly-figure-view__corner-actions"
           onMouseDown={(event) => event.stopPropagation()}
@@ -405,32 +460,6 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
           </button>
         </div>
       ) : null}
-
-      {loadState.status === 'loading' ? (
-        <div className="incantly-figure-view__state" style={{ minHeight: isControlsOnly ? 80 : height }}>
-          Loading figure…
-        </div>
-      ) : loadState.status === 'error' ? (
-        <div className="incantly-figure-view__state" style={{ minHeight: 120 }}>
-          <span>{loadState.message}</span>
-          {figureId ? (
-            <button
-              type="button"
-              className="incantly-figure-view__btn"
-              onClick={() => { void loadFigure(figureId) }}
-            >
-              Retry
-            </button>
-          ) : null}
-        </div>
-      ) : isControlsOnly ? null : (
-        <div
-          ref={mountRef}
-          className="incantly-figure-view__stage"
-          style={{ minHeight: height }}
-          onMouseDown={(event) => event.stopPropagation()}
-        />
-      )}
 
       {sliders.length > 0 ? (
         <div
@@ -542,7 +571,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
         </div>
       ) : null}
 
-      {renderError ? <div className="incantly-figure-view__error-bar">{renderError}</div> : null}
+      {isControlsOnly && renderError ? <div className="incantly-figure-view__error-bar">{renderError}</div> : null}
       {caption ? <figcaption className="incantly-figure-view__caption">{caption}</figcaption> : null}
     </NodeViewWrapper>
   )

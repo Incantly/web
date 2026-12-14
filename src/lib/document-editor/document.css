@@ -1783,15 +1783,22 @@ a.incantly-asset__button {
 
 /* Solutus interactive figure node view */
 .incantly-document-editor .incantly-figure-view {
+  position: relative;
   margin-block: var(--incantly-document-block-gap, 1rem);
-  border: 1px solid var(--ui-border);
-  border-radius: 0.75rem;
-  background: var(--ui-surface, var(--ui-bg));
-  overflow: hidden;
+  border: none;
+  background: transparent;
   user-select: none;
 }
 
-.incantly-document-editor .incantly-figure-view[data-selected='true'] {
+.incantly-document-editor .incantly-figure-view__frame {
+  position: relative;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
+  background: var(--ui-bg);
+  overflow: hidden;
+}
+
+.incantly-document-editor .incantly-figure-view[data-selected='true'] .incantly-figure-view__frame {
   border-color: var(--ui-button);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-button) 22%, transparent);
 }
@@ -1917,8 +1924,7 @@ a.incantly-asset__button {
 }
 
 .incantly-document-editor .incantly-figure-view__caption {
-  padding: 0.5rem 0.75rem;
-  border-top: 1px solid var(--ui-border);
+  padding: 0.375rem 0 0;
   color: var(--ui-text-muted);
   font-size: 0.8125rem;
   text-align: center;
@@ -1964,9 +1970,8 @@ a.incantly-asset__button {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 0.75rem 1rem;
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--ui-border);
-  background: var(--ui-bg);
+  padding: 0.75rem 0 0.25rem;
+  background: transparent;
 }
 
 .incantly-document-editor .incantly-figure-view__slider {
@@ -2133,6 +2138,9 @@ a.incantly-asset__button {
 }
 
 .incantly-document-editor .incantly-figure-view__drawer {
-  border-top: 1px solid var(--ui-border);
+  margin-top: 0.5rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
   background: var(--ui-surface, var(--ui-bg));
+  overflow: hidden;
 }
