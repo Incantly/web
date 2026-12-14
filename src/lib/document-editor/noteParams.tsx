@@ -16,6 +16,14 @@ export interface NoteParam {
 
 export type NoteParamListener = (param: NoteParam) => void
 
+export interface NoteClockEvent {
+  readonly action: 'play' | 'pause' | 'seek'
+  readonly t: number
+  readonly sourceId: string
+}
+
+export type NoteClockListener = (event: NoteClockEvent) => void
+
 /**
  * Per-note reactive parameter bus connecting multiple Solutus figures, standalone
  * slider blocks, and inline live value chips at 60fps without React tree re-renders.
@@ -24,6 +32,7 @@ export class NoteParamsStore {
   private readonly params = new Map<string, NoteParam>()
   private readonly listeners = new Map<string, Set<NoteParamListener>>()
   private readonly allListeners = new Set<NoteParamListener>()
+  private readonly clockListeners = new Set<NoteClockListener>()
 
   get(name: string): NoteParam | undefined {
     return this.params.get(name)
@@ -83,6 +92,18 @@ export class NoteParamsStore {
     this.allListeners.add(listener)
     return () => {
       this.allListeners.delete(listener)
+    }
+  }
+
+  emitClock(action: 'play' | 'pause' | 'seek', t: number, sourceId: string): void {
+    const event: NoteClockEvent = { action, t, sourceId }
+    for (const listener of this.clockListeners) listener(event)
+  }
+
+  subscribeClock(listener: NoteClockListener): () => void {
+    this.clockListeners.add(listener)
+    return () => {
+      this.clockListeners.delete(listener)
     }
   }
 

@@ -2035,18 +2035,18 @@ a.incantly-asset__button {
 
 /* Side-by-side 2-column figure pairs on >= 640px, stacked cleanly on mobile */
 @media (min-width: 640px) {
-  .incantly-document-editor .ProseMirror [data-node-view-wrapper]:has(> .incantly-figure-view[data-layout='half']),
-  .incantly-document-editor .ProseMirror .incantly-figure-view[data-layout='half'] {
+  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']),
+  .incantly-document-editor .ProseMirror [data-node-view-wrapper]:has(> .incantly-figure-view[data-layout='half']) {
     display: inline-block;
     width: calc(50% - 0.375rem);
     vertical-align: top;
   }
 
-  .incantly-document-editor .ProseMirror .incantly-figure-view[data-layout='half'] {
-    margin-inline-end: 0.75rem;
+  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) + .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) {
+    margin-inline-start: 0.75rem;
   }
 
-  .incantly-document-editor .ProseMirror [data-node-view-wrapper]:has(> .incantly-figure-view[data-layout='half']) > .incantly-figure-view[data-layout='half'] {
+  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) .incantly-figure-view[data-layout='half'] {
     display: block;
     width: 100%;
     margin-inline-end: 0;

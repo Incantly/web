@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { createApp, type AppModeId, type MountedApp } from '@incantly/sdk'
+import { createApp, hasClock, type AppModeId, type MountedApp } from '@incantly/sdk'
 import {
   applyAxisToScript,
   clampFigureHeight,
@@ -186,6 +186,8 @@ export function useSolutusFigure({
         resetButton: false,
         zoomButtons: false,
         clockBar: true,
+        autoplay: true,
+        loop: true,
         dragPoints: true,
         panAndZoom: !lockViewport,
         borderColor: 'none',
@@ -254,7 +256,33 @@ export function useSolutusFigure({
           }
         }
 
+        let syncingClock = false
         cleanups.push(
+          app.on('play', () => {
+            if (syncingClock || app.destroyed || !hasClock(app.figure)) return
+            noteParams.emitClock('play', app.clock.t, instanceId)
+          }),
+          app.on('pause', () => {
+            if (syncingClock || app.destroyed || !hasClock(app.figure)) return
+            noteParams.emitClock('pause', app.clock.t, instanceId)
+          }),
+          noteParams.subscribeClock((evt) => {
+            if (evt.sourceId === instanceId || app.destroyed || !hasClock(app.figure)) return
+            syncingClock = true
+            try {
+              if (evt.action === 'pause' && app.clock.playing) {
+                app.clock.pause()
+                app.clock.seek(evt.t)
+              } else if (evt.action === 'play' && !app.clock.playing) {
+                app.clock.seek(evt.t)
+                app.clock.play()
+              } else if (evt.action === 'seek') {
+                app.clock.seek(evt.t)
+              }
+            } finally {
+              syncingClock = false
+            }
+          }),
           app.on('drag', (event) => {
             if (event.type !== 'drag' || !event.name) return
             const val = event.value as { x?: number; y?: number; z?: number } | number | undefined
