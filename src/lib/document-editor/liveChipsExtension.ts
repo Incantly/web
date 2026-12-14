@@ -7,7 +7,7 @@ export interface LiveChipsOptions {
   store?: () => NoteParamsStore
 }
 
-const LIVE_TOKEN_RE = /\{\{([^{}]{1,80})\}\}/g
+const LIVE_TOKEN_RE = /\{\{([^{}]{1,300})\}\}/g
 const liveChipsKey = new PluginKey<DecorationSet>('incantlyLiveChips')
 
 function buildDecorations(

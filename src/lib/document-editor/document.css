@@ -2144,3 +2144,17 @@ a.incantly-asset__button {
   background: var(--ui-surface, var(--ui-bg));
   overflow: hidden;
 }
+
+/* Replace ProseMirror's default horizontal black GapCursor bar with a clean vertical text caret */
+.incantly-document-editor .ProseMirror .ProseMirror-gapcursor:after {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 1.25em;
+  border-top: none;
+  border-left: 2px solid var(--ui-text);
+  animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
+}
