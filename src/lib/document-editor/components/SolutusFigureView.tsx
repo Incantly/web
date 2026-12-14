@@ -88,10 +88,10 @@ export function SolutusFigureView({ node, selected, editor, updateAttributes }: 
 
     let cancelled = false
     let mounted: MountedApp | null = null
+    setSaveError(null)
     void createApp({
       container,
       mode,
-      script,
       size: { width: 'fill', height },
       ui: {
         fileFeatures: false,
@@ -111,6 +111,14 @@ export function SolutusFigureView({ node, selected, editor, updateAttributes }: 
         }
         mounted = app
         appRef.current = app
+        if (script.trim()) {
+          const results = app.run(script)
+          const firstError = results.find((item) => !item.ok)
+          if (firstError && !firstError.ok) {
+            setSaveError(firstError.message)
+          }
+        }
+        app.screen.paint()
       },
       () => {
         if (!cancelled) setSaveError('Could not render this figure script.')

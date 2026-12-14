@@ -45,7 +45,7 @@ export const figuresApi = {
   async create(body: CreateFigureRequest, signal?: AbortSignal): Promise<FigureDto> {
     const response = await apiFetch<FigureDto>('/v1/figures', {
       method: 'POST',
-      body: JSON.stringify(body),
+      body,
       signal,
     })
     return response.data
@@ -61,7 +61,7 @@ export const figuresApi = {
   async update(figureId: string, body: UpdateFigureRequest, signal?: AbortSignal): Promise<FigureDto> {
     const response = await apiFetch<FigureDto>(`/v1/figures/${id(figureId)}`, {
       method: 'PATCH',
-      body: JSON.stringify(body),
+      body,
       signal,
     })
     return response.data
@@ -70,7 +70,7 @@ export const figuresApi = {
   async draw(figureId: string, body: DrawFigureRequest, signal?: AbortSignal): Promise<FigureDto> {
     const response = await apiFetch<FigureDto>(`/v1/figures/${id(figureId)}/draw`, {
       method: 'POST',
-      body: JSON.stringify(body),
+      body,
       signal,
     })
     return response.data
