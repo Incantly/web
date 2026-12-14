@@ -79,10 +79,14 @@ export function useFiguresState(): FiguresValue {
       return record
     }
 
-    const host: DocumentFigureHost = {
+  const host: DocumentFigureHost = {
       create: (input, options) => createFigure(input, options?.signal),
       load: (figureId, options) => loadFigure(figureId, options?.signal),
       update: (figureId, patch, options) => updateFigure(figureId, patch, options?.signal),
+      remove: async (figureId, options) => {
+        await figuresApi.remove(figureId, options?.signal)
+        client.removeQueries({ queryKey: figureQueryKey(figureId) })
+      },
       draw: (figureId, input, options) => drawFigure(figureId, input, options?.signal),
       describeError: (error) => apiErrorMessage(error),
     }

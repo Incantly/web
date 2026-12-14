@@ -63,6 +63,7 @@ export interface DocumentFigureHost {
   create(input: CreateDocumentFigureInput, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   load(figureId: string, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   update(figureId: string, patch: UpdateDocumentFigureInput, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
+  remove?(figureId: string, options?: { signal?: AbortSignal }): Promise<void>
   draw?(figureId: string, input: DrawDocumentFigureInput, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   describeError?(error: unknown): string
 }
@@ -117,6 +118,9 @@ export function memoryFigureHost(): DocumentFigureHost {
       }
       store.set(figureId, next)
       return next
+    },
+    async remove(figureId) {
+      store.delete(figureId)
     },
   }
 }

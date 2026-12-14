@@ -1,11 +1,13 @@
 'use client'
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { createApp, type AppModeId, type MountedApp } from '@incantly/sdk'
 import {
   clampFigureHeight,
   FIGURE_HEIGHT_DEFAULT,
+  FIGURE_HEIGHT_PRESETS,
+  normalizeFigurePrompt,
   parseFigureSlider,
   parseSlidersFromScript,
   resolveFigureMode,
@@ -41,17 +43,21 @@ function formatSliderValue(value: number): string {
   return Number(value.toFixed(2)).toString()
 }
 
-export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
+export function SolutusFigureView({ node, selected, editor, deleteNode, updateAttributes }: ReactNodeViewProps) {
   const host = useFigureHostOrLocal()
   const noteParams = useNoteParams()
   const instanceId = useId()
   const figureId = strAttr(node.attrs.figureId)
+  const title = strAttr(node.attrs.concept)
   const caption = strAttr(node.attrs.description)
+  const editable = editor.isEditable
+  const canAskAi = editable && typeof host.draw === 'function'
 
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading', figureId })
   const [rawMode, setRawMode] = useState<string>('figure')
   const [mode, setMode] = useState<AppModeId>('figure')
   const [script, setScript] = useState('')
+  const [draftScript, setDraftScript] = useState('')
   const [height, setHeight] = useState(FIGURE_HEIGHT_DEFAULT)
   const [axes, setAxes] = useState(true)
   const [grid, setGrid] = useState(true)
@@ -59,6 +65,11 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
   const [layout, setLayout] = useState<'full' | 'half'>('full')
   const [sliders, setSliders] = useState<FigureSlider[]>([])
   const [renderError, setRenderError] = useState<string | null>(null)
+  const [editingOpen, setEditingOpen] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [drawing, setDrawing] = useState(false)
+  const [runVersion, setRunVersion] = useState(0)
 
   const mountRef = useRef<HTMLDivElement | null>(null)
   const appRef = useRef<MountedApp | null>(null)
@@ -73,6 +84,7 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
         setRawMode(record.mode)
         setMode(resolveFigureMode(record.mode))
         setScript(record.script)
+        setDraftScript(record.script)
         setHeight(clampFigureHeight(record.height))
         setAxes(record.axes ?? true)
         setGrid(record.grid ?? true)
@@ -131,7 +143,7 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
     return () => {
       for (const off of unsubscribers) off()
     }
-  }, [loadState.status, isControlsOnly, script, noteParams, instanceId])
+  }, [loadState.status, isControlsOnly, script, noteParams, instanceId, runVersion])
 
   // Live Solutus canvas mode: mounts `@incantly/sdk`, syncs bidirectionally with `NoteParamsStore`.
   useEffect(() => {
@@ -182,8 +194,6 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
           }
         }
 
-        // Register ranged numbers & free points into the shared note parameter bus,
-        // and apply any already-active live values from other figures in the same note.
         const localSliders = collectSliders(app)
         const syncedSliders = localSliders.map((slider) => {
           const registered = noteParams.register({
@@ -202,7 +212,6 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
           return slider
         })
 
-        // Register free points so dragging a point in one figure syncs to others with the same name.
         const freeNames = new Set<string>(syncedSliders.map((s) => s.name))
         for (const item of app.list()) {
           if (!item.free) continue
@@ -230,7 +239,6 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
           }
         }
 
-        // Broadcast point drags from this canvas to the rest of the note.
         cleanups.push(
           app.on('drag', (event) => {
             if (event.type !== 'drag' || !event.name) return
@@ -247,7 +255,6 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
           }),
         )
 
-        // Listen for parameter updates from other figures or standalone sliders in the note.
         for (const varName of freeNames) {
           cleanups.push(
             noteParams.subscribe(varName, (param) => {
@@ -277,7 +284,20 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
       mounted?.destroy()
       if (mounted && appRef.current === mounted) appRef.current = null
     }
-  }, [loadState.status, isControlsOnly, mode, script, height, axes, grid, lockViewport, noteParams, instanceId])
+  }, [loadState.status, isControlsOnly, mode, script, height, axes, grid, lockViewport, noteParams, instanceId, runVersion])
+
+  const persistPatch = useCallback(async (patch: { script?: string; height?: number; layout?: 'full' | 'half' }) => {
+    if (!figureId || !editable) return
+    setSaving(true)
+    setRenderError(null)
+    try {
+      await host.update(figureId, patch)
+    } catch (error: unknown) {
+      setRenderError(host.describeError?.(error) ?? 'Could not save figure changes.')
+    } finally {
+      setSaving(false)
+    }
+  }, [figureId, editable, host])
 
   const handleSliderChange = (slider: FigureSlider, nextValue: number) => {
     setSliders((current) =>
@@ -296,6 +316,58 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
     })
   }
 
+  const handleApplyScript = () => {
+    if (!editable) return
+    setScript(draftScript)
+    setRunVersion((v) => v + 1)
+    void persistPatch({ script: draftScript })
+  }
+
+  const handleScriptKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault()
+      handleApplyScript()
+    }
+  }
+
+  const handleAskAiSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canAskAi || !figureId || drawing || !host.draw) return
+    const prompt = normalizeFigurePrompt(aiPrompt)
+    if (!prompt) return
+
+    setDrawing(true)
+    setRenderError(null)
+    try {
+      const updated = await host.draw(figureId, { prompt, mode })
+      setRawMode(updated.mode)
+      setMode(resolveFigureMode(updated.mode))
+      setScript(updated.script)
+      setDraftScript(updated.script)
+      setHeight(clampFigureHeight(updated.height))
+      setRunVersion((v) => v + 1)
+      setAiPrompt('')
+      if (updated.title !== title || updated.caption !== caption) {
+        updateAttributes({
+          ...(updated.title ? { concept: updated.title } : {}),
+          ...(updated.caption ? { description: updated.caption } : {}),
+        })
+      }
+    } catch (error: unknown) {
+      setRenderError(host.describeError?.(error) ?? 'Could not update this figure with AI.')
+    } finally {
+      setDrawing(false)
+    }
+  }
+
+  const handleDelete = () => {
+    if (!editable) return
+    deleteNode()
+    if (figureId) {
+      void host.remove?.(figureId).catch(() => {})
+    }
+  }
+
   return (
     <NodeViewWrapper
       as="figure"
@@ -303,10 +375,36 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
       data-incantly-node="figure"
       data-layout={layout}
       data-mode={rawMode}
+      data-editing={editingOpen ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
       contentEditable={false}
       className="incantly-figure-view"
     >
+      {editable ? (
+        <div
+          className="incantly-figure-view__corner-actions"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="incantly-figure-view__corner-btn"
+            aria-expanded={editingOpen}
+            aria-label={editingOpen ? 'Close figure editor' : 'Edit figure'}
+            onClick={() => setEditingOpen((open) => !open)}
+          >
+            {editingOpen ? 'Done' : 'Edit'}
+          </button>
+          <button
+            type="button"
+            className="incantly-figure-view__corner-btn incantly-figure-view__corner-btn--danger"
+            aria-label="Delete figure"
+            onClick={handleDelete}
+          >
+            Delete
+          </button>
+        </div>
+      ) : null}
+
       {loadState.status === 'loading' ? (
         <div className="incantly-figure-view__state" style={{ minHeight: isControlsOnly ? 80 : height }}>
           Loading figure…
@@ -362,6 +460,84 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
               </label>
             )
           })}
+        </div>
+      ) : null}
+
+      {editingOpen && editable && loadState.status === 'ready' ? (
+        <div
+          className="incantly-figure-view__drawer"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {canAskAi && !isControlsOnly ? (
+            <form className="incantly-figure-view__ai" onSubmit={handleAskAiSubmit}>
+              <input
+                type="text"
+                value={aiPrompt}
+                onChange={(event) => setAiPrompt(event.target.value)}
+                disabled={drawing}
+                aria-label="Ask AI to edit this figure"
+                placeholder="Ask AI to change this figure…"
+                className="incantly-figure-view__ai-input"
+              />
+              <button
+                type="submit"
+                disabled={drawing || !aiPrompt.trim()}
+                className="incantly-figure-view__btn incantly-figure-view__btn--primary"
+              >
+                {drawing ? 'Drawing…' : 'Apply AI'}
+              </button>
+            </form>
+          ) : null}
+
+          <div className="incantly-figure-view__code">
+            <textarea
+              value={draftScript}
+              onChange={(event) => setDraftScript(event.target.value)}
+              onKeyDown={handleScriptKeyDown}
+              rows={4}
+              spellCheck={false}
+              aria-label="Solutus figure script"
+              className="incantly-figure-view__textarea"
+            />
+            <div className="incantly-figure-view__code-actions">
+              <div className="incantly-figure-view__sizes" role="group" aria-label="Figure size and width">
+                {!isControlsOnly ? FIGURE_HEIGHT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="incantly-figure-view__btn"
+                    data-active={height === preset.height ? 'true' : undefined}
+                    onClick={() => {
+                      setHeight(preset.height)
+                      void persistPatch({ height: preset.height })
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                )) : null}
+                <button
+                  type="button"
+                  className="incantly-figure-view__btn"
+                  data-active={layout === 'half' ? 'true' : undefined}
+                  onClick={() => {
+                    const nextLayout = layout === 'half' ? 'full' : 'half'
+                    setLayout(nextLayout)
+                    void persistPatch({ layout: nextLayout })
+                  }}
+                >
+                  {layout === 'half' ? 'Half width' : 'Full width'}
+                </button>
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                className="incantly-figure-view__btn incantly-figure-view__btn--primary"
+                onClick={handleApplyScript}
+              >
+                {saving ? 'Saving…' : 'Run & Save'}
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 
