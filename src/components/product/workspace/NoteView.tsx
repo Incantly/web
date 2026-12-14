@@ -17,7 +17,7 @@ import { loadDocument } from '../../../lib/notes/documentGate'
 import type { SyncState } from '../../../lib/notes/noteSync'
 import type { NoteSession } from './useNoteSession'
 import { SidePanel } from './sidePanel'
-import { DELETE_NOTE_COPY, deleteNoteTitle } from './trashModel'
+import { DELETE_NOTE_COPY, deleteNoteTitle, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle } from './trashModel'
 import { revisionsKey, useNotesCache, useRevisions } from './useNotes'
 import { useCurrentUser } from '../SessionGate'
 import { useAddSelectionToChat } from '@/hooks/use-assistant'
@@ -39,6 +39,7 @@ import { usePageSetup } from '@/hooks/use-page-setup'
 import { useNoteExport } from '@/hooks/use-note-export'
 import { ExportDialog } from './ExportDialog'
 import { useSharing } from '@/hooks/use-sharing'
+import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { DocumentAssetsProvider } from '../../../lib/document-editor/assetHost'
@@ -300,6 +301,8 @@ function NoteSessionScope({ noteId, mode, onNoteIsLive }: { noteId: string; mode
 export function NoteScreen({ noteId, session, pending = false }: { noteId: string; session: NoteSession; pending?: boolean }) {
   const { navigate, focusBlock: requestedBlock, focusThread: requestedThread } = useNavigation()
   const { activeNote, deleteNote } = useNotes()
+  const { shared: sharedWithMe, leaveSharedNote } = useSharedNotes()
+  const sharedGrant = sharedWithMe.find((item) => item.note.id === noteId)
   const { noteSpace: space } = useSpaces()
   const { openShareDialog } = useSharing()
   const { noteId: liveNoteId, room } = useLiveCollab()
@@ -320,7 +323,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   const onImport = (mode: 'file' | 'url') => openImport({ mode, intoNote: { id: noteId, title } })
   const onOpenSpace = (spaceId: string) => navigate(`space:${spaceId}`)
   // Delete failures surface as a toast from the mutation cache, so there is nothing to render here.
-  const onDelete = () => deleteNote(noteId).catch(() => {})
+  const onDelete = () => (sharedGrant ? leaveSharedNote(noteId, sharedGrant.id) : deleteNote(noteId)).catch(() => {})
   const onBack = () => navigate('notes')
   const [contextOpen, setContextOpen] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
@@ -398,7 +401,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           { label: 'Import web page into note', icon: 'globe', onSelect: () => onImport('url'), disabled: !editable },
           { label: 'Share…', icon: 'share', onSelect: () => openShareDialog(noteId) },
           { label: noteMuted(noteId) ? 'Unmute email for this note' : 'Mute email for this note', icon: 'bell', onSelect: () => toggleNoteMute(noteId), disabled: muting || prefsLoading },
-          { label: 'Delete note', icon: 'trash', destructive: true, onSelect: () => setDialog('delete') },
+          { label: sharedGrant ? 'Remove shared note' : 'Delete note', icon: 'trash', destructive: true, onSelect: () => setDialog('delete') },
         ]} />
         <TopBarTrailing />
       </div>
@@ -455,7 +458,10 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
     <ExportDialog state={noteExport} onOpenPageSetup={() => { noteExport.close(); setPageSetupOpen(true) }} />
     <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} noteId={noteId} hasPending={!session.live && (session.sync?.pending ?? 0) > 0} onRestore={session.restore} onAccessDenied={session.markAccessDenied} />
     {session.live ? null : <ConflictDialog open={dialog === 'conflict'} onClose={() => setDialog(null)} state={session.sync} onKeepMine={session.keepMine} onTakeServer={session.takeServer} onAccessDenied={session.markAccessDenied} />}
-    <ConfirmDialog open={dialog === 'delete'} onClose={() => setDialog(null)} destructive confirmLabel={DELETE_NOTE_COPY.confirmLabel} title={deleteNoteTitle(shownTitle)}
-      body={DELETE_NOTE_COPY.body} onConfirm={() => void onDelete()} />
+    <ConfirmDialog open={dialog === 'delete'} onClose={() => setDialog(null)} destructive
+      confirmLabel={sharedGrant ? LEAVE_SHARED_NOTE_COPY.confirmLabel : DELETE_NOTE_COPY.confirmLabel}
+      title={sharedGrant ? leaveSharedNoteTitle(shownTitle) : deleteNoteTitle(shownTitle)}
+      body={sharedGrant ? LEAVE_SHARED_NOTE_COPY.body : DELETE_NOTE_COPY.body}
+      onConfirm={() => void onDelete()} />
   </>
 }

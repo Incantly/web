@@ -85,7 +85,9 @@ export function useNotesState(): NotesValue {
     void client.invalidateQueries({ queryKey: ['space-notes'] })
     void client.invalidateQueries({ queryKey: ['spaces', user.id] })
     void client.invalidateQueries({ queryKey: trashKey(user.id) })
-    navigate(spaceId ? `space:${spaceId}` : 'notes')
+    if (activeNoteIdRef.current === noteId) {
+      navigate(spaceId ? `space:${spaceId}` : 'notes')
+    }
   }, [remove, user.id, client, noteSpaceId, navigate])
 
   return useMemo<NotesValue>(() => ({

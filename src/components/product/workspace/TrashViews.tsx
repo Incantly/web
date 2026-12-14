@@ -1,14 +1,17 @@
 'use client'
 
+import { useReducer } from 'react'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
+import type { SharedWithMeItemDto } from '@/lib/api/notes'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useNoteIntent } from '@/hooks/use-note-prefetch'
 import { useSharedNotes } from '@/hooks/use-shared-notes'
+import { useSharing } from '@/hooks/use-sharing'
 import { useTrash } from '@/hooks/use-trash'
 import { updatedLabel } from './SpaceViews'
-import { trashDeletedCopy, trashPurgeCopy } from './trashModel'
-import { EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonSecondary } from './ui'
+import { confirmTargetReducer, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle, trashDeletedCopy, trashPurgeCopy } from './trashModel'
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonSecondary } from './ui'
 
 export function TrashView() {
   const { trashed, status: trashStatus, restoringId, restoreNote, restoreError, clearRestoreError, restored, clearRestored } = useTrash()
@@ -49,24 +52,50 @@ export function TrashView() {
 }
 
 export function SharedWithMeView() {
-  const { shared, status: sharedStatus } = useSharedNotes()
+  const { shared, status: sharedStatus, leaveSharedNote } = useSharedNotes()
   const { openNote } = useNavigation()
+  const { openShareDialog } = useSharing()
   const noteIntent = useNoteIntent()
+  const [removeState, dispatchRemove] = useReducer(confirmTargetReducer<SharedWithMeItemDto>, { phase: 'idle' })
+  const onConfirmRemove = async () => {
+    if (removeState.phase !== 'confirming') return
+    const target = removeState.target
+    dispatchRemove({ type: 'SUBMIT' })
+    try {
+      await leaveSharedNote(target.note.id, target.id)
+    } finally {
+      dispatchRemove({ type: 'DONE' })
+    }
+  }
   return <PageFrame>
     <PageHeading title="Shared with me" subtitle="Notes other people shared with you. Open one to read it; what you can change depends on your role." />
     <div className="mt-8">
       {sharedStatus.loading ? <ListSkeleton rows={6} label="Loading shared notes" />
         : sharedStatus.error ? <ErrorState message={apiErrorMessage(sharedStatus.error)} onRetry={sharedStatus.retry} />
-        : shared.length ? <><div className="divide-y divide-default border-y border-default">
-        {shared.map((item) => <button type="button" key={item.id} onClick={() => openNote(item.note.id)} {...noteIntent(item.note.id)} className="flex min-h-[4.25rem] w-full min-w-0 items-center gap-3 py-3 text-left">
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name="share" className="size-4" /></span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-foreground">{item.note.title || 'Untitled note'}</span>
-            <span className="mt-0.5 block truncate text-xs text-muted">Shared by {item.note.owner.name} · Updated {updatedLabel(Date.parse(item.note.updatedAt) || 0)}</span></span>
-          <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
-        </button>)}
-      </div>
+        : shared.length ? <><ul className="divide-y divide-default border-y border-default">
+        {shared.map((item) => <li key={item.id} className="flex items-center gap-2">
+          <button type="button" onClick={() => openNote(item.note.id)} {...noteIntent(item.note.id)} className="flex min-h-[4.25rem] min-w-0 flex-1 items-center gap-3 py-3 text-left">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name="share" className="size-4" /></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-foreground">{item.note.title || 'Untitled note'}</span>
+              <span className="mt-0.5 block truncate text-xs text-muted">Shared by {item.note.owner.name} · Updated {updatedLabel(Date.parse(item.note.updatedAt) || 0)}</span></span>
+          </button>
+          <ActionMenu label={`Actions for ${item.note.title || 'note'}`} items={[
+            { label: 'Share', icon: 'share', onSelect: () => openShareDialog(item.note.id) },
+            { label: 'Delete', icon: 'trash', destructive: true, onSelect: () => dispatchRemove({ type: 'OPEN', target: item }) },
+          ]} />
+        </li>)}
+      </ul>
         {sharedStatus.hasMore ? <div className="mt-4 flex justify-center"><button type="button" onClick={sharedStatus.loadMore} disabled={sharedStatus.loadingMore} className={buttonSecondary}>{sharedStatus.loadingMore ? 'Loading…' : 'Load more notes'}</button></div> : null}
       </> : <EmptyState icon="share" title="No shared notes" body="When someone shares a note with you, it shows up here." />}
     </div>
+    <ConfirmDialog
+      open={removeState.phase !== 'idle'}
+      onClose={() => dispatchRemove({ type: 'CANCEL' })}
+      destructive
+      confirmLabel={LEAVE_SHARED_NOTE_COPY.confirmLabel}
+      title={leaveSharedNoteTitle(removeState.phase === 'idle' ? '' : removeState.target.note.title)}
+      body={LEAVE_SHARED_NOTE_COPY.body}
+      onConfirm={() => { void onConfirmRemove() }}
+    />
   </PageFrame>
 }

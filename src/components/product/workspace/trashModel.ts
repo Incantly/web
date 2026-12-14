@@ -26,3 +26,41 @@ export const DELETE_NOTE_COPY = {
 export function deleteNoteTitle(title: string): string {
   return `Delete “${title || 'this note'}”?`
 }
+
+
+/** Leave/remove confirmation copy for notes shared with the caller. */
+export const LEAVE_SHARED_NOTE_COPY = {
+  confirmLabel: 'Remove note',
+  body: 'Are you sure? You will lose access to this shared note. The owner’s copy is not affected.',
+} as const
+
+export function leaveSharedNoteTitle(title: string): string {
+  return `Remove “${title || 'this note'}”?`
+}
+
+export type ConfirmTargetState<T> =
+  | { phase: 'idle' }
+  | { phase: 'confirming'; target: T }
+  | { phase: 'submitting'; target: T }
+
+export type ConfirmTargetEvent<T> =
+  | { type: 'OPEN'; target: T }
+  | { type: 'CANCEL' }
+  | { type: 'SUBMIT' }
+  | { type: 'DONE' }
+
+export function confirmTargetReducer<T>(
+  state: ConfirmTargetState<T>,
+  event: ConfirmTargetEvent<T>,
+): ConfirmTargetState<T> {
+  switch (event.type) {
+    case 'OPEN':
+      return state.phase === 'submitting' ? state : { phase: 'confirming', target: event.target }
+    case 'CANCEL':
+      return state.phase === 'confirming' ? { phase: 'idle' } : state
+    case 'SUBMIT':
+      return state.phase === 'confirming' ? { phase: 'submitting', target: state.target } : state
+    case 'DONE':
+      return { phase: 'idle' }
+  }
+}
