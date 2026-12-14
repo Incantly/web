@@ -62,11 +62,19 @@ const insertSolutusPair: Command = (editor) => {
       height: 300,
       sdkVersion: SOLUTUS_SDK_VERSION,
     }),
+    host.create({
+      mode: 'controls',
+      title: 'Damping slider',
+      script: 'd = 0.3 in 0..2 with color = #2563eb',
+      height: 160,
+      sdkVersion: SOLUTUS_SDK_VERSION,
+    }),
   ])
-    .then(([left, right]) => {
+    .then(([left, right, controls]) => {
       if (editor.isDestroyed) return
       documentRichCommands.insertFigure(editor, { figureId: left.id, sdkVersion: left.sdkVersion, title: left.title, caption: left.caption })
       documentRichCommands.insertFigure(editor, { figureId: right.id, sdkVersion: right.sdkVersion, title: right.title, caption: right.caption })
+      documentRichCommands.insertFigure(editor, { figureId: controls.id, sdkVersion: controls.sdkVersion, title: controls.title, caption: controls.caption })
     })
     .catch(() => {})
   return true
