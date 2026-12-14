@@ -59,7 +59,12 @@ describe('parseFigureSlider', () => {
   })
 })
 
-import { parseSlidersFromScript, solutusColorToCss } from './figureModel'
+import {
+  applyAxisToScript,
+  parseAxisFromScript,
+  parseSlidersFromScript,
+  solutusColorToCss,
+} from './figureModel'
 
 describe('parseSlidersFromScript and solutusColorToCss', () => {
   it('parses multi-line controls scripts with colors and steps', () => {
@@ -75,5 +80,41 @@ describe('parseSlidersFromScript and solutusColorToCss', () => {
   it('converts non-default Solutus RGBA colors to CSS rgb() and ignores default neutral grey', () => {
     expect(solutusColorToCss({ r: 37, g: 99, b: 235, a: 1 })).toBe('rgb(37, 99, 235)')
     expect(solutusColorToCss({ r: 107, g: 114, b: 128, a: 1 })).toBeUndefined()
+  })
+})
+
+describe('axis number type script helpers', () => {
+  it('parses and updates @xaxis and @yaxis directives cleanly', () => {
+    const base = '@view -1 21 -200 4500\nf(x) = 200 * x'
+    const withY = applyAxisToScript(base, 'yaxis', {
+      type: 'currency:NGN',
+      unit: '',
+      label: 'Monthly Payment',
+    })
+    expect(withY).toContain('@yaxis currency NGN "Monthly Payment"')
+    expect(parseAxisFromScript(withY, 'yaxis')).toEqual({
+      type: 'currency:NGN',
+      unit: '',
+      label: 'Monthly Payment',
+    })
+
+    const withX = applyAxisToScript(withY, 'xaxis', {
+      type: 'unit',
+      unit: 'yr',
+      label: 'Year',
+    })
+    expect(parseAxisFromScript(withX, 'xaxis')).toEqual({
+      type: 'unit',
+      unit: 'yr',
+      label: 'Year',
+    })
+
+    const resetY = applyAxisToScript(withX, 'yaxis', {
+      type: 'number',
+      unit: '',
+      label: '',
+    })
+    expect(resetY).not.toContain('@yaxis')
+    expect(resetY).toContain('@xaxis unit "yr" "Year"')
   })
 })

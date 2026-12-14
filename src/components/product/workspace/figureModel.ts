@@ -112,3 +112,139 @@ export function parseSlidersFromScript(script: string): FigureSlider[] {
   }
   return sliders
 }
+
+export type AxisNumberTypeId =
+  | 'number'
+  | 'currency:USD'
+  | 'currency:GBP'
+  | 'currency:NGN'
+  | 'currency:EUR'
+  | 'percent'
+  | 'compact'
+  | 'pi'
+  | 'scientific'
+  | 'unit'
+
+export interface AxisNumberTypeOption {
+  readonly id: AxisNumberTypeId
+  readonly label: string
+}
+
+export const AXIS_NUMBER_TYPE_OPTIONS: readonly AxisNumberTypeOption[] = [
+  { id: 'number', label: 'Number' },
+  { id: 'currency:USD', label: 'USD ($)' },
+  { id: 'currency:GBP', label: 'GBP (£)' },
+  { id: 'currency:NGN', label: 'NGN (₦)' },
+  { id: 'currency:EUR', label: 'EUR (€)' },
+  { id: 'percent', label: 'Percent (%)' },
+  { id: 'compact', label: 'Compact (k/M)' },
+  { id: 'pi', label: 'Radians (π)' },
+  { id: 'scientific', label: 'Scientific' },
+  { id: 'unit', label: 'Unit…' },
+]
+
+export interface AxisFormatDraft {
+  readonly type: AxisNumberTypeId
+  readonly unit: string
+  readonly label: string
+}
+
+const DEFAULT_AXIS_DRAFT: AxisFormatDraft = { type: 'number', unit: '', label: '' }
+
+function stripQuotes(token: string): string {
+  return token.length >= 2 && token.startsWith('"') && token.endsWith('"')
+    ? token.slice(1, -1)
+    : token
+}
+
+function tokenizeDirectiveArgs(rest: string): string[] {
+  const tokens: string[] = []
+  const re = /"([^"]*)"|(\S+)/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(rest)) !== null) {
+    tokens.push(match[1] ?? match[2] ?? '')
+  }
+  return tokens
+}
+
+/** Reads `@xaxis ...` or `@yaxis ...` from a Solutus script into an editable draft. */
+export function parseAxisFromScript(script: string, axis: 'xaxis' | 'yaxis'): AxisFormatDraft {
+  const re = new RegExp(`^\\s*@${axis}\\s+(.+)$`, 'm')
+  const match = re.exec(script)
+  if (!match) return DEFAULT_AXIS_DRAFT
+  const words = tokenizeDirectiveArgs(match[1].trim())
+  const kind = words[0] ?? ''
+  switch (kind) {
+    case 'currency': {
+      const code = (words[1] ?? 'USD').toUpperCase()
+      const known: Record<string, AxisNumberTypeId> = {
+        USD: 'currency:USD',
+        '$': 'currency:USD',
+        GBP: 'currency:GBP',
+        '£': 'currency:GBP',
+        NGN: 'currency:NGN',
+        '₦': 'currency:NGN',
+        EUR: 'currency:EUR',
+        '€': 'currency:EUR',
+      }
+      return {
+        type: known[code] ?? 'currency:USD',
+        unit: '',
+        label: stripQuotes(words[2] ?? ''),
+      }
+    }
+    case 'percent':
+    case 'compact':
+    case 'pi':
+    case 'scientific':
+      return { type: kind, unit: '', label: stripQuotes(words[1] ?? '') }
+    case 'unit':
+      return { type: 'unit', unit: stripQuotes(words[1] ?? ''), label: stripQuotes(words[2] ?? '') }
+    case 'label':
+      return { type: 'number', unit: '', label: stripQuotes(words[1] ?? '') }
+    case 'number':
+      return { type: 'number', unit: '', label: stripQuotes(words[1] ?? '') }
+    default:
+      return DEFAULT_AXIS_DRAFT
+  }
+}
+
+function sanitizeQuoted(value: string): string {
+  return value.replace(/["\\\r\n]/g, ' ').trim()
+}
+
+/** Formats an `AxisFormatDraft` into a `@xaxis` / `@yaxis` directive line, or null when default. */
+export function buildAxisDirectiveLine(
+  axis: 'xaxis' | 'yaxis',
+  draft: AxisFormatDraft,
+): string | null {
+  const cleanLabel = sanitizeQuoted(draft.label).slice(0, 48)
+  const labelPart = cleanLabel ? ` "${cleanLabel}"` : ''
+
+  if (draft.type.startsWith('currency:')) {
+    const code = draft.type.slice('currency:'.length)
+    return `@${axis} currency ${code}${labelPart}`
+  }
+  if (draft.type === 'unit') {
+    const cleanUnit = sanitizeQuoted(draft.unit).slice(0, 16)
+    if (!cleanUnit) return cleanLabel ? `@${axis} label "${cleanLabel}"` : null
+    return `@${axis} unit "${cleanUnit}"${labelPart}`
+  }
+  if (draft.type === 'number') {
+    return cleanLabel ? `@${axis} label "${cleanLabel}"` : null
+  }
+  return `@${axis} ${draft.type}${labelPart}`
+}
+
+/** Replaces or inserts `@xaxis` / `@yaxis` in a Solutus script without disturbing other lines. */
+export function applyAxisToScript(
+  script: string,
+  axis: 'xaxis' | 'yaxis',
+  draft: AxisFormatDraft,
+): string {
+  const line = buildAxisDirectiveLine(axis, draft)
+  const existingRe = new RegExp(`^\\s*@${axis}[^\\n]*\\n?`, 'm')
+  const stripped = script.replace(existingRe, '')
+  if (!line) return stripped
+  return stripped.length > 0 ? `${line}\n${stripped}` : line
+}

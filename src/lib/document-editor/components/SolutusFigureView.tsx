@@ -2,7 +2,11 @@
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
 import { useState, type CSSProperties } from 'react'
-import { FIGURE_HEIGHT_PRESETS } from '@/components/product/workspace/figureModel'
+import {
+  AXIS_NUMBER_TYPE_OPTIONS,
+  FIGURE_HEIGHT_PRESETS,
+  type AxisNumberTypeId,
+} from '@/components/product/workspace/figureModel'
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
 
 const strAttr = (value: unknown): string | null =>
@@ -160,6 +164,58 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
                 {fig.drawing ? 'Drawing…' : 'Apply AI'}
               </button>
             </form>
+          ) : null}
+
+          {!fig.isControlsOnly && fig.rawMode !== 'graphing3d' ? (
+            <div className="incantly-figure-view__axes-row" role="group" aria-label="Axis number types and labels">
+              {([
+                ['xaxis', 'X axis', fig.xAxisDraft],
+                ['yaxis', 'Y axis', fig.yAxisDraft],
+              ] as const).map(([axis, heading, draft]) => (
+                <div key={axis} className="incantly-figure-view__axis-control">
+                  <span className="incantly-figure-view__axis-heading">{heading}</span>
+                  <select
+                    aria-label={`${heading} number type`}
+                    className="incantly-figure-view__select"
+                    value={draft.type}
+                    onChange={(event) =>
+                      fig.setAxisFormat(axis, {
+                        ...draft,
+                        type: event.target.value as AxisNumberTypeId,
+                      })
+                    }
+                  >
+                    {AXIS_NUMBER_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  {draft.type === 'unit' ? (
+                    <input
+                      type="text"
+                      aria-label={`${heading} unit suffix`}
+                      className="incantly-figure-view__axis-input incantly-figure-view__axis-input--unit"
+                      placeholder="yr, m/s…"
+                      value={draft.unit}
+                      onChange={(event) =>
+                        fig.setAxisFormat(axis, { ...draft, unit: event.target.value })
+                      }
+                    />
+                  ) : null}
+                  <input
+                    type="text"
+                    aria-label={`${heading} title`}
+                    className="incantly-figure-view__axis-input"
+                    placeholder="Label"
+                    value={draft.label}
+                    onChange={(event) =>
+                      fig.setAxisFormat(axis, { ...draft, label: event.target.value })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
           ) : null}
 
           <div className="incantly-figure-view__code">

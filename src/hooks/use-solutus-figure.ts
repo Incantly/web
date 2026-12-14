@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createApp, type AppModeId, type MountedApp } from '@incantly/sdk'
 import {
+  applyAxisToScript,
   clampFigureHeight,
   FIGURE_HEIGHT_DEFAULT,
   normalizeFigurePrompt,
+  parseAxisFromScript,
   parseFigureSlider,
   parseSlidersFromScript,
   resolveFigureMode,
   solutusColorToCss,
+  type AxisFormatDraft,
   type FigureSlider,
 } from '@/components/product/workspace/figureModel'
 import { useFigureHostOrLocal, type DocumentFigureRecord } from '@/lib/document-editor/figureHost'
@@ -381,6 +384,19 @@ export function useSolutusFigure({
     })
   }, [editable, isControlsOnly, script, persistPatch])
 
+  const xAxisDraft = useMemo(() => parseAxisFromScript(script, 'xaxis'), [script])
+  const yAxisDraft = useMemo(() => parseAxisFromScript(script, 'yaxis'), [script])
+
+  const setAxisFormat = useCallback((axis: 'xaxis' | 'yaxis', nextDraft: AxisFormatDraft) => {
+    if (!editable || isControlsOnly) return
+    const nextScript = applyAxisToScript(script, axis, nextDraft)
+    if (nextScript === script) return
+    setScript(nextScript)
+    setDraftScript(nextScript)
+    setRunVersion((v) => v + 1)
+    void persistPatch({ script: nextScript })
+  }, [editable, isControlsOnly, script, persistPatch])
+
   const submitAskAi = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!canAskAi || !figureId || drawing || !host.draw) return
@@ -396,6 +412,9 @@ export function useSolutusFigure({
       setScript(updated.script)
       setDraftScript(updated.script)
       setHeightState(clampFigureHeight(updated.height))
+      if (updated.axes !== undefined) setAxes(updated.axes)
+      if (updated.grid !== undefined) setGrid(updated.grid)
+      if (updated.lockViewport !== undefined) setLockViewport(updated.lockViewport)
       setRunVersion((v) => v + 1)
       setAiPrompt('')
       if (updated.title !== title || updated.caption !== caption) {
@@ -434,6 +453,8 @@ export function useSolutusFigure({
     height,
     layout,
     graphStyle,
+    xAxisDraft,
+    yAxisDraft,
     sliders,
     renderError,
     draftScript,
@@ -448,6 +469,7 @@ export function useSolutusFigure({
     setHeight,
     toggleLayout,
     setGraphStyle,
+    setAxisFormat,
     submitAskAi,
     removeFigure,
     retryLoad,
