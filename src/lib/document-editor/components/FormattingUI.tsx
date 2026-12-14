@@ -331,7 +331,14 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
     return current.chain().focus().insertContentAt(candidate.from, { type: 'inlineMath', attrs: { latex: candidate.latex } }).run()
   }
   return (
-    <BubbleMenu editor={editor} shouldShow={({ state: current }) => !current.selection.empty || findDollarMathCandidate(current) !== null}>
+    <BubbleMenu
+      editor={editor}
+      shouldShow={({ state: current }) => {
+        const selectedNode = 'node' in current.selection ? (current.selection as { node?: { type?: { name?: string } } }).node : null
+        if (selectedNode?.type?.name === 'incantlyFigure') return false
+        return !current.selection.empty || findDollarMathCandidate(current) !== null
+      }}
+    >
       <Toolbar {...props} variant="floating" className={['incantly-document-bubble-toolbar', className].filter(Boolean).join(' ')}
         aria-label={props['aria-label'] ?? 'Selection formatting'}>
         {convertOnly && state.dollarMath ? (

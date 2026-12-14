@@ -315,6 +315,7 @@ export function SolutusFigureView({ node, selected, editor, updateAttributes }: 
           ref={mountRef}
           className="incantly-figure-view__stage"
           style={{ minHeight: height }}
+          onMouseDown={(event) => event.stopPropagation()}
         />
       )}
 
