@@ -1959,3 +1959,50 @@ a.incantly-asset__button {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+.incantly-document-editor .incantly-figure-view__sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem 1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+}
+
+.incantly-document-editor .incantly-figure-view__slider {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-family: var(--font-sans, system-ui), system-ui, sans-serif;
+  font-size: 0.8125rem;
+  color: var(--ui-text);
+}
+
+.incantly-document-editor .incantly-figure-view__slider-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.incantly-document-editor .incantly-figure-view__slider-name {
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.incantly-document-editor .incantly-figure-view__slider-value {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.4375rem;
+  border-radius: 0.375rem;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.incantly-document-editor .incantly-figure-view__range {
+  width: 100%;
+  min-height: 2rem;
+  accent-color: var(--ui-button);
+  cursor: pointer;
+}

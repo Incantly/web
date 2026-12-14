@@ -46,3 +46,34 @@ export function normalizeFigurePrompt(raw: string): string | null {
   if (!trimmed) return null
   return trimmed.slice(0, FIGURE_PROMPT_MAX)
 }
+
+
+export interface FigureSlider {
+  readonly name: string
+  readonly value: number
+  readonly min: number
+  readonly max: number
+  readonly step: number
+}
+
+const SLIDER_DEF_RE = /\bin\s+(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?:\s+step\s+(\d+(?:\.\d+)?))?/i
+
+/** Extracts a slider spec from a Solutus free Number definition like `d = 0.3 in 0..2`. */
+export function parseFigureSlider(
+  name: string,
+  definition: string | undefined,
+  value: unknown,
+): FigureSlider | null {
+  if (!definition || typeof value !== 'number' || !Number.isFinite(value)) return null
+  const match = SLIDER_DEF_RE.exec(definition)
+  if (!match) return null
+  const min = Number(match[1])
+  const max = Number(match[2])
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return null
+  const explicitStep = match[3] ? Number(match[3]) : null
+  const span = max - min
+  const step = explicitStep && Number.isFinite(explicitStep) && explicitStep > 0
+    ? explicitStep
+    : Number((span / 100).toPrecision(2)) || 0.01
+  return { name, value, min, max, step }
+}
