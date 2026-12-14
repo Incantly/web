@@ -195,6 +195,7 @@ export async function exportDocumentWeb(documentValue: IncantlyDocument, format:
     if (node.type === 'table') return [new Table({ rows: node.content.map((row) => new TableRow({ children: row.content.map((cell) => new TableCell({ children: renderNodes(cell.content) as InstanceType<typeof Paragraph>[] })) })) })]
     if (node.type === 'mathBlock') return [new Paragraph({ text: node.attrs.latex })]
     if (node.type === 'image' || node.type === 'audio' || node.type === 'fileAttachment' || node.type === 'pdfEmbed') return [new Paragraph({ text: `[${node.type}: ${'assetId' in node.attrs ? node.attrs.assetId : ''}]` })]
+    if (node.type === 'figure') return [new Paragraph({ text: `[Figure: ${node.attrs.title ?? node.attrs.caption ?? node.attrs.figureId}]` })]
     if ('content' in node && Array.isArray(node.content)) return renderNodes(node.content as IncantlyDocument['content'], depth + 1)
     return [new Paragraph({ text: `[${node.type}]` })]
   })

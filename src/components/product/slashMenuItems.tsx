@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { SlashMenuItem } from '../../lib/document-editor'
 import { documentRichCommands } from '../../lib/document-editor/richCommands'
+import { getFigureHostOrLocal, SOLUTUS_SDK_VERSION } from '../../lib/document-editor/figureHost'
 import { pickFilesForEditor } from '../../lib/document-editor/fileUploads'
 import { ASSET_CONTENT_TYPES } from '../../lib/assets/upload'
 
@@ -20,6 +21,22 @@ const insertDivider: Command = (editor) => editor.chain().focus().insertContent(
 const insertDetails: Command = (editor) => editor.chain().focus().setDetails().run()
 const setQuestionHeading: Command = (editor) =>
   editor.chain().focus().setNode('heading', { level: 2 }).insertContent('What do you want to find out?').run()
+
+const insertSolutusFigure = (mode: 'figure' | 'graphing' | 'graphing3d', title: string, starterScript: string): Command => (editor) => {
+  void getFigureHostOrLocal()
+    .create({ mode, script: starterScript, title, sdkVersion: SOLUTUS_SDK_VERSION })
+    .then((created) => {
+      if (editor.isDestroyed) return
+      documentRichCommands.insertFigure(editor, {
+        figureId: created.id,
+        sdkVersion: created.sdkVersion,
+        title: created.title,
+        caption: created.caption,
+      })
+    })
+    .catch(() => {})
+  return true
+}
 
 const inTable = (editor: Editor): boolean => {
   const { $from } = editor.state.selection
@@ -55,4 +72,7 @@ export const incantlySlashMenuItems: readonly SlashMenuItem[] = [
   { id: 'image', label: 'Image', description: 'Upload a picture from your device', keywords: ['image', 'images', 'picture', 'photo', 'photos', 'upload', 'img'], group: 'Insert', command: (editor) => pickFilesForEditor(editor, imageTypes) },
   { id: 'upload', label: 'Upload file', description: 'PDF, audio, text or Markdown', keywords: ['file', 'files', 'upload', 'attach', 'attachment', 'pdf', 'audio', 'document'], group: 'Insert', command: (editor) => pickFilesForEditor(editor, anyAssetType) },
   { id: 'table', label: 'Table', description: 'Organize observations in rows and columns', keywords: ['table', 'tables', 'grid', 'columns'], group: 'Insert', command: () => false, isAvailable: (editor) => !inTable(editor), grid: { maxRows: 6, maxCols: 6, defaultRows: 3, defaultCols: 3, command: (editor, rows, columns) => documentRichCommands.insertTable(editor, { rows, columns }) } },
+  { id: 'solutus-figure', label: 'Interactive figure', description: 'Embed a live Solutus figure', keywords: ['figure', 'solutus', 'simulation', 'diagram', 'interactive'], group: 'Insert', command: insertSolutusFigure('figure', 'Interactive Figure', 'f(x) = sin(x)') },
+  { id: 'solutus-graph', label: '2D Graph', description: 'Plot functions and data with Solutus', keywords: ['graph', 'plot', '2d', 'graphing', 'curve', 'solutus'], group: 'Insert', command: insertSolutusFigure('graphing', '2D Graph', 'f(x) = sin(x)\ng(x) = cos(x)') },
+  { id: 'solutus-3d', label: '3D Scene', description: 'Interactive 3D space with Solutus', keywords: ['3d', 'space', 'surface', 'mesh', 'solutus'], group: 'Insert', command: insertSolutusFigure('graphing3d', '3D Scene', 'z = sin(x) * cos(y)') },
 ]

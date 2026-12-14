@@ -145,6 +145,25 @@ function nodeToProseMirror(node: DocumentNode, path: string, issues: DocumentAda
       }
     case 'image': case 'fileAttachment': case 'audio': case 'videoEmbed': case 'pdfEmbed': case 'canvasEmbed':
       return { ...base, attrs: compact({ id: node.id, ...node.attrs }) }
+    case 'figure': {
+      const { figureId, sdkVersion, title, caption, previewAssetId, display } = node.attrs
+      if (!figureId || !sdkVersion) {
+        issues.push({ code: 'invalid_content', path, message: 'Figure node is missing figureId or sdkVersion', action: 'omitted' })
+        return null
+      }
+      return {
+        type: 'incantlyFigure',
+        attrs: compact({
+          id: node.id,
+          figureId,
+          sdkVersion,
+          concept: title,
+          description: caption,
+          previewAssetId,
+          display,
+        }),
+      }
+    }
     default:
       issues.push({ code: 'unsupported_node', path, message: `Unsupported Incantly node "${String((node as { type?: unknown }).type)}"`, action: 'omitted' })
       return null
@@ -289,6 +308,28 @@ function nodeFromProseMirror(node: JSONContent, path: string, issues: DocumentAd
     case 'videoEmbed': return { id, type: 'videoEmbed', attrs: compact({ provider: value.provider, videoId: value.videoId, title: value.title, caption: value.caption }) }
     case 'pdfEmbed': return { id, type: 'pdfEmbed', attrs: compact({ assetId: value.assetId, page: value.page, display: value.display, extractedDocumentId: value.extractedDocumentId }) }
     case 'canvasEmbed': return { id, type: 'canvasEmbed', attrs: compact({ canvasId: value.canvasId, previewAssetId: value.previewAssetId, caption: value.caption, display: value.display }) }
+    case 'incantlyFigure': {
+      const figureId = typeof value.figureId === 'string' && value.figureId.trim() ? value.figureId.trim() : null
+      const sdkVersion = typeof value.sdkVersion === 'string' && value.sdkVersion.trim() ? value.sdkVersion.trim() : null
+      if (!figureId || !sdkVersion) {
+        issues.push({ code: 'invalid_content', path, message: 'Incantly figure is missing figureId or sdkVersion', action: 'omitted' })
+        return null
+      }
+      const title = typeof value.concept === 'string' && value.concept ? value.concept : (typeof value.title === 'string' && value.title ? value.title : undefined)
+      const caption = typeof value.description === 'string' && value.description ? value.description : (typeof value.caption === 'string' && value.caption ? value.caption : undefined)
+      return {
+        id,
+        type: 'figure',
+        attrs: compact({
+          figureId,
+          sdkVersion,
+          title,
+          caption,
+          previewAssetId: typeof value.previewAssetId === 'string' && value.previewAssetId ? value.previewAssetId : undefined,
+          display: value.display === 'card' || value.display === 'preview' ? value.display : undefined,
+        }),
+      }
+    }
     default:
       issues.push({ code: 'unsupported_node', path, message: `Unsupported ProseMirror node "${String(node.type)}"`, action: 'omitted' })
       return null

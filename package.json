@@ -20,8 +20,12 @@
   "dependencies": {
     "@ariakit/react": "^0.4.40",
     "@floating-ui/react": "^0.27.20",
+    "@incantly/board": "file:vendor/solutus/incantly-board-0.1.0.tgz",
     "@incantly/canvas-core": "file:vendor/incantly-canvas-core-0.3.0.tgz",
     "@incantly/canvas-react": "0.3.0",
+    "@incantly/sdk": "file:vendor/solutus/incantly-sdk-0.1.0.tgz",
+    "@incantly/teacher": "file:vendor/solutus/incantly-teacher-0.1.0.tgz",
+    "@incantly/tiptap": "file:vendor/solutus/incantly-tiptap-0.1.0.tgz",
     "@liveblocks/client": "^3.24.5",
     "@liveblocks/yjs": "3.24.5",
     "@next/env": "16.3.8",
@@ -91,6 +95,17 @@
     "wrangler": "4.152.0"
   },
   "overrides": {
+    "@incantly/audio": "file:vendor/solutus/incantly-audio-0.1.0.tgz",
+    "@incantly/board": "file:vendor/solutus/incantly-board-0.1.0.tgz",
+    "@incantly/kernel": "file:vendor/solutus/incantly-kernel-0.1.0.tgz",
+    "@incantly/modes": "file:vendor/solutus/incantly-modes-0.1.0.tgz",
+    "@incantly/plot": "file:vendor/solutus/incantly-plot-0.1.0.tgz",
+    "@incantly/sdk": "file:vendor/solutus/incantly-sdk-0.1.0.tgz",
+    "@incantly/symbolic": "file:vendor/solutus/incantly-symbolic-0.1.0.tgz",
+    "@incantly/teacher": "file:vendor/solutus/incantly-teacher-0.1.0.tgz",
+    "@incantly/tiptap": "file:vendor/solutus/incantly-tiptap-0.1.0.tgz",
+    "@incantly/ui": "file:vendor/solutus/incantly-ui-0.1.0.tgz",
+    "@incantly/view": "file:vendor/solutus/incantly-view-0.1.0.tgz",
     "@tiptap/core": "3.32.0",
     "@tiptap/pm": "3.32.0"
   }

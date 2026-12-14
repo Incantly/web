@@ -42,8 +42,10 @@ import { useSharing } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { DocumentAssetsProvider } from '../../../lib/document-editor/assetHost'
+import { DocumentFiguresProvider } from '../../../lib/document-editor/figureHost'
 import { useNoteSession } from './useNoteSession'
 import { libraryFollowUp, useServerAssetHost } from './useAssets'
+import { useServerFigureHost } from './useFiguresHost'
 import { ConnectionBanner, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
 import { LiveCollabNotice, LivePresence } from './LivePresence'
 import { CommentsPanel } from './CommentsPanel'
@@ -284,7 +286,14 @@ function NoteSessionScope({ noteId, mode, onNoteIsLive }: { noteId: string; mode
     if (current.phase === 'ready' && !current.sync?.pending) void current.applyServerHead().catch(() => {})
   }), [registerNoteReloader, noteId])
   const assets = useServerAssetHost(user.id)
-  return <DocumentAssetsProvider host={assets}><NoteScreen noteId={noteId} session={session} pending={mode === 'pending'} /></DocumentAssetsProvider>
+  const figures = useServerFigureHost(noteId)
+  return (
+    <DocumentAssetsProvider host={assets}>
+      <DocumentFiguresProvider host={figures}>
+        <NoteScreen noteId={noteId} session={session} pending={mode === 'pending'} />
+      </DocumentFiguresProvider>
+    </DocumentAssetsProvider>
+  )
 }
 
 /** The note's top bar, editor, and side panels. Everything beyond the session comes from the feature contexts. */
