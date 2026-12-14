@@ -49,7 +49,7 @@ const insertSolutusPair: Command = (editor) => {
     host.create({
       mode: 'graphing',
       title: 'Curve A',
-      script: 'd = 0.3 in 0..2 with color = "#2563eb"\nf(x) = exp(-d * x) * sin(x)',
+      script: 'd = 0.3 in 0..2 with color = #2563eb\nf(x) = exp(-d * x) * sin(x)',
       layout: 'half',
       height: 300,
       sdkVersion: SOLUTUS_SDK_VERSION,
@@ -57,7 +57,7 @@ const insertSolutusPair: Command = (editor) => {
     host.create({
       mode: 'graphing',
       title: 'Curve B',
-      script: 'd = 0.3 in 0..2 with color = "#dc2626"\ng(x) = exp(-d * x) * cos(x)',
+      script: 'd = 0.3 in 0..2 with color = #dc2626\ng(x) = exp(-d * x) * cos(x)',
       layout: 'half',
       height: 300,
       sdkVersion: SOLUTUS_SDK_VERSION,
@@ -109,6 +109,6 @@ export const incantlySlashMenuItems: readonly SlashMenuItem[] = [
   { id: 'solutus-figure', label: 'Interactive figure', description: 'Embed a live Solutus figure', keywords: ['figure', 'solutus', 'simulation', 'diagram', 'interactive'], group: 'Insert', command: insertSolutusFigure('figure', 'Interactive Figure', 'f(x) = sin(x)') },
   { id: 'solutus-graph', label: '2D Graph', description: 'Plot functions and data with Solutus', keywords: ['graph', 'plot', '2d', 'graphing', 'curve', 'solutus'], group: 'Insert', command: insertSolutusFigure('graphing', '2D Graph', 'f(x) = sin(x)\ng(x) = cos(x)') },
   { id: 'solutus-3d', label: '3D Scene', description: 'Interactive 3D space with Solutus', keywords: ['3d', 'space', 'surface', 'mesh', 'solutus'], group: 'Insert', command: insertSolutusFigure('graphing3d', '3D Scene', 'z = sin(x) * cos(y)') },
-  { id: 'solutus-sliders', label: 'Parameter sliders', description: 'Standalone sliders linked to figures & {{expr}} chips', keywords: ['slider', 'sliders', 'parameter', 'controls', 'interactive'], group: 'Insert', command: insertSolutusFigure('controls', 'Parameters', 'd = 0.3 in 0..2 with color = "#2563eb"\na = 1 in 0..5 with color = "#dc2626"', { height: 160 }) },
+  { id: 'solutus-sliders', label: 'Parameter sliders', description: 'Standalone sliders linked to figures & {{expr}} chips', keywords: ['slider', 'sliders', 'parameter', 'controls', 'interactive'], group: 'Insert', command: insertSolutusFigure('controls', 'Parameters', 'd = 0.3 in 0..2 with color = #2563eb\na = 1 in 0..5 with color = #dc2626', { height: 160 }) },
   { id: 'solutus-pair', label: 'Side-by-side figures', description: 'Two linked Solutus graphs in a 2-column row', keywords: ['pair', 'side by side', 'columns', 'two graphs', 'linked', 'spirograph'], group: 'Insert', command: insertSolutusPair },
 ]
