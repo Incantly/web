@@ -7,6 +7,10 @@ export interface FigureDto {
   mode: string
   script: string
   height: number
+  axes: boolean
+  grid: boolean
+  lockViewport: boolean
+  layout: string
   title: string | null
   caption: string | null
   createdAt: string
@@ -19,6 +23,10 @@ export interface CreateFigureRequest {
   mode?: string
   script?: string
   height?: number
+  axes?: boolean
+  grid?: boolean
+  lockViewport?: boolean
+  layout?: 'full' | 'half'
   title?: string | null
   caption?: string | null
 }
@@ -28,6 +36,10 @@ export interface UpdateFigureRequest {
   mode?: string
   script?: string
   height?: number
+  axes?: boolean
+  grid?: boolean
+  lockViewport?: boolean
+  layout?: 'full' | 'half'
   title?: string | null
   caption?: string | null
 }

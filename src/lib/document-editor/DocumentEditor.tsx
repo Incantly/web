@@ -22,6 +22,7 @@ import {
 import { incantlyDocumentToProseMirror, type DocumentAdapterIssue } from './conversion'
 import type * as Y from 'yjs'
 import { createIncantlyDocumentExtensions } from './schema/index'
+import { useNoteParams } from './noteParams'
 import { DocumentEditorProvider } from './DocumentEditorContext'
 import { DocumentBubbleToolbar, DocumentSlashMenu, DocumentToolbar } from './components/FormattingUI'
 import '@/components/tiptap-node/table-node/styles/prosemirror-table.scss'
@@ -162,9 +163,13 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
   placeholderRef.current = props.placeholder ?? 'Start writing…'
   const collaborationRef = useRef(props.collaboration ?? null)
   collaborationRef.current = props.collaboration ?? null
+  const noteParams = useNoteParams()
+  const noteParamsRef = useRef(noteParams)
+  noteParamsRef.current = noteParams
   const extensionsRef = useRef(createIncantlyDocumentExtensions({
     placeholder: () => placeholderRef.current,
     collaboration: props.collaboration ? { document: props.collaboration.doc, field: props.collaboration.field } : undefined,
+    liveChips: { store: () => noteParamsRef.current },
   }))
 
   const editable = props.readonly === true ? false : props.editable ?? true

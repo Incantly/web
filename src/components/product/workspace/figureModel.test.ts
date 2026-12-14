@@ -58,3 +58,22 @@ describe('parseFigureSlider', () => {
     expect(parseFigureSlider('x', 'x = 5', 5)).toBeNull()
   })
 })
+
+import { parseSlidersFromScript, solutusColorToCss } from './figureModel'
+
+describe('parseSlidersFromScript and solutusColorToCss', () => {
+  it('parses multi-line controls scripts with colors and steps', () => {
+    const parsed = parseSlidersFromScript(
+      'r1 = 5 in 0..8 with color = "#2563eb"\nw2 = -2.5 in -5..5 step 0.5 with color = "#dc2626"',
+    )
+    expect(parsed).toEqual([
+      { name: 'r1', value: 5, min: 0, max: 8, step: 0.08, color: '#2563eb' },
+      { name: 'w2', value: -2.5, min: -5, max: 5, step: 0.5, color: '#dc2626' },
+    ])
+  })
+
+  it('converts non-default Solutus RGBA colors to CSS rgb() and ignores default neutral grey', () => {
+    expect(solutusColorToCss({ r: 37, g: 99, b: 235, a: 1 })).toBe('rgb(37, 99, 235)')
+    expect(solutusColorToCss({ r: 107, g: 114, b: 128, a: 1 })).toBeUndefined()
+  })
+})

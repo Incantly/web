@@ -1,16 +1,19 @@
 'use client'
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { createApp, type AppModeId, type MountedApp } from '@incantly/sdk'
 import {
   clampFigureHeight,
   FIGURE_HEIGHT_DEFAULT,
   parseFigureSlider,
+  parseSlidersFromScript,
   resolveFigureMode,
+  solutusColorToCss,
   type FigureSlider,
 } from '@/components/product/workspace/figureModel'
 import { useFigureHostOrLocal, type DocumentFigureRecord } from '../figureHost'
+import { useNoteParams } from '../noteParams'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
@@ -26,7 +29,8 @@ function collectSliders(app: MountedApp): FigureSlider[] {
     if (item.type !== 'Number' || !item.free) continue
     const detail = app.get(item.name)
     if (!detail || !('definition' in detail)) continue
-    const parsed = parseFigureSlider(item.name, detail.definition, detail.value)
+    const color = solutusColorToCss(detail.style?.color)
+    const parsed = parseFigureSlider(item.name, detail.definition, detail.value, color)
     if (parsed) sliders.push(parsed)
   }
   return sliders
@@ -39,18 +43,26 @@ function formatSliderValue(value: number): string {
 
 export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
   const host = useFigureHostOrLocal()
+  const noteParams = useNoteParams()
+  const instanceId = useId()
   const figureId = strAttr(node.attrs.figureId)
   const caption = strAttr(node.attrs.description)
 
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading', figureId })
+  const [rawMode, setRawMode] = useState<string>('figure')
   const [mode, setMode] = useState<AppModeId>('figure')
   const [script, setScript] = useState('')
   const [height, setHeight] = useState(FIGURE_HEIGHT_DEFAULT)
+  const [axes, setAxes] = useState(true)
+  const [grid, setGrid] = useState(true)
+  const [lockViewport, setLockViewport] = useState(false)
+  const [layout, setLayout] = useState<'full' | 'half'>('full')
   const [sliders, setSliders] = useState<FigureSlider[]>([])
   const [renderError, setRenderError] = useState<string | null>(null)
 
   const mountRef = useRef<HTMLDivElement | null>(null)
   const appRef = useRef<MountedApp | null>(null)
+  const isControlsOnly = rawMode === 'controls'
 
   const loadFigure = useCallback((id: string) => {
     const controller = new AbortController()
@@ -58,9 +70,14 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
     host.load(id, { signal: controller.signal }).then(
       (record) => {
         if (controller.signal.aborted) return
+        setRawMode(record.mode)
         setMode(resolveFigureMode(record.mode))
         setScript(record.script)
         setHeight(clampFigureHeight(record.height))
+        setAxes(record.axes ?? true)
+        setGrid(record.grid ?? true)
+        setLockViewport(record.lockViewport ?? false)
+        setLayout(record.layout === 'half' ? 'half' : 'full')
         setLoadState({ status: 'ready', figureId: id, record })
       },
       (error: unknown) => {
@@ -83,8 +100,42 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
     return loadFigure(figureId)
   }, [figureId, loadFigure])
 
+  // Standalone slider controls mode (`mode === 'controls'`): no canvas needed, binds directly to NoteParamsStore.
   useEffect(() => {
-    if (loadState.status !== 'ready') return
+    if (loadState.status !== 'ready' || !isControlsOnly) return
+    const parsed = parseSlidersFromScript(script)
+    const synced = parsed.map((slider) => {
+      const registered = noteParams.register({
+        name: slider.name,
+        value: slider.value,
+        min: slider.min,
+        max: slider.max,
+        step: slider.step,
+        color: slider.color,
+        sourceId: instanceId,
+      })
+      return typeof registered.value === 'number'
+        ? { ...slider, value: registered.value, color: registered.color ?? slider.color }
+        : slider
+    })
+    setSliders(synced)
+
+    const unsubscribers = synced.map((slider) =>
+      noteParams.subscribe(slider.name, (param) => {
+        if (param.sourceId === instanceId || typeof param.value !== 'number') return
+        setSliders((current) =>
+          current.map((item) => (item.name === param.name ? { ...item, value: param.value as number } : item)),
+        )
+      }),
+    )
+    return () => {
+      for (const off of unsubscribers) off()
+    }
+  }, [loadState.status, isControlsOnly, script, noteParams, instanceId])
+
+  // Live Solutus canvas mode: mounts `@incantly/sdk`, syncs bidirectionally with `NoteParamsStore`.
+  useEffect(() => {
+    if (loadState.status !== 'ready' || isControlsOnly) return
     const container = mountRef.current
     if (!container) return
 
@@ -94,7 +145,9 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
 
     let cancelled = false
     let mounted: MountedApp | null = null
+    const cleanups: Array<() => void> = []
     setRenderError(null)
+
     void createApp({
       container,
       mode,
@@ -107,8 +160,10 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
         zoomButtons: false,
         clockBar: true,
         dragPoints: true,
-        panAndZoom: true,
+        panAndZoom: !lockViewport,
         borderColor: 'none',
+        axes,
+        grid,
       },
     }).then(
       (app) => {
@@ -118,6 +173,7 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
         }
         mounted = app
         appRef.current = app
+
         if (script.trim()) {
           const results = app.run(script)
           const firstError = results.find((item) => !item.ok)
@@ -125,8 +181,90 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
             setRenderError(firstError.message)
           }
         }
+
+        // Register ranged numbers & free points into the shared note parameter bus,
+        // and apply any already-active live values from other figures in the same note.
+        const localSliders = collectSliders(app)
+        const syncedSliders = localSliders.map((slider) => {
+          const registered = noteParams.register({
+            name: slider.name,
+            value: slider.value,
+            min: slider.min,
+            max: slider.max,
+            step: slider.step,
+            color: slider.color,
+            sourceId: instanceId,
+          })
+          if (typeof registered.value === 'number' && registered.value !== slider.value) {
+            app.setValue(slider.name, registered.value, 'slider')
+            return { ...slider, value: registered.value, color: registered.color ?? slider.color }
+          }
+          return slider
+        })
+
+        // Register free points so dragging a point in one figure syncs to others with the same name.
+        const freeNames = new Set<string>(syncedSliders.map((s) => s.name))
+        for (const item of app.list()) {
+          if (!item.free) continue
+          if (item.type === 'Number') {
+            freeNames.add(item.name)
+            const existing = noteParams.get(item.name)
+            if (existing && typeof existing.value === 'number') {
+              app.setValue(item.name, existing.value, 'slider')
+            }
+          } else if (item.type === 'Point' || item.type === 'Point3') {
+            freeNames.add(item.name)
+            const detail = app.get(item.name)
+            const val = detail?.value as { x?: number; y?: number; z?: number } | undefined
+            if (val && typeof val.x === 'number' && typeof val.y === 'number') {
+              const registered = noteParams.register({
+                name: item.name,
+                value: val.z !== undefined ? { x: val.x, y: val.y, z: val.z } : { x: val.x, y: val.y },
+                color: solutusColorToCss(detail?.style?.color),
+                sourceId: instanceId,
+              })
+              if (typeof registered.value === 'object' && registered.value !== null) {
+                app.setValue(item.name, registered.value, 'drag')
+              }
+            }
+          }
+        }
+
+        // Broadcast point drags from this canvas to the rest of the note.
+        cleanups.push(
+          app.on('drag', (event) => {
+            if (event.type !== 'drag' || !event.name) return
+            const val = event.value as { x?: number; y?: number; z?: number } | number | undefined
+            if (typeof val === 'number') {
+              noteParams.set(event.name, val, instanceId)
+            } else if (val && typeof val === 'object' && typeof val.x === 'number' && typeof val.y === 'number') {
+              noteParams.set(
+                event.name,
+                val.z !== undefined ? { x: val.x, y: val.y, z: val.z } : { x: val.x, y: val.y },
+                instanceId,
+              )
+            }
+          }),
+        )
+
+        // Listen for parameter updates from other figures or standalone sliders in the note.
+        for (const varName of freeNames) {
+          cleanups.push(
+            noteParams.subscribe(varName, (param) => {
+              if (param.sourceId === instanceId) return
+              app.setValue(param.name, param.value, 'slider')
+              app.screen.paint()
+              if (typeof param.value === 'number') {
+                setSliders((current) =>
+                  current.map((s) => (s.name === param.name ? { ...s, value: param.value as number } : s)),
+                )
+              }
+            }),
+          )
+        }
+
         app.screen.paint()
-        setSliders(collectSliders(app))
+        setSliders(syncedSliders)
       },
       () => {
         if (!cancelled) setRenderError('Could not render this figure.')
@@ -135,19 +273,27 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
 
     return () => {
       cancelled = true
+      for (const off of cleanups) off()
       mounted?.destroy()
       if (mounted && appRef.current === mounted) appRef.current = null
     }
-  }, [loadState.status, mode, script, height])
+  }, [loadState.status, isControlsOnly, mode, script, height, axes, grid, lockViewport, noteParams, instanceId])
 
   const handleSliderChange = (slider: FigureSlider, nextValue: number) => {
     setSliders((current) =>
       current.map((item) => (item.name === slider.name ? { ...item, value: nextValue } : item)),
     )
     const app = appRef.current
-    if (!app) return
-    app.run(`${slider.name} = ${nextValue} in ${slider.min}..${slider.max}`)
-    app.screen.paint()
+    if (app) {
+      app.setValue(slider.name, nextValue, 'slider')
+      app.screen.paint()
+    }
+    noteParams.set(slider.name, nextValue, instanceId, {
+      min: slider.min,
+      max: slider.max,
+      step: slider.step,
+      color: slider.color,
+    })
   }
 
   return (
@@ -155,16 +301,18 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
       as="figure"
       data-incantly-figure=""
       data-incantly-node="figure"
+      data-layout={layout}
+      data-mode={rawMode}
       data-selected={selected ? 'true' : undefined}
       contentEditable={false}
       className="incantly-figure-view"
     >
       {loadState.status === 'loading' ? (
-        <div className="incantly-figure-view__state" style={{ minHeight: height }}>
+        <div className="incantly-figure-view__state" style={{ minHeight: isControlsOnly ? 80 : height }}>
           Loading figure…
         </div>
       ) : loadState.status === 'error' ? (
-        <div className="incantly-figure-view__state" style={{ minHeight: 160 }}>
+        <div className="incantly-figure-view__state" style={{ minHeight: 120 }}>
           <span>{loadState.message}</span>
           {figureId ? (
             <button
@@ -176,7 +324,7 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
             </button>
           ) : null}
         </div>
-      ) : (
+      ) : isControlsOnly ? null : (
         <div
           ref={mountRef}
           className="incantly-figure-view__stage"
@@ -190,23 +338,30 @@ export function SolutusFigureView({ node, selected }: ReactNodeViewProps) {
           className="incantly-figure-view__sliders"
           onMouseDown={(event) => event.stopPropagation()}
         >
-          {sliders.map((slider) => (
-            <label key={slider.name} className="incantly-figure-view__slider">
-              <span className="incantly-figure-view__slider-head">
-                <span className="incantly-figure-view__slider-name">{slider.name}</span>
-                <span className="incantly-figure-view__slider-value">{formatSliderValue(slider.value)}</span>
-              </span>
-              <input
-                type="range"
-                min={slider.min}
-                max={slider.max}
-                step={slider.step}
-                value={slider.value}
-                onChange={(event) => handleSliderChange(slider, Number(event.target.value))}
-                className="incantly-figure-view__range"
-              />
-            </label>
-          ))}
+          {sliders.map((slider) => {
+            const sliderStyle = slider.color
+              ? ({ '--incantly-slider-color': slider.color } as CSSProperties)
+              : undefined
+            return (
+              <label key={slider.name} className="incantly-figure-view__slider" style={sliderStyle}>
+                <span className="incantly-figure-view__slider-head">
+                  <span className="incantly-figure-view__slider-name">{slider.name}</span>
+                  <span className="incantly-figure-view__slider-value" data-colored={slider.color ? 'true' : undefined}>
+                    {formatSliderValue(slider.value)}
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={slider.min}
+                  max={slider.max}
+                  step={slider.step}
+                  value={slider.value}
+                  onChange={(event) => handleSliderChange(slider, Number(event.target.value))}
+                  className="incantly-figure-view__range"
+                />
+              </label>
+            )
+          })}
         </div>
       ) : null}
 

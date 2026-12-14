@@ -10,6 +10,10 @@ export interface DocumentFigureRecord {
   mode: string
   script: string
   height: number
+  axes: boolean
+  grid: boolean
+  lockViewport: boolean
+  layout: string
   title: string | null
   caption: string | null
   createdAt: string
@@ -22,6 +26,10 @@ export interface CreateDocumentFigureInput {
   mode?: string
   script?: string
   height?: number
+  axes?: boolean
+  grid?: boolean
+  lockViewport?: boolean
+  layout?: 'full' | 'half'
   title?: string | null
   caption?: string | null
 }
@@ -31,6 +39,10 @@ export interface UpdateDocumentFigureInput {
   mode?: string
   script?: string
   height?: number
+  axes?: boolean
+  grid?: boolean
+  lockViewport?: boolean
+  layout?: 'full' | 'half'
   title?: string | null
   caption?: string | null
 }
@@ -69,6 +81,10 @@ export function memoryFigureHost(): DocumentFigureHost {
         mode: input.mode ?? 'figure',
         script: input.script ?? '',
         height: input.height ?? DEFAULT_FIGURE_HEIGHT,
+        axes: input.axes ?? true,
+        grid: input.grid ?? true,
+        lockViewport: input.lockViewport ?? false,
+        layout: input.layout ?? 'full',
         title: input.title ?? null,
         caption: input.caption ?? null,
         createdAt: now,
@@ -91,6 +107,10 @@ export function memoryFigureHost(): DocumentFigureHost {
         ...(patch.mode !== undefined ? { mode: patch.mode } : {}),
         ...(patch.script !== undefined ? { script: patch.script } : {}),
         ...(patch.height !== undefined ? { height: patch.height } : {}),
+        ...(patch.axes !== undefined ? { axes: patch.axes } : {}),
+        ...(patch.grid !== undefined ? { grid: patch.grid } : {}),
+        ...(patch.lockViewport !== undefined ? { lockViewport: patch.lockViewport } : {}),
+        ...(patch.layout !== undefined ? { layout: patch.layout } : {}),
         ...(patch.title !== undefined ? { title: patch.title } : {}),
         ...(patch.caption !== undefined ? { caption: patch.caption } : {}),
         updatedAt: new Date().toISOString(),

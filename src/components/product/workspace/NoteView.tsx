@@ -44,6 +44,7 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { DocumentAssetsProvider } from '../../../lib/document-editor/assetHost'
 import { DocumentFiguresProvider } from '../../../lib/document-editor/figureHost'
+import { NoteParamsProvider } from '../../../lib/document-editor/noteParams'
 import { useFigures } from '@/hooks/use-figures'
 import { useNoteSession } from './useNoteSession'
 import { libraryFollowUp, useServerAssetHost } from './useAssets'
@@ -291,7 +292,9 @@ function NoteSessionScope({ noteId, mode, onNoteIsLive }: { noteId: string; mode
   return (
     <DocumentAssetsProvider host={assets}>
       <DocumentFiguresProvider host={figures}>
-        <NoteScreen noteId={noteId} session={session} pending={mode === 'pending'} />
+        <NoteParamsProvider key={noteId}>
+          <NoteScreen noteId={noteId} session={session} pending={mode === 'pending'} />
+        </NoteParamsProvider>
       </DocumentFiguresProvider>
     </DocumentAssetsProvider>
   )
