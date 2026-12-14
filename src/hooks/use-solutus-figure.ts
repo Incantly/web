@@ -292,7 +292,14 @@ export function useSolutusFigure({
     }
   }, [effectiveLoadState.status, isControlsOnly, mode, script, height, axes, grid, lockViewport, noteParams, instanceId, runVersion])
 
-  const persistPatch = useCallback(async (patch: { script?: string; height?: number; layout?: 'full' | 'half' }) => {
+  const persistPatch = useCallback(async (patch: {
+    script?: string
+    height?: number
+    layout?: 'full' | 'half'
+    axes?: boolean
+    grid?: boolean
+    lockViewport?: boolean
+  }) => {
     if (!figureId || !editable) return
     setSaving(true)
     setRenderError(null)
@@ -340,6 +347,39 @@ export function useSolutusFigure({
     setLayoutState(nextLayout)
     void persistPatch({ layout: nextLayout })
   }, [layout, persistPatch])
+
+  const graphStyle: 'cartesian' | 'first_quadrant' | 'frameless' = !axes
+    ? 'frameless'
+    : !grid && lockViewport
+      ? 'first_quadrant'
+      : 'cartesian'
+
+  const setGraphStyle = useCallback((nextStyle: 'cartesian' | 'first_quadrant' | 'frameless') => {
+    if (!editable || isControlsOnly) return
+    const nextAxes = nextStyle !== 'frameless'
+    const nextGrid = nextStyle === 'cartesian'
+    const nextLock = nextStyle !== 'cartesian'
+    let nextScript = script
+    if (nextStyle === 'first_quadrant' && !/^\s*@view\b/m.test(script)) {
+      nextScript = `@view -1 21 -0.5 10\n${script}`
+    } else if (nextStyle === 'cartesian' && /^\s*@view\b/m.test(script)) {
+      nextScript = script.replace(/^\s*@view[^\n]*\n?/m, '')
+    }
+    setAxes(nextAxes)
+    setGrid(nextGrid)
+    setLockViewport(nextLock)
+    if (nextScript !== script) {
+      setScript(nextScript)
+      setDraftScript(nextScript)
+      setRunVersion((v) => v + 1)
+    }
+    void persistPatch({
+      axes: nextAxes,
+      grid: nextGrid,
+      lockViewport: nextLock,
+      ...(nextScript !== script ? { script: nextScript } : {}),
+    })
+  }, [editable, isControlsOnly, script, persistPatch])
 
   const submitAskAi = useCallback(async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -393,6 +433,7 @@ export function useSolutusFigure({
     canAskAi,
     height,
     layout,
+    graphStyle,
     sliders,
     renderError,
     draftScript,
@@ -406,6 +447,7 @@ export function useSolutusFigure({
     handleScriptKeyDown,
     setHeight,
     toggleLayout,
+    setGraphStyle,
     submitAskAi,
     removeFigure,
     retryLoad,

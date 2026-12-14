@@ -173,7 +173,35 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               className="incantly-figure-view__textarea"
             />
             <div className="incantly-figure-view__code-actions">
-              <div className="incantly-figure-view__sizes" role="group" aria-label="Figure size and width">
+              <div className="incantly-figure-view__sizes" role="group" aria-label="Figure size, graph type, and width">
+                {!fig.isControlsOnly ? (
+                  <>
+                    <button
+                      type="button"
+                      className="incantly-figure-view__btn"
+                      data-active={fig.graphStyle === 'cartesian' ? 'true' : undefined}
+                      onClick={() => fig.setGraphStyle('cartesian')}
+                    >
+                      Cartesian
+                    </button>
+                    <button
+                      type="button"
+                      className="incantly-figure-view__btn"
+                      data-active={fig.graphStyle === 'first_quadrant' ? 'true' : undefined}
+                      onClick={() => fig.setGraphStyle('first_quadrant')}
+                    >
+                      First quadrant
+                    </button>
+                    <button
+                      type="button"
+                      className="incantly-figure-view__btn"
+                      data-active={fig.graphStyle === 'frameless' ? 'true' : undefined}
+                      onClick={() => fig.setGraphStyle('frameless')}
+                    >
+                      Frameless
+                    </button>
+                  </>
+                ) : null}
                 {!fig.isControlsOnly ? FIGURE_HEIGHT_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
