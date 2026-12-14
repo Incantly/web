@@ -50,11 +50,10 @@ export function useFiguresState(): FiguresValue {
 
     const loadFigure = async (
       figureId: string,
-      signal?: AbortSignal,
     ): Promise<DocumentFigureRecord> => {
       return client.fetchQuery({
         queryKey: figureQueryKey(figureId),
-        queryFn: ({ signal: querySignal }) => figuresApi.get(figureId, signal ?? querySignal),
+        queryFn: ({ signal: querySignal }) => figuresApi.get(figureId, querySignal),
         staleTime: 60_000,
       })
     }
@@ -81,7 +80,7 @@ export function useFiguresState(): FiguresValue {
 
   const host: DocumentFigureHost = {
       create: (input, options) => createFigure(input, options?.signal),
-      load: (figureId, options) => loadFigure(figureId, options?.signal),
+      load: (figureId) => loadFigure(figureId),
       update: (figureId, patch, options) => updateFigure(figureId, patch, options?.signal),
       remove: async (figureId, options) => {
         await figuresApi.remove(figureId, options?.signal)

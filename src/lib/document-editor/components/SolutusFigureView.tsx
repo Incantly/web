@@ -76,11 +76,11 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
   const isControlsOnly = rawMode === 'controls'
 
   const loadFigure = useCallback((id: string) => {
-    const controller = new AbortController()
+    let cancelled = false
     setLoadState({ status: 'loading', figureId: id })
-    host.load(id, { signal: controller.signal }).then(
+    host.load(id).then(
       (record) => {
-        if (controller.signal.aborted) return
+        if (cancelled) return
         setRawMode(record.mode)
         setMode(resolveFigureMode(record.mode))
         setScript(record.script)
@@ -93,7 +93,8 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
         setLoadState({ status: 'ready', figureId: id, record })
       },
       (error: unknown) => {
-        if (controller.signal.aborted) return
+        if (cancelled) return
+        if (error instanceof DOMException && error.name === 'AbortError') return
         setLoadState({
           status: 'error',
           figureId: id,
@@ -101,7 +102,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
         })
       },
     )
-    return () => controller.abort()
+    return () => { cancelled = true }
   }, [host])
 
   useEffect(() => {
