@@ -55,10 +55,22 @@ export interface FigureSlider {
   readonly max: number
   readonly step: number
   readonly color?: string
+  readonly label?: string
 }
 
 const SLIDER_DEF_RE = /\bin\s+(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?:\s+step\s+(\d+(?:\.\d+)?))?/i
-const SLIDER_LINE_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\s+in\s+(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?:\s+step\s+(\d+(?:\.\d+)?))?(?:.*color\s*=\s*"?([#A-Za-z0-9(),.\s-]+?)"?(?:,|$))?/i
+const SLIDER_LINE_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\s+in\s+(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)(?:\s+step\s+(\d+(?:\.\d+)?))?(.*)$/i
+const SLIDER_COLOR_RE = /\bcolor\s*=\s*"?((?:#[0-9a-f]{3,8}|[a-z]+))"?/i
+const SLIDER_COMMENT_RE = /\s+#\s+(.+)$/
+
+const SLIDER_FALLBACK_PALETTE = [
+  '#2563eb',
+  '#dc2626',
+  '#16a34a',
+  '#9333ea',
+  '#ea580c',
+  '#0891b2',
+] as const
 
 /** Converts a Solutus RGBA color object to a CSS rgb() string when it is not the default neutral grey. */
 export function solutusColorToCss(color: unknown): string | undefined {
@@ -94,6 +106,7 @@ export function parseFigureSlider(
 /** Parses standalone slider definitions from a `controls`-mode Solutus script. */
 export function parseSlidersFromScript(script: string): FigureSlider[] {
   const sliders: FigureSlider[] = []
+  let paletteIndex = 0
   for (const line of script.split('\n')) {
     const match = SLIDER_LINE_RE.exec(line)
     if (!match) continue
@@ -107,8 +120,14 @@ export function parseSlidersFromScript(script: string): FigureSlider[] {
     const step = explicitStep && Number.isFinite(explicitStep) && explicitStep > 0
       ? explicitStep
       : Number((span / 100).toPrecision(2)) || 0.01
-    const color = match[6]?.trim()
-    sliders.push({ name, value, min, max, step, ...(color ? { color } : {}) })
+    const tail = match[6] ?? ''
+    const commentMatch = SLIDER_COMMENT_RE.exec(tail)
+    const label = commentMatch?.[1]?.trim() || undefined
+    const withoutComment = commentMatch ? tail.slice(0, commentMatch.index) : tail
+    const explicitColor = SLIDER_COLOR_RE.exec(withoutComment)?.[1]?.trim()
+    const color = explicitColor ?? SLIDER_FALLBACK_PALETTE[paletteIndex % SLIDER_FALLBACK_PALETTE.length]
+    paletteIndex += 1
+    sliders.push({ name, value, min, max, step, color, ...(label ? { label } : {}) })
   }
   return sliders
 }

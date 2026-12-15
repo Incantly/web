@@ -120,7 +120,19 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
                 return (
                   <label key={slider.name} className="incantly-figure-view__slider" style={sliderStyle}>
                     <span className="incantly-figure-view__slider-head">
-                      <span className="incantly-figure-view__slider-name">{slider.name}</span>
+                      <span className="incantly-figure-view__slider-label">
+                        {slider.color ? (
+                          <span className="incantly-figure-view__slider-dot" aria-hidden="true" />
+                        ) : null}
+                        {slider.label ? (
+                          <>
+                            <span className="incantly-figure-view__slider-title">{slider.label}</span>
+                            <span className="incantly-figure-view__slider-name">({slider.name})</span>
+                          </>
+                        ) : (
+                          <span className="incantly-figure-view__slider-name">{slider.name}</span>
+                        )}
+                      </span>
                       <span className="incantly-figure-view__slider-value" data-colored={slider.color ? 'true' : undefined}>
                         {formatSliderValue(slider.value)}
                       </span>

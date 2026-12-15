@@ -67,13 +67,18 @@ import {
 } from './figureModel'
 
 describe('parseSlidersFromScript and solutusColorToCss', () => {
-  it('parses multi-line controls scripts with colors and steps', () => {
+  it('parses multi-line controls scripts with colors, human labels, and fallback colors', () => {
     const parsed = parseSlidersFromScript(
-      'r1 = 5 in 0..8 with color = "#2563eb"\nw2 = -2.5 in -5..5 step 0.5 with color = "#dc2626"',
+      [
+        'r1 = 5 in 0..8 with color = #2563eb # Blue radius',
+        'w2 = -2.5 in -5..5 step 0.5 with color = "#dc2626" # Red speed',
+        'k = 2 in 0..10 # Plain parameter',
+      ].join('\n'),
     )
     expect(parsed).toEqual([
-      { name: 'r1', value: 5, min: 0, max: 8, step: 0.08, color: '#2563eb' },
-      { name: 'w2', value: -2.5, min: -5, max: 5, step: 0.5, color: '#dc2626' },
+      { name: 'r1', value: 5, min: 0, max: 8, step: 0.08, color: '#2563eb', label: 'Blue radius' },
+      { name: 'w2', value: -2.5, min: -5, max: 5, step: 0.5, color: '#dc2626', label: 'Red speed' },
+      { name: 'k', value: 2, min: 0, max: 10, step: 0.1, color: '#16a34a', label: 'Plain parameter' },
     ])
   })
 
