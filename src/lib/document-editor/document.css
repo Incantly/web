@@ -1793,7 +1793,7 @@ a.incantly-asset__button {
 .incantly-document-editor .incantly-figure-view__frame {
   position: relative;
   border: 1px solid var(--ui-border);
-  border-radius: 0.75rem;
+  border-radius: 0.225rem;
   background: var(--ui-bg);
   overflow: hidden;
 }
@@ -2165,7 +2165,7 @@ a.incantly-asset__button {
 .incantly-document-editor .incantly-figure-view__drawer {
   margin-top: 0.5rem;
   border: 1px solid var(--ui-border);
-  border-radius: 0.75rem;
+  border-radius: 0.225rem;
   background: var(--ui-surface, var(--ui-bg));
   overflow: hidden;
 }
