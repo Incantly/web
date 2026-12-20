@@ -20,6 +20,8 @@ import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotS
 import { Citation, Citations, citationTargetId, type CitationItem } from './Citations'
 import { PromptInput, type PromptAction } from './PromptInput'
 import { StreamingResponse } from './StreamingResponse'
+import { StudyCards } from './StudyCard'
+import { studyQuickActions, type StudyQuickAction } from './studyCardModel'
 import { useAssistantChat } from './useAssistantChat'
 
 type Lookup = { notes: NoteRecord[]; sources: SourceRecord[]; target: EvidenceTarget }
@@ -133,6 +135,22 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
     setWebPick(null)
   }
 
+  // Roadmaps and flashcards are made by the note assistant, so the quick actions always ask it about this note.
+  const noteChoice = choices.find((choice) => choice.kind === 'NOTE')
+  const promptId = useId()
+  function quickAction(action: StudyQuickAction) {
+    if (!noteChoice || limited) return
+    setPicked('NOTE')
+    setMode(null)
+    if ('text' in action) { chat.send(action.text, noteChoice, 'note.assist'); return }
+    // A roadmap needs a goal: start the sentence and leave the caret at its end for the learner to finish.
+    setDraft(action.draft)
+    requestAnimationFrame(() => {
+      const box = document.getElementById(promptId)
+      if (box instanceof HTMLTextAreaElement) { box.focus(); box.setSelectionRange(box.value.length, box.value.length) }
+    })
+  }
+
   return <div className="flex min-h-0 flex-1 flex-col">
     <header className="flex min-h-14 shrink-0 items-center gap-1 pl-4 pr-1.5 pt-[env(safe-area-inset-top)] lg:pt-0">
       <p className="min-w-0 flex-1 truncate text-base font-medium text-foreground" aria-hidden="true">Chat</p>
@@ -140,12 +158,12 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
     </header>
 
     <Thread turns={chat.turns} scope={scope} lookup={lookup} disabled={!scope || limited}
-      onSuggest={(text, command) => send(text, command)} onRetry={chat.retry} onClarify={chat.clarify} onRevealed={chat.markRevealed}
+      onSuggest={(text, command) => send(text, command)} onQuickAction={noteChoice ? quickAction : undefined} onRetry={chat.retry} onClarify={chat.clarify} onRevealed={chat.markRevealed}
       onApproval={(turn, toolCallId, decision) => void chat.decideApproval(turn, toolCallId, decision)}
       onAnswer={(turn, option) => void chat.answerClarification(turn, option)} />
 
     <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
-      <PromptInput value={draft} onValueChange={setDraft} onSubmit={(text) => send(text)} maxLength={MAX_PROMPT}
+      <PromptInput id={promptId} value={draft} onValueChange={setDraft} onSubmit={(text) => send(text)} maxLength={MAX_PROMPT}
         canSubmit={Boolean(scope) && !limited && draft.trim().length >= MIN_PROMPT}
         loading={Boolean(chat.active)} onStop={chat.active ? () => chat.stop(chat.active!) : undefined}
         placeholder={selection ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
@@ -221,9 +239,10 @@ function WebOffToggle({ off, onToggle }: { off: boolean; onToggle: () => void })
   </button>
 }
 
-function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify, onRevealed, onApproval, onAnswer }: {
+function Thread({ turns, scope, lookup, disabled, onSuggest, onQuickAction, onRetry, onClarify, onRevealed, onApproval, onAnswer }: {
   turns: Turn[]; scope: ScopeChoice | null; lookup: Lookup; disabled: boolean
   onSuggest: (text: string, command: AiCommand) => void
+  onQuickAction?: (action: StudyQuickAction) => void
   onRetry: (turn: AssistantTurn) => void
   onClarify: ReturnType<typeof useAssistantChat>['clarify']
   onRevealed: (id: string) => void
@@ -233,7 +252,7 @@ function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify,
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
   const last = turns.at(-1)
-  const lastKey = last ? `${last.id}:${last.role === 'assistant' ? `${last.state}:${last.progress ?? ''}:${last.approvals?.length ?? 0}:${last.clarification ? 'choice' : ''}:${last.steps?.map((step) => step.state).join() ?? ''}` : ''}` : ''
+  const lastKey = last ? `${last.id}:${last.role === 'assistant' ? `${last.state}:${last.progress ?? ''}:${last.approvals?.length ?? 0}:${last.clarification ? 'choice' : ''}:${last.steps?.map((step) => step.state).join() ?? ''}:${last.artifacts?.length ?? 0}` : ''}` : ''
   // Follow the conversation while the reader is at the bottom; leave them alone if they scrolled up.
   useEffect(() => {
     const element = scroller.current
@@ -251,11 +270,11 @@ function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify,
         {turn.role === 'user' ? <UserBubble text={turn.text} quote={turn.quote} label={turn.command === 'practice' ? 'Quiz' : null} />
           : <AssistantReply turn={turn} lookup={lookup} onRetry={() => onRetry(turn)} onClarify={(option) => onClarify(turn, option)} onRevealed={() => onRevealed(turn.id)} onApproval={(toolCallId, decision) => onApproval(turn, toolCallId, decision)} onAnswer={(option) => onAnswer(turn, option)} />}
       </li>)}
-    </ol> : <Welcome scope={scope} disabled={disabled} onSuggest={onSuggest} />}
+    </ol> : <Welcome scope={scope} disabled={disabled} onSuggest={onSuggest} onQuickAction={onQuickAction} />}
   </div>
 }
 
-function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; disabled: boolean; onSuggest: (text: string, command: AiCommand) => void }) {
+function Welcome({ scope, disabled, onSuggest, onQuickAction }: { scope: ScopeChoice | null; disabled: boolean; onSuggest: (text: string, command: AiCommand) => void; onQuickAction?: (action: StudyQuickAction) => void }) {
   return <div className="flex min-h-full flex-col items-center justify-center px-5 py-10 text-center">
     <span aria-hidden="true" className="grid size-20 place-items-center rounded-full bg-feature-research text-accent ring-8 ring-surface"><AppIcon name="sparkles" className="size-9" strokeWidth={1.4} /></span>
     <h3 className="mt-6 font-display text-[1.75rem] leading-tight tracking-[-0.02em] text-foreground">How can I help?</h3>
@@ -269,6 +288,14 @@ function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; di
         </button>
       </li>)}
     </ul>
+    {onQuickAction ? <ul aria-label="Study tools" className="mt-4 flex w-full max-w-[20rem] flex-wrap justify-center gap-2">
+      {studyQuickActions.map((action) => <li key={action.key}>
+        <button type="button" disabled={disabled} onClick={() => onQuickAction(action)}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none">
+          <AppIcon name={action.icon} className="size-4 text-muted" />{action.label}
+        </button>
+      </li>)}
+    </ul> : null}
   </div>
 }
 
@@ -330,6 +357,7 @@ function AssistantReply(props: { turn: AssistantTurn; lookup: Lookup; onRetry: (
   return <>
     {!live && turn.steps?.length ? <StepsDisclosure steps={turn.steps} /> : null}
     <ReplyBody {...props} />
+    <StudyCards artifacts={turn.artifacts} />
   </>
 }
 

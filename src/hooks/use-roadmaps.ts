@@ -74,6 +74,57 @@ export function useRoadmaps(): RoadmapsValue {
   return useFeatureContext(RoadmapsContext)
 }
 
+export type RoadmapClarificationValue = {
+  answers: Record<string, string>
+  setAnswer: (questionId: string, answer: string) => void
+  /** Sends the answers; resolves true once the generation took them (its cache entry is updated). */
+  submit: () => Promise<boolean>
+  state: 'idle' | 'submitting' | 'submitted' | 'error'
+  error: unknown
+  reset: () => void
+}
+
+/**
+ * Answers one roadmap generation's clarification questions (`POST /v1/artifact-jobs/{id}/clarification`,
+ * CAS on `stateVersion`). Shared by the roadmap page and the chat's roadmap card.
+ */
+export function useRoadmapClarification(jobId: string | null, generation: ArtifactGeneration | null): RoadmapClarificationValue {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const machine = useMachine(clarificationMachine, { tag: 'idle', error: null })
+
+  const setAnswer = useCallback((questionId: string, answer: string) => {
+    setAnswers((cur) => ({ ...cur, [questionId]: answer }))
+  }, [])
+
+  const submit = useCallback(async () => {
+    if (!jobId || !generation || machine.state.tag === 'submitting') return false
+    const run = machine.beginEpoch()
+    machine.dispatch({ type: 'SUBMIT' })
+    try {
+      const updated = await artifactsApi.answerClarification(
+        jobId,
+        { expectedStateVersion: generation.stateVersion ?? 0, answers },
+        newIdempotencyKey(),
+      )
+      if (!run.isCurrent()) return false
+      client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), updated)
+      machine.dispatch({ type: 'SUCCEED' })
+      return true
+    } catch (failure) {
+      if (!run.isCurrent()) return false
+      machine.dispatch({ type: 'FAIL', error: failure })
+      return false
+    }
+  }, [jobId, generation, answers, machine, client, user.id])
+
+  const { dispatch } = machine
+  const reset = useCallback(() => dispatch({ type: 'RESET' }), [dispatch])
+
+  return useMemo(() => ({ answers, setAnswer, submit, state: machine.state.tag, error: machine.state.error, reset }), [answers, setAnswer, submit, machine.state, reset])
+}
+
 export type RoadmapGenerateValue = {
   online: boolean
   scopeKind: ArtifactScopeKind
@@ -127,8 +178,6 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
   const [generating, setGenerating] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [generateError, setGenerateError] = useState<unknown>(null)
-  const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({})
-  const clarMachine = useMachine(clarificationMachine, { tag: 'idle', error: null })
 
   const scope: ArtifactScopeSelection = useMemo<ArtifactScopeSelection>(() => scopeKind === 'NOTE'
     ? { kind: 'NOTE', noteId }
@@ -150,6 +199,7 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
   const generation = jobId ? genQuery.data ?? null : null
   const outcome = generation ? roadmapGenerationOutcome(generation.state) : null
   const readyRoadmapId = createPending && generation && outcome === 'ready' ? generation.artifactId : null
+  const clarification = useRoadmapClarification(jobId, generation)
 
   useEffect(() => {
     if (!readyRoadmapId) return
@@ -204,33 +254,13 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
     }
   }, [jobId, cancelling, user.id, client])
 
-  const setClarificationAnswer = useCallback((questionId: string, answer: string) => {
-    setClarificationAnswers((cur) => ({ ...cur, [questionId]: answer }))
-  }, [])
-
-  const submitClarification = useCallback(async () => {
-    if (!jobId || !generation || clarMachine.state.tag === 'submitting') return
-    const run = clarMachine.beginEpoch()
-    clarMachine.dispatch({ type: 'SUBMIT' })
-    try {
-      const updated = await artifactsApi.answerClarification(
-        jobId,
-        { expectedStateVersion: generation.stateVersion ?? 0, answers: clarificationAnswers },
-        newIdempotencyKey(),
-      )
-      if (!run.isCurrent()) return
-      client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), updated)
-      clarMachine.dispatch({ type: 'SUCCEED' })
-    } catch (failure) {
-      if (!run.isCurrent()) return
-      clarMachine.dispatch({ type: 'FAIL', error: failure })
-    }
-  }, [jobId, generation, clarificationAnswers, clarMachine, client, user.id])
+  const submitClarification = useCallback(async () => { await clarification.submit() }, [clarification])
 
   const setPreferences = useCallback((patch: Partial<RoadmapPreferencesForm>) => setPreferencesState((cur) => ({ ...cur, ...patch })), [])
   const toggleSourceId = useCallback((id: string) => setSourceIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(0, 50))), [])
   const clearGenerateError = useCallback(() => setGenerateError(null), [])
-  const backToForm = useCallback(() => { clearGeneration(); clarMachine.dispatch({ type: 'RESET' }); setGenerateError(null) }, [clearGeneration, clarMachine.dispatch])
+  const { reset: resetClarification } = clarification
+  const backToForm = useCallback(() => { clearGeneration(); resetClarification(); setGenerateError(null) }, [clearGeneration, resetClarification])
 
   return useMemo<RoadmapGenerateValue>(() => {
     const code = generation && outcome === 'failed' ? generationFailureCode(generation) : null
@@ -265,15 +295,15 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
       generationOutcome: outcome,
       generationProgress: generation && outcome === 'pending' ? generationProgressLine(generation) : null,
       generationFailure: code ? new ApiError(500, code, null, null) : null,
-      clarificationAnswers,
-      setClarificationAnswer,
+      clarificationAnswers: clarification.answers,
+      setClarificationAnswer: clarification.setAnswer,
       submitClarification,
-      clarificationState: clarMachine.state.tag,
-      clarificationError: clarMachine.state.error,
+      clarificationState: clarification.state,
+      clarificationError: clarification.error,
       readyRoadmapId,
       backToForm,
     }
-  }, [online, scopeKind, scope, preferences, setPreferences, toggleSourceId, notes, spaces, sources, notesStatus, spacesStatus, sourcesStatus, generate, generating, generateError, clearGenerateError, retryGenerate, cancelGeneration, cancelling, generation, genQuery, outcome, clarificationAnswers, setClarificationAnswer, submitClarification, clarMachine.state, readyRoadmapId, backToForm])
+  }, [online, scopeKind, scope, preferences, setPreferences, toggleSourceId, notes, spaces, sources, notesStatus, spacesStatus, sourcesStatus, generate, generating, generateError, clearGenerateError, retryGenerate, cancelGeneration, cancelling, generation, genQuery, outcome, clarification, submitClarification, readyRoadmapId, backToForm])
 }
 
 export type RoadmapDetailValue = {
