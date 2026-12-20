@@ -9,6 +9,7 @@ import { priorityLabel, priorityPresets, sourceKindMeta } from './model'
 import { PickerDialog, SpaceFormDialog, type SpaceDraft } from './dialogs'
 import { updateSpaceBody, useSpaceActions, useSpaceNotes, useSpaceSources } from './useSpaces'
 import { useCurrentUser } from '../SessionGate'
+import { displayName } from '../../../lib/identity'
 import { useLibrary } from '@/hooks/use-library'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useNoteIntent } from '@/hooks/use-note-prefetch'
@@ -17,6 +18,18 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
+import { SPACE_NOTE_SORTS, nextSort, shortDate, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
+
+/** A column title that sorts the list; the active one shows a round arrow badge for its direction. */
+function SortHeader({ label, active, dir, onClick }: { label: string; active: boolean; dir: SortDirection; onClick: () => void }) {
+  return <button type="button" role="columnheader" aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} onClick={onClick}
+    className={`group inline-flex min-h-11 items-center gap-1.5 rounded-lg text-left text-sm transition-colors ${active ? 'font-medium text-foreground' : 'text-muted hover:text-foreground'}`}>
+    {label}
+    <span className={`grid size-7 place-items-center rounded-full transition-colors ${active ? 'bg-button/15 text-button' : 'text-transparent group-hover:text-subtle'}`}>
+      <AppIcon name="arrowUp" className={`size-4 transition-transform ${active && dir === 'desc' ? 'rotate-180' : ''}`} />
+    </span>
+  </button>
+}
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, SplitButton, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
@@ -55,7 +68,8 @@ export function SpacesView() {
 
 /** One Space's page. `space` is the Space being shown; everything else comes from the feature contexts. */
 export function SpaceView({ space }: { space: SpaceRecord }) {
-  const userId = useCurrentUser().id
+  const currentUser = useCurrentUser()
+  const userId = currentUser.id
   const { notes, createNote } = useNotes()
   const { sources } = useLibrary()
   const { navigate, openNote: onOpenNote } = useNavigation()
@@ -77,7 +91,9 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const drop = useSpaceDropTarget(archived ? undefined : (sourceId) => linkSource(space.id, sourceId), { onLinked: () => setTab('sources'), spaceName: space.name })
   const busy = actions.archive.isPending || actions.restore.isPending || actions.remove.isPending
 
-  const listedNotes = spaceNotes.notes.slice().sort((a, b) => (a.id === space.homeNoteId ? -1 : b.id === space.homeNoteId ? 1 : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)))
+  const [sort, setSort] = useState<{ by: SpaceNoteSort; dir: SortDirection }>({ by: 'updated', dir: 'desc' })
+  const listedNotes = sortSpaceNotes(spaceNotes.notes, space.homeNoteId, sort.by, sort.dir)
+  const ownerInitial = (displayName(currentUser).trim()[0] ?? 'M').toUpperCase()
   const links = spaceSources.data?.items ?? []
   const linkLimit = spaceSources.data?.limit ?? 200
   const atLinkLimit = links.length >= linkLimit
@@ -117,16 +133,28 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     {tab === 'notes' ? <section className="mt-5" aria-label="Notes in this Space">
       {spaceNotes.isPending ? <ListSkeleton rows={3} label="Loading notes" />
         : spaceNotes.isError ? <ErrorState message={apiErrorMessage(spaceNotes.error)} onRetry={() => void spaceNotes.refetch()} />
-        : listedNotes.length ? <><ul className="divide-y divide-default border-y border-default">
+        : listedNotes.length ? <>
+        {/* Drive-style table: click a column to sort by it, click again to flip the arrow. */}
+        <div role="row" className="grid min-h-12 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 border-b border-default text-sm text-muted sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+          {SPACE_NOTE_SORTS.filter((column) => column.id === 'name').map((column) => <SortHeader key={column.id} label={column.label} active={sort.by === column.id} dir={sort.dir} onClick={() => setSort(nextSort(sort, column.id))} />)}
+          <span role="columnheader" className="hidden sm:block">Owner</span>
+          <span className="hidden sm:block"><SortHeader label="Last edited" active={sort.by === 'updated'} dir={sort.dir} onClick={() => setSort(nextSort(sort, 'updated'))} /></span>
+          <span className="hidden lg:block"><SortHeader label="Date created" active={sort.by === 'created'} dir={sort.dir} onClick={() => setSort(nextSort(sort, 'created'))} /></span>
+          <span aria-hidden="true" />
+        </div>
+        <ul className="divide-y divide-default border-b border-default">
         {listedNotes.map((note) => {
           const home = note.id === space.homeNoteId
           const noteArchived = note.status === 'ARCHIVED'
-          return <li key={note.id} className="flex items-center gap-2">
-            <button type="button" onClick={() => onOpenNote(note.id, space.id)} {...noteIntent(note.id)} className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 py-3 text-left">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={home ? 'pin' : 'document'} className="size-4" /></span>
-              <span className="min-w-0 flex-1"><span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title || 'Untitled note'}</span>{home ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">Home</span> : null}{noteArchived ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-subtle">Archived</span> : null}</span><span className="mt-0.5 block truncate text-xs text-muted">Updated {updatedLabel(Date.parse(note.updatedAt) || 0)}</span></span>
+          return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+            <button type="button" onClick={() => onOpenNote(note.id, space.id)} {...noteIntent(note.id)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+              <span className="gf-tile-icon"><AppIcon name={home ? 'pin' : 'document'} className="size-3.5" /></span>
+              <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title || 'Untitled note'}</span>{home ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">Home</span> : null}{noteArchived ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-subtle">Archived</span> : null}</span>
             </button>
-            {archived ? null : <ActionMenu label={`Actions for ${note.title || 'note'}`} items={[
+            <span className="hidden min-w-0 items-center gap-2 text-sm text-muted sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">{ownerInitial}</span>me</span>
+            <span className="hidden truncate text-sm text-muted sm:block">{shortDate(note.updatedAt)}</span>
+            <span className="hidden truncate text-sm text-muted lg:block">{shortDate(note.createdAt)}</span>
+            {archived ? <span aria-hidden="true" /> : <ActionMenu label={`Actions for ${note.title || 'note'}`} items={[
               home ? { label: 'Clear home note', icon: 'pin', onSelect: () => actions.clearHome.mutate(space.id) }
                 : { label: 'Set as home note', icon: 'pin', onSelect: () => actions.setHome.mutate({ spaceId: space.id, noteId: note.id }), disabled: noteArchived, hint: noteArchived ? 'Archived' : undefined },
               { label: 'Remove from Space', icon: 'unlink', onSelect: () => actions.removeNote.mutate({ spaceId: space.id, noteId: note.id }) },
@@ -135,7 +163,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         })}
       </ul>
         {spaceNotes.hasNextPage ? <div className="mt-4 flex justify-center"><button type="button" onClick={() => void spaceNotes.fetchNextPage()} disabled={spaceNotes.isFetchingNextPage} className={buttonSecondary}>{spaceNotes.isFetchingNextPage ? 'Loading…' : 'Load more notes'}</button></div> : null}
-      </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Write a new note here, or move an existing note in.'} action={archived ? undefined : <SplitButton label="New note" icon="plus" onClick={() => onCreateNote(space.id)} menuLabel="More ways to add a note" items={[{ label: 'Add existing note', icon: 'document', onSelect: () => setPicking('note') }]} />} />}
+      </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Use New note at the top to write one here, or its arrow to move an existing note in.'} />}
     </section> : <section className="mt-5" aria-label="Sources linked to this Space">
       {archived || spaceSources.isPending || spaceSources.isError || !links.length ? null : <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
         {atLinkLimit ? <span role="status" className="mr-auto text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</span> : null}

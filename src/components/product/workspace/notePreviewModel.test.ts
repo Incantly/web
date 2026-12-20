@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { figureIdsOf, figurePreviewScript, previewLines } from './notePreviewModel'
-import { showSeeAll } from './homeModel'
+import { nextSort, showSeeAll, sortSpaceNotes } from './homeModel'
 
 const doc = {
   type: 'doc',
@@ -40,6 +40,24 @@ describe('previewLines', () => {
     expect(previewLines(doc, 1)).toHaveLength(1)
     expect(previewLines(null)).toEqual([])
     expect(previewLines('text')).toEqual([])
+  })
+})
+
+describe('sortSpaceNotes', () => {
+  const notes = [
+    { id: 'b', title: 'beta', createdAt: '2026-01-03T00:00:00Z', updatedAt: '2026-01-04T00:00:00Z' },
+    { id: 'a', title: 'Alpha', createdAt: '2026-01-05T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+    { id: 'h', title: 'Zed', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },
+  ]
+  it('flips direction on the same column and starts fresh on a new one', () => {
+    expect(nextSort({ by: 'updated', dir: 'desc' }, 'updated')).toEqual({ by: 'updated', dir: 'asc' })
+    expect(nextSort({ by: 'updated', dir: 'desc' }, 'name')).toEqual({ by: 'name', dir: 'asc' })
+    expect(sortSpaceNotes(notes, null, 'name', 'desc').map((n) => n.id)).toEqual(['h', 'b', 'a'])
+  })
+  it('keeps the home note first in every order', () => {
+    expect(sortSpaceNotes(notes, 'h', 'updated').map((n) => n.id)).toEqual(['h', 'b', 'a'])
+    expect(sortSpaceNotes(notes, 'h', 'created').map((n) => n.id)).toEqual(['h', 'a', 'b'])
+    expect(sortSpaceNotes(notes, 'h', 'name').map((n) => n.id)).toEqual(['h', 'a', 'b'])
   })
 })
 

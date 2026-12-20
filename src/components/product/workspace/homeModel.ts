@@ -56,6 +56,42 @@ export function spaceFolderMeta(count: number | null): string {
   return count === 1 ? '1 note' : `${count} notes`
 }
 
+export type SpaceNoteSort = 'updated' | 'created' | 'name'
+
+export const SPACE_NOTE_SORTS: { id: SpaceNoteSort; label: string }[] = [
+  { id: 'updated', label: 'Last edited' },
+  { id: 'created', label: 'Date created' },
+  { id: 'name', label: 'Name' },
+]
+
+/**
+ * A Space's notes in the chosen order: the home note always first, then newest edited, newest
+ * created (older servers without createdAt fall back to last edited) or A to Z.
+ */
+export type SortDirection = 'asc' | 'desc'
+
+/** Clicking a column header: the same column flips direction; a new one starts A–Z or newest first. */
+export function nextSort(current: { by: SpaceNoteSort; dir: SortDirection }, by: SpaceNoteSort): { by: SpaceNoteSort; dir: SortDirection } {
+  if (current.by === by) return { by, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+  return { by, dir: by === 'name' ? 'asc' : 'desc' }
+}
+
+export function sortSpaceNotes<T extends SpaceNoteLike & { createdAt?: string }>(notes: readonly T[], homeNoteId: string | null, sort: SpaceNoteSort, dir: SortDirection = sort === 'name' ? 'asc' : 'desc'): T[] {
+  const time = (value: string | undefined) => (value ? Date.parse(value) || 0 : 0)
+  const ascending = (a: T, b: T) => sort === 'name'
+    ? (a.title || 'Untitled note').localeCompare(b.title || 'Untitled note', undefined, { sensitivity: 'base', numeric: true })
+    : sort === 'created' ? time(a.createdAt ?? a.updatedAt) - time(b.createdAt ?? b.updatedAt)
+    : time(a.updatedAt) - time(b.updatedAt)
+  const compare = (a: T, b: T) => (dir === 'asc' ? ascending(a, b) : ascending(b, a))
+  return notes.slice().sort((a, b) => (a.id === homeNoteId ? -1 : b.id === homeNoteId ? 1 : compare(a, b)))
+}
+
+/** A short date for list columns, like "17 Aug 2026". */
+export function shortDate(iso: string | undefined): string {
+  const time = iso ? Date.parse(iso) : NaN
+  return Number.isNaN(time) ? '—' : new Date(time).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export const HOME_SPACES_LIMIT = HOME_LIMIT
 
 /** "See all" shows only when the full list is longer than what home shows. */

@@ -5909,6 +5909,8 @@ export interface components {
             status: "ACTIVE" | "ARCHIVED";
             currentRevisionNumber: number;
             /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
             updatedAt: string;
         };
         SpaceNotePageDto: {
