@@ -10,6 +10,10 @@ import {
   selectMilestoneId,
   toReadItems,
   toReadLabel,
+  pathSections,
+  pathShift,
+  upNextSectionId,
+  sectionEyebrow,
   buildRoadmapPreferences,
   clarificationMachine,
   milestoneProgressMachine,
@@ -89,6 +93,22 @@ describe('roadmapModel', () => {
       roadmapId: 'r', milestoneId: 'b', status: 'READY', title: 'B', summary: 's', keyPoints: [], topics: [],
       readings: [{ title: 'Ch 1', sourceId: null, pages: 'p. 3-9', citationId: null }, { title: 'Ch 2', sourceId: null, pages: null, citationId: null }],
       noteId: null, errorCode: null, updatedAt: '', ...over,
+    })
+
+    it('draws each step as a section with lesson, flashcards and check-off buttons on a winding path', () => {
+      const sections = pathSections(roadmap)
+      expect(sections.map((s) => s.state)).toEqual(['done', 'current', 'upcoming'])
+      expect(sections[1].nodes.map((n) => n.kind)).toEqual(['lesson', 'cards', 'finish'])
+      // The wind runs on across sections: the 4th button overall is the first of step 2.
+      expect(sections[1].nodes[0].shift).toBe(pathShift(3))
+      expect([0, 1, 2, 3, 4, 5, 6, 7, 8].map(pathShift)).toEqual([0, -0.9, -1.4, -0.9, 0, 0.9, 1.4, 0.9, 0])
+      expect(sectionEyebrow(sections[1], 3)).toBe('Step 2 of 3 · 3h')
+    })
+
+    it('shows Up next for the step after the current one, and none when all are done', () => {
+      expect(upNextSectionId(pathSections(roadmap))).toBe('c')
+      const allDone = { ...roadmap, progress: { milestones: ['a', 'b', 'c'].map((milestoneId) => ({ milestoneId, status: 'DONE' })) } } as unknown as RoadmapContent
+      expect(upNextSectionId(pathSections(allDone))).toBeNull()
     })
 
     it('finds the current step and marks dots', () => {

@@ -1,6 +1,8 @@
 'use client'
 
-import { AppIcon } from '../AppIcon'
+import { useState } from 'react'
+import { AppIcon, type IconName } from '../AppIcon'
+import { useInView } from '@/hooks/use-in-view'
 import { useNavigation } from '@/hooks/use-navigation'
 import {
   useRoadmapDetail,
@@ -13,8 +15,8 @@ import {
 import { apiErrorMessage } from '@/lib/api/errors'
 import type { RoadmapLevel } from '@/lib/api/roadmaps'
 import type { ArtifactScopeKind } from './artifactModel'
-import { ROADMAP_LEVELS, ROADMAP_RETAIN_MAX, buildPathRows, lessonPhase, roadmapProgressLabel, toReadItems, toReadLabel } from './roadmapModel'
-import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { ROADMAP_LEVELS, ROADMAP_RETAIN_MAX, lessonPhase, pathSections, roadmapProgressLabel, sectionEyebrow, toReadItems, toReadLabel, upNextSectionId, type PathNode, type PathNodeKind, type PathSection } from './roadmapModel'
+import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
 import { Select } from '@/components/product/workspace/Select'
 
 export function RoadmapView({ roadmapId }: { roadmapId: string }) {
@@ -198,135 +200,229 @@ function RoadmapDetailScreen({ roadmapId }: { roadmapId: string }) {
     selectedMilestoneId, selectMilestone, goBack,
   } = value
   const lessonValue = useRoadmapLesson(roadmapId, selectedMilestoneId)
+  // One element's own open state each: the open button's card, the lesson drawer, the replan dialog.
+  const [openNode, setOpenNode] = useState<string | null>(null)
+  const [lessonOpen, setLessonOpen] = useState(false)
+  const [replanOpen, setReplanOpen] = useState(false)
+  const [currentRef, currentInView] = useInView<HTMLDivElement>()
 
   if (artifactStatus.loading || versionStatus.loading) {
-    return <PageFrame wide>
+    return <PageFrame>
       <PageHeading title="Roadmap" actions={<button type="button" onClick={goBack} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ListSkeleton rows={4} label="Loading roadmap" /></div>
     </PageFrame>
   }
   if (artifactStatus.error || versionStatus.error || !roadmap) {
-    return <PageFrame wide>
+    return <PageFrame>
       <PageHeading title={artifact?.title ?? 'Roadmap'} actions={<button type="button" onClick={goBack} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ErrorState message={apiErrorMessage(artifactStatus.error ?? versionStatus.error)} onRetry={versionStatus.retry} /></div>
     </PageFrame>
   }
 
+  const sections = pathSections(roadmap)
+  const upNext = upNextSectionId(sections)
   const selected = roadmap.milestones.find((m) => m.id === selectedMilestoneId) ?? null
-  const rows = buildPathRows(roadmap, selectedMilestoneId, selected ? { [selected.id]: lessonValue.lesson } : {})
   const selectedDone = selected ? progressById[selected.id]?.status === 'DONE' : false
-  return <PageFrame wide>
+
+  function openLesson(sectionId: string) {
+    selectMilestone(sectionId)
+    setOpenNode(null)
+    setLessonOpen(true)
+  }
+  function pressNode(sectionId: string, key: string) {
+    selectMilestone(sectionId)
+    setOpenNode((cur) => (cur === key ? null : key))
+  }
+  function jumpTo(sectionId: string) {
+    selectMilestone(sectionId)
+    document.getElementById(`rp-${sectionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  return <PageFrame>
     <PageHeading
+      eyebrow="Roadmap"
       title={roadmap.preferences.title || artifact?.title || 'Roadmap'}
-      subtitle={roadmap.goal}
+      subtitle={roadmap.goal.trim().toLowerCase() === (roadmap.preferences.title || artifact?.title || '').trim().toLowerCase() ? undefined : roadmap.goal}
       actions={<span className="flex items-center gap-2">
         <button type="button" onClick={goBack} className={buttonSecondary}>Back</button>
-        <ActionMenu label="Roadmap options" items={[{ label: 'Replan roadmap…', icon: 'sparkles', onSelect: () => document.getElementById('roadmap-replan-heading')?.scrollIntoView({ behavior: 'smooth' }) }]} />
+        <ActionMenu label="Roadmap options" items={[{ label: 'Replan roadmap…', icon: 'sparkles', onSelect: () => setReplanOpen(true) }]} />
       </span>}
     />
+    <div className="mt-5 flex items-center gap-3">
+      <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completion.percent} aria-label="Roadmap progress" className="h-3 min-w-0 flex-1 overflow-hidden rounded-full bg-surface">
+        <div className="h-full rounded-full bg-[var(--ui-path-done)] transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${completion.percent}%` }} />
+      </div>
+      <span className="shrink-0 text-sm font-semibold text-muted">{roadmapProgressLabel(completion.done, completion.total)}</span>
+    </div>
     {progressError ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1">{apiErrorMessage(progressError)}</span>
       <button type="button" onClick={clearProgressError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
     </div> : null}
-    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
-      <nav aria-label="Roadmap steps" className="min-w-0">
-        <div className="mb-4">
-          <p className="text-sm font-semibold text-foreground">{roadmapProgressLabel(completion.done, completion.total)}</p>
-          <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completion.percent} aria-label="Roadmap progress" className="mt-2 h-2 overflow-hidden rounded-full bg-surface">
-            <div className="h-full rounded-full bg-button transition-[width] motion-reduce:transition-none" style={{ width: `${completion.percent}%` }} />
+
+    <nav aria-label="Roadmap steps" className="mx-auto mt-6 max-w-[36rem] pb-24">
+      {sections.map((section) => <section key={section.id} id={`rp-${section.id}`} data-state={section.state} aria-labelledby={`rp-title-${section.id}`}
+        className="rp-section scroll-mt-4">
+        {section.id === upNext ? <UpNextCard section={section} total={sections.length} onJump={() => jumpTo(section.id)} /> : null}
+        <header className="rp-banner sticky top-3 z-10 flex items-stretch overflow-hidden rounded-2xl">
+          <div className="min-w-0 flex-1 px-4 py-3">
+            <p className="text-xs font-bold uppercase tracking-wide opacity-85">{sectionEyebrow(section, sections.length)}{section.state === 'done' ? ' · Done' : ''}</p>
+            <h2 id={`rp-title-${section.id}`} className="mt-0.5 break-words text-lg font-bold leading-snug">{section.title}</h2>
           </div>
-        </div>
-        <ol className="relative grid gap-1">
-          {rows.map((row, index) => {
-            const milestone = roadmap.milestones[index]
-            const items = milestone ? toReadItems(milestone, row.selected ? lessonValue.lesson : null) : []
-            return <li key={row.id} className="relative pl-9">
-              {index < rows.length - 1 ? <span aria-hidden className="absolute left-[0.8rem] top-7 -bottom-1 w-px bg-default" /> : null}
-              <span aria-hidden className={`absolute left-0 top-3 grid size-[1.65rem] place-items-center rounded-full border-2 ${row.dot === 'done' ? 'border-success bg-success text-inverse' : row.dot === 'current' ? 'border-button bg-raised' : 'border-default bg-raised'}`}>
-                {row.dot === 'done' ? <AppIcon name="check" className="size-3.5" /> : row.dot === 'current' ? <span className="size-2 rounded-full bg-button" /> : null}
-              </span>
-              <button type="button" onClick={() => selectMilestone(row.id)} aria-current={row.selected ? 'step' : undefined}
-                className={`block min-h-11 w-full rounded-xl px-3 py-2 text-left transition-colors hover:bg-surface ${row.selected ? 'bg-surface' : ''}`}>
-                <span className="block text-sm font-semibold text-foreground">{row.title}</span>
-                <span className="block text-xs text-muted">{row.hours}h · {toReadLabel(row.toRead)}</span>
-              </button>
-              {row.selected && items.length > 0 ? <ul className="mb-2 ml-3 list-disc space-y-1 pl-5 text-sm text-muted">
-                {items.map((item, i) => <li key={i}>{item}</li>)}
-              </ul> : null}
+          <button type="button" onClick={() => openLesson(section.id)} aria-label={`Open the lesson: ${section.title}`}
+            className="rp-banner-button rp-banner-divider grid w-14 shrink-0 place-items-center border-l-2 transition-colors motion-reduce:transition-none">
+            <AppIcon name="journal" className="size-6" />
+          </button>
+        </header>
+        <ol className={`grid justify-items-center gap-7 pb-10 ${section.state === 'current' ? 'pt-20' : 'pt-10'}`}>
+          {section.nodes.map((node, i) => {
+            const start = section.state === 'current' && i === 0
+            const done = section.state === 'done'
+            const open = openNode === node.key
+            return <li key={node.key} className={`relative ${open ? 'z-30' : ''}`} style={{ transform: `translateX(calc(${node.shift} * 4.75rem))` }}>
+              <div ref={start ? currentRef : undefined} className="relative">
+                {start && !open ? <span aria-hidden className="rp-start absolute -top-12 left-1/2 whitespace-nowrap rounded-xl px-3 py-1.5 text-sm font-extrabold uppercase tracking-wide">Start</span> : null}
+                {start ? <span aria-hidden className="rp-ring" /> : null}
+                <button type="button" aria-expanded={open} aria-label={`${node.label}: ${section.title}${done ? ' (done)' : ''}`} onClick={() => pressNode(section.id, node.key)}
+                  className="rp-node">
+                  <AppIcon name={done && node.kind === 'finish' ? 'check' : NODE_ICONS[node.kind]} className="relative z-[1] size-8" />
+                </button>
+              </div>
+              {open ? <NodeCard
+                section={section} node={node} online={online}
+                done={progressById[section.id]?.status === 'DONE'} saving={savingMilestoneId === section.id}
+                cardsBusy={lessonValue.busy === 'cards'}
+                onClose={() => setOpenNode(null)}
+                onLesson={() => openLesson(section.id)}
+                onCards={() => { setOpenNode(null); void lessonValue.makeFlashcards() }}
+                onFinish={() => { setOpenNode(null); void toggleMilestone(section.id) }}
+              /> : null}
             </li>
           })}
         </ol>
-      </nav>
-      <main className="min-w-0">
-        {selected ? <LessonPane
-          title={selected.title} hours={selected.effortHours} value={lessonValue} online={online}
-          done={selectedDone} saving={savingMilestoneId === selected.id} onToggle={() => void toggleMilestone(selected.id)} /> : null}
-      </main>
-    </div>
-    <ReplanSection value={value} />
+      </section>)}
+      <div className="grid justify-items-center gap-3 pt-2 text-center">
+        <span className={`grid size-20 place-items-center rounded-full ${completion.done === completion.total && completion.total > 0 ? 'bg-[var(--ui-path-done)] text-inverse' : 'bg-surface text-muted'}`}>
+          <AppIcon name="checkCircle" className="size-9" />
+        </span>
+        <p className="text-base font-bold text-foreground">Finish line</p>
+        <p className="max-w-[26rem] text-sm text-muted">{roadmap.goal}</p>
+      </div>
+    </nav>
+
+    {!currentInView && sections.some((s) => s.state === 'current') ? <button type="button" aria-label="Jump to your current step"
+      onClick={() => { const current = sections.find((s) => s.state === 'current'); if (current) jumpTo(current.id) }}
+      className="gloss-btn gloss-btn--light fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] right-6 z-20 grid size-12 place-items-center rounded-2xl text-[var(--ui-path-current)]">
+      <AppIcon name="arrowUp" className="size-5 rotate-180" />
+    </button> : null}
+
+    <Dialog open={lessonOpen && selected !== null} onClose={() => setLessonOpen(false)} variant="drawer"
+      title={selected?.title ?? 'Lesson'}
+      description={selected ? `${selected.effortHours}h · ${toReadLabel(toReadItems(selected, lessonValue.lesson).length)}` : undefined}
+      footer={selected ? <LessonActions value={lessonValue} online={online} done={selectedDone} saving={savingMilestoneId === selected.id} onToggle={() => void toggleMilestone(selected.id)} /> : null}>
+      {selected ? <LessonBody value={lessonValue} toRead={toReadItems(selected, lessonValue.lesson)} /> : null}
+    </Dialog>
+    <Dialog open={replanOpen} onClose={() => setReplanOpen(false)} title="Replan roadmap" description={`Change your pace or target date. Up to ${ROADMAP_RETAIN_MAX} checked steps keep their progress.`}>
+      <ReplanSection value={value} />
+    </Dialog>
   </PageFrame>
 }
 
-function LessonPane({ title, hours, value, online, done, saving, onToggle }: {
-  title: string; hours: number; value: RoadmapLessonValue; online: boolean; done: boolean; saving: boolean; onToggle: () => void
+const NODE_ICONS: Record<PathNodeKind, IconName> = { lesson: 'journal', cards: 'card', finish: 'checkCircle' }
+
+/** The card under a pressed button: what it is, and the one thing to do. Esc or a click outside closes it. */
+function NodeCard({ section, node, online, done, saving, cardsBusy, onClose, onLesson, onCards, onFinish }: {
+  section: PathSection; node: PathNode; online: boolean; done: boolean; saving: boolean; cardsBusy: boolean
+  onClose: () => void; onLesson: () => void; onCards: () => void; onFinish: () => void
 }) {
-  const { lesson, status, busy, error, clearError, retry, openAsNote, makeFlashcards } = value
+  const action = node.kind === 'lesson' ? { label: 'Read lesson', run: onLesson, disabled: false }
+    : node.kind === 'cards' ? { label: cardsBusy ? 'Starting…' : 'Make flashcards', run: onCards, disabled: !online || cardsBusy }
+    : { label: saving ? 'Saving…' : done ? 'Not done yet' : 'Mark done', run: onFinish, disabled: !online || saving }
+  return <>
+    <button type="button" tabIndex={-1} aria-hidden onClick={onClose} className="fixed inset-0 z-20 cursor-default" />
+    <div role="dialog" aria-label={`${node.label}: ${section.title}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}
+      className="rp-pop absolute left-1/2 top-[calc(100%+1rem)] z-30 w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2 rounded-2xl p-4 text-left gloss-pop">
+      <span aria-hidden className="rp-pop-arrow absolute -top-2 left-1/2 size-4 -translate-x-1/2 rotate-45 rounded-sm" />
+      <p className="relative text-base font-bold">{node.label}</p>
+      <p className="relative mt-1 text-sm opacity-90">{node.hint}</p>
+      <button type="button" autoFocus onClick={action.run} disabled={action.disabled}
+        className="rp-pop-action relative mt-4 min-h-11 w-full rounded-xl px-4 text-sm font-extrabold uppercase tracking-wide disabled:opacity-60">
+        {action.label}
+      </button>
+    </div>
+  </>
+}
+
+function UpNextCard({ section, total, onJump }: { section: PathSection; total: number; onJump: () => void }) {
+  return <div className="mb-8 grid justify-items-center gap-2 rounded-2xl border border-default bg-surface px-5 py-6 text-center">
+    <span className="rounded-md bg-raised px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-muted">Up next</span>
+    <p className="text-lg font-bold text-foreground">{section.title}</p>
+    <p className="text-sm text-muted">{sectionEyebrow(section, total)} · {toReadLabel(section.toRead)}</p>
+    <button type="button" onClick={onJump} className={`${buttonSecondary} mt-2 w-full max-w-[20rem] uppercase tracking-wide`}>Jump here</button>
+  </div>
+}
+
+function LessonActions({ value, online, done, saving, onToggle }: { value: RoadmapLessonValue; online: boolean; done: boolean; saving: boolean; onToggle: () => void }) {
+  const { lesson, busy, openAsNote, makeFlashcards } = value
+  const ready = lessonPhase(lesson) === 'ready'
+  return <>
+    <button type="button" onClick={() => void openAsNote()} disabled={!ready || busy !== null || !online} className={buttonSecondary}>
+      <AppIcon name="document" className="size-4" />{busy === 'note' ? 'Opening…' : 'Open as note'}
+    </button>
+    <button type="button" onClick={() => void makeFlashcards()} disabled={busy !== null || !online} className={buttonSecondary}>
+      <AppIcon name="card" className="size-4" />{busy === 'cards' ? 'Starting…' : 'Flashcards'}
+    </button>
+    <button type="button" onClick={onToggle} disabled={saving || !online} className={done ? buttonSecondary : buttonPrimary}>
+      <AppIcon name={done ? 'checkCircle' : 'check'} className="size-4" />{saving ? 'Saving…' : done ? 'Done' : 'Mark done'}
+    </button>
+  </>
+}
+
+function LessonBody({ value, toRead }: { value: RoadmapLessonValue; toRead: string[] }) {
+  const { lesson, status, error, clearError, retry } = value
   const phase = lessonPhase(lesson)
   const ready = phase === 'ready' && lesson !== null
-  return <article className="rounded-[1.15rem] border border-default bg-raised p-5 sm:p-6">
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1">
-        <span className="inline-block rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-muted">{hours}h</span>
-        <h2 className="mt-2 text-xl font-semibold text-foreground">{title}</h2>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={onToggle} disabled={saving || !online} className={done ? buttonSecondary : buttonPrimary}>
-          <AppIcon name={done ? 'checkCircle' : 'check'} className="size-4" />{saving ? 'Saving…' : done ? 'Done' : 'Mark done'}
-        </button>
-        <button type="button" onClick={() => void openAsNote()} disabled={!ready || busy !== null || !online} className={buttonSecondary}>
-          <AppIcon name="document" className="size-4" />{busy === 'note' ? 'Opening…' : 'Open as note'}
-        </button>
-        <button type="button" onClick={() => void makeFlashcards()} disabled={busy !== null || !online} className={buttonSecondary}>
-          <AppIcon name="card" className="size-4" />{busy === 'cards' ? 'Starting…' : 'Flashcards'}
-        </button>
-      </div>
-    </header>
-    {error ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
+  return <div className="grid gap-6">
+    {error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1">{apiErrorMessage(error)}</span>
       <button type="button" onClick={clearError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
     </div> : null}
-    {status.error ? <div className="mt-6"><ErrorState message={apiErrorMessage(status.error)} onRetry={status.retry} /></div>
-      : phase === 'failed' ? <div className="mt-6"><ErrorState message="We couldn’t write this lesson." onRetry={() => void retry()} /></div>
-      : !ready ? <div role="status" className="mt-6 rounded-xl border border-default bg-surface px-4 py-6 text-sm text-muted">
+    {status.error ? <ErrorState message={apiErrorMessage(status.error)} onRetry={status.retry} />
+      : phase === 'failed' ? <ErrorState message="We couldn’t write this lesson." onRetry={() => void retry()} />
+      : !ready ? <div role="status" className="rounded-xl border border-default bg-surface px-4 py-6 text-sm text-muted">
         <p className="font-medium text-foreground">Writing this lesson…</p>
-        <p className="mt-1">It’s built from your sources. You can leave and come back.</p>
+        <p className="mt-1">It’s built from your sources. You can close this and come back.</p>
+        {toRead.length ? <ul className="mt-4 list-disc space-y-1 pl-5">{toRead.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
       </div>
-      : <div className="mt-6 grid gap-6">
+      : <>
         {lesson.summary ? <section aria-labelledby="lesson-short">
-          <h3 id="lesson-short" className="text-sm font-semibold text-foreground">In short</h3>
-          <p className="mt-1.5 text-base text-foreground">{lesson.summary}</p>
+          <h3 id="lesson-short" className="text-xs font-bold uppercase tracking-wide text-muted">In short</h3>
+          <p className="mt-1.5 text-base leading-7 text-foreground">{lesson.summary}</p>
         </section> : null}
         {lesson.keyPoints.length > 0 ? <section aria-labelledby="lesson-points">
-          <h3 id="lesson-points" className="text-sm font-semibold text-foreground">Key points</h3>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-base text-foreground">{lesson.keyPoints.map((p, i) => <li key={i}>{p}</li>)}</ul>
+          <h3 id="lesson-points" className="text-xs font-bold uppercase tracking-wide text-muted">Key points</h3>
+          <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-base text-foreground">{lesson.keyPoints.map((p, i) => <li key={i}>{p}</li>)}</ul>
         </section> : null}
         {lesson.topics.length > 0 ? <section aria-labelledby="lesson-topics">
-          <h3 id="lesson-topics" className="text-sm font-semibold text-foreground">Top 10 topics</h3>
-          <ol className="mt-1.5 list-decimal gap-x-8 space-y-2 pl-5 text-base text-foreground sm:columns-2">
-            {lesson.topics.map((t, i) => <li key={i} title={t.detail} className="break-inside-avoid">
-              <span className="font-medium">{t.name}</span>
-              <span className="block text-sm text-muted">{t.detail}</span>
+          <h3 id="lesson-topics" className="text-xs font-bold uppercase tracking-wide text-muted">Top 10 topics</h3>
+          <ol className="mt-2 grid gap-2">
+            {lesson.topics.map((t, i) => <li key={i} className="flex gap-3 rounded-xl bg-surface px-3 py-2.5">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-bold text-muted">{i + 1}</span>
+              <span className="min-w-0"><span className="block text-sm font-semibold text-foreground">{t.name}</span>
+                <span className="block text-sm text-muted">{t.detail}</span></span>
             </li>)}
           </ol>
         </section> : null}
         {lesson.readings.length > 0 ? <section aria-labelledby="lesson-read">
-          <h3 id="lesson-read" className="text-sm font-semibold text-foreground">To read</h3>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-base text-foreground">
-            {lesson.readings.map((r, i) => <li key={i}>{r.title}{r.pages ? <span className="text-muted"> · {r.pages}</span> : null}</li>)}
+          <h3 id="lesson-read" className="text-xs font-bold uppercase tracking-wide text-muted">To read</h3>
+          <ul className="mt-1.5 grid gap-1.5">
+            {lesson.readings.map((r, i) => <li key={i} className="flex items-start gap-2 text-sm text-foreground">
+              <AppIcon name="document" className="mt-0.5 size-4 shrink-0 text-muted" />
+              <span>{r.title}{r.pages ? <span className="text-muted"> · {r.pages}</span> : null}</span>
+            </li>)}
           </ul>
         </section> : null}
-      </div>}
-  </article>
+      </>}
+  </div>
 }
 
 function ReplanSection({ value }: { value: RoadmapDetailValue }) {
@@ -336,10 +432,8 @@ function ReplanSection({ value }: { value: RoadmapDetailValue }) {
   } = value
   if (!roadmap) return null
   const selected = roadmap.milestones.find((m) => m.id === selectedMilestoneId) ?? null
-  return <section aria-labelledby="roadmap-replan-heading" className="mt-10 rounded-[1.15rem] border border-default bg-surface p-5">
-    <h2 id="roadmap-replan-heading" className="text-sm font-semibold text-foreground">Replan roadmap</h2>
-    <p className="mt-1 text-sm text-muted">Adjust your pace or target date. Up to {ROADMAP_RETAIN_MAX} checked steps keep their progress.</p>
-    {roadmap.timeline ? <p className="mt-2 text-sm text-muted">
+  return <div>
+    {roadmap.timeline ? <p className="text-sm text-muted">
       Schedule: {roadmap.timeline.startDate} → {roadmap.timeline.endDate} · {roadmap.timeline.totalHours}h total ({roadmap.preferences.hoursPerWeek}h/wk)
     </p> : null}
     <ul className="mt-3 grid gap-1 sm:grid-cols-2">
@@ -369,5 +463,5 @@ function ReplanSection({ value }: { value: RoadmapDetailValue }) {
       body={`Creates a new roadmap version while preserving ${retainedIds.length} retained ${retainedIds.length === 1 ? 'step' : 'steps'} and their progress.`}
       confirmLabel="Replan roadmap"
     />
-  </section>
+  </div>
 }

@@ -113,6 +113,58 @@ export function toReadItems(milestone: RoadmapMilestone, lesson: RoadmapLesson |
   return milestone.checkpoints
 }
 
+export type PathSectionState = 'done' | 'current' | 'upcoming'
+export type PathNodeKind = 'lesson' | 'cards' | 'finish'
+/** One round button on the winding path. `shift` is its sideways place, in node widths (-1.4 … 1.4). */
+export type PathNode = { key: string; kind: PathNodeKind; label: string; hint: string; shift: number }
+/** One step of the roadmap drawn as a section: a banner, then its buttons. */
+export type PathSection = { id: string; number: number; title: string; hours: number; toRead: number; state: PathSectionState; nodes: PathNode[] }
+
+/** The sideways pattern the path winds through, repeating. */
+const PATH_WIND = [0, -0.9, -1.4, -0.9, 0, 0.9, 1.4, 0.9] as const
+
+export function pathShift(index: number): number {
+  return PATH_WIND[((index % PATH_WIND.length) + PATH_WIND.length) % PATH_WIND.length]
+}
+
+const NODE_COPY: Record<PathNodeKind, { label: string; hint: string }> = {
+  lesson: { label: 'Lesson', hint: 'Read the lesson for this step: the short version, key points and top 10 topics.' },
+  cards: { label: 'Flashcards', hint: 'Make cards for just this step and practise them.' },
+  finish: { label: 'Check off', hint: 'Mark this step done when you know it.' },
+}
+const NODE_KINDS: readonly PathNodeKind[] = ['lesson', 'cards', 'finish']
+
+/**
+ * The roadmap as a winding path: each step is a section with a lesson, a
+ * flashcards and a check-off button. Done steps come first, then the current
+ * one, then the rest. The wind runs on across sections so the path never jumps.
+ */
+export function pathSections(roadmap: RoadmapContent): PathSection[] {
+  const byId = milestoneProgressMap(roadmap)
+  const current = currentMilestoneId(roadmap)
+  let index = 0
+  return roadmap.milestones.map((m, i) => ({
+    id: m.id,
+    number: i + 1,
+    title: m.title,
+    hours: m.effortHours,
+    toRead: m.checkpoints.length,
+    state: byId[m.id]?.status === 'DONE' ? 'done' : m.id === current ? 'current' : 'upcoming',
+    nodes: NODE_KINDS.map((kind) => ({ key: `${m.id}:${kind}`, kind, ...NODE_COPY[kind], shift: pathShift(index++) })),
+  }))
+}
+
+/** The first step after the current one: shown as "Up next" with a Jump here button. */
+export function upNextSectionId(sections: readonly PathSection[]): string | null {
+  const at = sections.findIndex((s) => s.state === 'current')
+  if (at < 0) return null
+  return sections.slice(at + 1).find((s) => s.state === 'upcoming')?.id ?? null
+}
+
+export function sectionEyebrow(section: Pick<PathSection, 'number' | 'hours'>, total: number): string {
+  return `Step ${section.number} of ${total} · ${section.hours}h`
+}
+
 /** One row of the left-hand path, in roadmap order. `lessons` holds only the lessons already loaded. */
 export function buildPathRows(
   roadmap: RoadmapContent,

@@ -6,6 +6,7 @@
 @import '../lib/document-editor/document.css';
 @import './glass-folder.css';
 @import './gloss.css';
+@import './roadmap-path.css';
 
 /*
  * Color system — the only place raw colors live.
@@ -53,6 +54,8 @@
   /* Suggested-edit green (insertions). On --palette-green-soft it is 5.9:1; on white 6.4:1. */
   --palette-green: #1a6b34;
   --palette-green-soft: #e7f5ec;
+  /* Roadmap path: done steps. White icons on it are 3.4:1 (large, non-text). */
+  --palette-path-green: #2f9e44;
 
   /*
    * Glass folders and paper sheets (Spaces and their notes). Near-neutral greys for the folder back,
@@ -104,6 +107,11 @@
   /* Primary buttons + hero side-note arrows */
   --ui-button: var(--palette-blue);
   --ui-button-hover: var(--palette-blue-deep);
+  /* Roadmap path buttons and banners. */
+  --ui-path-done: var(--palette-path-green);
+  --ui-path-current: var(--palette-blue);
+  --ui-path-todo: var(--palette-stone);
+  --ui-path-todo-ink: var(--palette-ink);
 
   /* Glass folders (Spaces) and paper sheets (notes and boards). */
   --ui-folder-ink: var(--palette-folder-ink);
