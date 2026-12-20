@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   REVIEW_GRADES,
   buildDeckPreferences,
+  cardTagLabel,
   buildDeckScope,
   cardTypeLabel,
   clampElapsedMs,
@@ -184,5 +185,11 @@ describe('review screen', () => {
     expect(reviewKeyAction('3', true)).toEqual({ kind: 'grade', rating: 'GOOD' })
     expect(reviewKeyAction(' ', true)).toBeNull()
     expect(reviewKeyAction('Escape', true)).toEqual({ kind: 'leave' })
+  })
+
+  it('shows a word tag on the card and hides machine keys', () => {
+    expect(cardTagLabel(['untitled note::p0'])).toBeNull()
+    expect(cardTagLabel(['concept_12', 'Mitosis'])).toBe('Mitosis')
+    expect(cardTagLabel([])).toBeNull()
   })
 })

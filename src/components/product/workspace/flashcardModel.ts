@@ -213,3 +213,9 @@ export function reviewKeyAction(key: string, flipped: boolean): ReviewKeyAction 
   const rating = flipped ? gradeForKey(key) : null
   return rating ? { kind: 'grade', rating } : null
 }
+
+/** A card's topic tag for its label, only when it reads as words (machine keys like "note::p0" are hidden). */
+export function cardTagLabel(tags: readonly string[]): string | null {
+  const tag = tags.find((t) => t.trim() && !/::|[_/\\]|^[a-z0-9-]{20,}$/i.test(t) && /[a-z]/i.test(t))
+  return tag ? tag.trim().slice(0, 40) : null
+}

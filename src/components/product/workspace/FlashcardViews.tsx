@@ -11,6 +11,7 @@ import {
   FLASHCARD_ITEM_COUNT_MAX,
   FLASHCARD_ITEM_COUNT_MIN,
   REVIEW_GRADES,
+  cardTagLabel,
   cardTypeLabel,
   dueQueueCopy,
   formatClozePlainText,
@@ -259,7 +260,7 @@ function CurrentCard({ value, card }: { value: DeckReviewValue; card: DueCard })
     regenState, requestRegen, cancelRegen, confirmRegen, regenError, regenProgress,
   } = value
   const hint = readText(card.hint as unknown)
-  const tag = card.tags[0]
+  const tag = cardTagLabel(card.tags)
   const cloze = card.type === 'CLOZE'
   return <article aria-label="Flashcard" className="grid gap-6">
     <div className="relative pb-5">
