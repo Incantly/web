@@ -384,7 +384,7 @@ function QuizGenerationProgressScreen({ value }: { value: ArtifactGenerateValue 
             <button type="button" onClick={backToForm} className={buttonSecondary}>Change what it covers</button>
           </div>
         </div>
-        : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} onRetry={() => void retryGenerate()} />
+        : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} />
         : <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[1.15rem] border border-default bg-raised p-5">
           <span className="flex min-w-0 items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-muted"><AppIcon name="sparkles" className="size-5" /></span>

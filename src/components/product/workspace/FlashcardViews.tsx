@@ -78,7 +78,7 @@ function GenerationProgressScreen({ value }: { value: DeckGenerateValue }) {
             <button type="button" onClick={backToForm} className={buttonSecondary}>Change what it covers</button>
           </div>
         </div>
-        : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} onRetry={() => void retryGenerate()} />
+        : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} />
         : <div role="status" className="flex items-center gap-3 rounded-[1.15rem] border border-default bg-raised p-5">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-muted"><AppIcon name="card" className="size-5" /></span>
           <span className="min-w-0">

@@ -71,7 +71,9 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
     // A resumed job keeps the steps it already showed; its later events continue the list.
     const resumed = turnsRef.current.find((turn): turn is AssistantTurn => turn.id === turnId && turn.role === 'assistant')
     let steps: ActivityStep[] = after >= 0 ? (resumed?.steps ?? []) : []
-    let artifacts = after >= 0 ? resumed?.artifacts : undefined
+    // Roadmaps and decks already made stay on the reply through a resume or a "Try again": they
+    // still exist, so their cards must not vanish. A new run's ARTIFACT_CREATED events add to them.
+    let artifacts = resumed?.artifacts
     // What the assistant is waiting on the user to approve, if anything (empty unless WAITING_APPROVAL).
     const readApprovals = async () => {
       const result = await aiApi.approvals(jobId, signal).catch(() => null)
@@ -152,7 +154,7 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
   }, [update, client, userId])
 
   const dispatch = useCallback(async (turnId: string, request: Request, clarified = false) => {
-    update(turnId, { state: 'sending', progress: 'Sending…', options: undefined, error: undefined, failureCode: undefined, job: undefined, passages: undefined, webSources: undefined, jobId: undefined, after: undefined, revealed: undefined, approvals: undefined, stateVersion: undefined, approvalError: undefined, steps: undefined, clarification: undefined, clarifying: undefined, clarifyPick: undefined, clarifyError: undefined, artifacts: undefined, request })
+    update(turnId, { state: 'sending', progress: 'Sending…', options: undefined, error: undefined, failureCode: undefined, job: undefined, passages: undefined, webSources: undefined, jobId: undefined, after: undefined, revealed: undefined, approvals: undefined, stateVersion: undefined, approvalError: undefined, steps: undefined, clarification: undefined, clarifying: undefined, clarifyPick: undefined, clarifyError: undefined, request })
     try {
       // One key per user action; the client reuses it for network retries of this send.
       const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
