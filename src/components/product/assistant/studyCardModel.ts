@@ -63,10 +63,20 @@ export function studyCardStatusLabel(status: StudyCardStatus, type: StudyArtifac
 }
 
 /** How one clarification question is answered: tap a chip (a few options), pick from a list (many), or type. */
-export function answerControl(question: Pick<ArtifactClarificationQuestion, 'options'>): 'chips' | 'select' | 'text' {
+export function answerControl(question: Pick<ArtifactClarificationQuestion, 'options'> & { id?: string }): 'chips' | 'select' | 'text' | 'hours' {
   const count = question.options?.length ?? 0
+  // The server takes weekly hours as a plain number ("4", "2.5"), never "4 hours".
+  if (count === 0 && question.id && /hours/.test(question.id)) return 'hours'
   if (count === 0) return 'text'
   return count <= 4 ? 'chips' : 'select'
+}
+
+/** A typed hours answer reduced to the number the server accepts: digits and one dot, at most 168. */
+export function hoursAnswer(raw: string): string {
+  const match = /\d+(?:\.\d*)?|\.\d+/.exec(raw)
+  if (!match) return ''
+  const value = Number(match[0])
+  return Number.isFinite(value) ? String(Math.min(168, value)).replace(/\.0+$/, '') : ''
 }
 
 /** True once every required question (all are, unless marked `required: false`) has a non-blank answer. */

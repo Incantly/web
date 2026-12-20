@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activitySteps } from './aiModel'
 import {
   answerControl,
+  hoursAnswer,
   artifactSpaceId,
   clarificationReady,
   createdArtifacts,
@@ -94,6 +95,15 @@ describe('clarification answers', () => {
     expect(answerControl({ options: ['a', 'b', 'c', 'd', 'e'] })).toBe('select')
     expect(answerControl({})).toBe('text')
     expect(answerControl({ options: [] })).toBe('text')
+    expect(answerControl({ id: 'hours_per_week' })).toBe('hours')
+  })
+
+  it('keeps only the number of an hours answer', () => {
+    expect(hoursAnswer('4 hours')).toBe('4')
+    expect(hoursAnswer('2.5')).toBe('2.5')
+    expect(hoursAnswer('about 3h a week')).toBe('3')
+    expect(hoursAnswer('lots')).toBe('')
+    expect(hoursAnswer('500')).toBe('168')
   })
 
   it('is ready once every required question has a non-blank answer', () => {

@@ -87,7 +87,8 @@ export function useSelectMenu({ options, value, onPick, disabled }: { options: S
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ') { event.preventDefault(); show() }
       return
     }
-    if (key === 'Escape') { event.preventDefault(); hide() }
+    // Escape closes only this list: a panel or dialog around it must not close too.
+    if (key === 'Escape') { event.preventDefault(); event.stopPropagation(); event.nativeEvent.stopImmediatePropagation(); hide() }
     else if (key === 'ArrowDown') { event.preventDefault(); setActive((at) => step(at, 1)) }
     else if (key === 'ArrowUp') { event.preventDefault(); setActive((at) => step(at, -1)) }
     else if (key === 'Home') { event.preventDefault(); setActive(step(-1, 1)) }

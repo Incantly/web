@@ -32,7 +32,7 @@ export type StudyChatCardValue = {
   status: StudyCardStatus
   statusLabel: string
   /** The roadmap's questions while it waits on the learner, each with how it is answered. */
-  questions: (ArtifactClarificationQuestion & { control: 'chips' | 'select' | 'text' })[]
+  questions: (ArtifactClarificationQuestion & { control: 'chips' | 'select' | 'text' | 'hours' })[]
   answers: Record<string, string>
   setAnswer: (questionId: string, answer: string) => void
   canSubmitAnswers: boolean

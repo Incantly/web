@@ -458,7 +458,9 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     reveal,
     revealed,
     revealStatus: {
-      loading: revealQuery.isPending,
+      // A reveal that was never asked for is a disabled query, which React Query reports as pending:
+      // only a requested reveal counts as loading, or "Show answer" never appears.
+      loading: revealRequested && revealQuery.isPending,
       error: revealQuery.isError ? revealQuery.error : null,
       retry: () => void revealQuery.refetch(),
     },

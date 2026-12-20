@@ -6,7 +6,7 @@ import { apiErrorMessage } from '@/lib/api/errors'
 import { AppIcon } from '../AppIcon'
 import { Select } from '../workspace/Select'
 import { buttonPrimary, buttonSecondary } from '../workspace/ui'
-import type { CreatedArtifact, StudyCardStatus } from './studyCardModel'
+import { hoursAnswer, type CreatedArtifact, type StudyCardStatus } from './studyCardModel'
 
 const pillTone: Record<StudyCardStatus, string> = {
   making: 'bg-surface text-muted',
@@ -105,7 +105,11 @@ function QuestionField({ question, value, disabled, onAnswer }: {
       className="mt-1.5 min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-sm text-foreground">
       <option value="">Choose…</option>
       {question.options?.map((option) => <option key={option} value={option}>{option}</option>)}
-    </Select> : <input id={fieldId} type="text" value={value} disabled={disabled} onChange={(event) => onAnswer(event.target.value)} placeholder="Your answer"
+    </Select> : question.control === 'hours' ? <span className="mt-1.5 flex items-center gap-2">
+      <input id={fieldId} type="text" inputMode="decimal" value={value} disabled={disabled} onChange={(event) => onAnswer(hoursAnswer(event.target.value))} placeholder="e.g. 4"
+        className="min-h-11 w-24 rounded-xl border border-default bg-surface px-3 text-base text-foreground outline-none placeholder:text-subtle focus-visible:border-strong sm:text-sm" />
+      <span className="text-sm text-muted">hours a week</span>
+    </span> : <input id={fieldId} type="text" value={value} disabled={disabled} onChange={(event) => onAnswer(event.target.value)} placeholder="Your answer"
       className="mt-1.5 min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground outline-none placeholder:text-subtle focus-visible:border-strong sm:text-sm" />}
   </div>
 }
