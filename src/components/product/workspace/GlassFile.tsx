@@ -2,6 +2,7 @@
 
 import { type ReactNode } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
+import { CONTROLS, useFigureThumbnails } from '@/hooks/use-figure-thumbnail'
 import { useNotePreview } from '@/hooks/use-note-preview'
 import type { NoteIntentProps } from '@/hooks/use-note-prefetch'
 import type { PreviewLine } from './notePreviewModel'
@@ -17,27 +18,54 @@ type GlassFileProps = {
   actions?: ReactNode
 }
 
-function Page({ lines, loading }: { lines: PreviewLine[]; loading: boolean }) {
+type Block = { kind: 'line'; line: PreviewLine } | { kind: 'figures'; lines: PreviewLine[] }
+
+/** Figures next to each other in the note sit side by side on the card, as they do in the note. */
+function blocksOf(lines: PreviewLine[]): Block[] {
+  const blocks: Block[] = []
+  for (const line of lines) {
+    const last = blocks[blocks.length - 1]
+    if (line.kind === 'figure' && last?.kind === 'figures') last.lines.push(line)
+    else blocks.push(line.kind === 'figure' ? { kind: 'figures', lines: [line] } : { kind: 'line', line })
+  }
+  return blocks
+}
+
+function FigureThumb({ src, loading }: { src: string | null | undefined; loading: boolean }) {
+  // A local SVG data URL drawn in the page: nothing for the image optimizer to fetch.
+  // eslint-disable-next-line @next/next/no-img-element
+  if (src) return <img src={src} alt="" width={480} height={300} className="block aspect-[8/5] w-full rounded-md bg-raised object-cover ring-1 ring-foreground/10" />
+  return <span className={`block aspect-[8/5] w-full rounded-md bg-foreground/[0.05] ${loading ? 'animate-pulse' : ''}`} />
+}
+
+function Page({ lines, loading, thumbs, thumbsLoading }: { lines: PreviewLine[]; loading: boolean; thumbs: Record<string, string | null>; thumbsLoading: boolean }) {
   if (loading) return <span className="block space-y-2" aria-hidden="true">{[70, 92, 84, 60].map((w) => <i key={w} className="block h-1.5 animate-pulse rounded-full bg-foreground/[0.07]" style={{ width: `${w}%` }} />)}</span>
   if (!lines.length) return <span className="block space-y-2" aria-hidden="true">{[86, 92, 64, 88, 42].map((w) => <i key={w} className="block h-1.5 rounded-full bg-foreground/[0.06]" style={{ width: `${w}%` }} />)}</span>
   return <span className="block space-y-1" aria-hidden="true">
-    {lines.map((line, index) => line.kind === 'figure'
-      ? <span key={index} className="relative my-1.5 flex h-16 items-end overflow-hidden rounded-lg bg-viz-stage px-2.5 pb-2">
-          <svg viewBox="0 0 120 40" className="absolute h-12 w-[calc(100%-2rem)] -translate-y-2 text-viz-1" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M0 20 C 10 4, 20 4, 30 20 S 50 36, 60 20 S 80 4, 90 20 S 110 36, 120 20" /><path className="text-viz-3" stroke="currentColor" opacity=".7" d="M0 20 C 10 36, 20 36, 30 20 S 50 4, 60 20 S 80 36, 90 20 S 110 4, 120 20" /></svg>
-          <span className="relative truncate text-[0.6rem] font-medium text-viz-label">{line.text}</span>
+    {blocksOf(lines).map((block, index) => {
+      if (block.kind === 'figures') {
+        // Slider panels have no picture, so they drop out once their figures have loaded.
+        const shown = block.lines.filter((line) => !line.figureId || thumbs[line.figureId] !== CONTROLS)
+        if (!shown.length) return null
+        return <span key={index} className={`my-1.5 grid gap-1.5 ${shown.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {shown.slice(0, 2).map((line, at) => <FigureThumb key={line.figureId ?? at} src={line.figureId ? thumbs[line.figureId] : null} loading={thumbsLoading} />)}
         </span>
-      : line.kind === 'heading'
-      ? <span key={index} className="block truncate pt-0.5 font-display text-[0.95rem] leading-tight text-foreground">{line.text}</span>
-      : <span key={index} className="block truncate text-[0.6rem] leading-[0.95rem] text-muted">{line.kind === 'item' ? '• ' : ''}{line.text}</span>)}
+      }
+      const { line } = block
+      return line.kind === 'heading'
+        ? <span key={index} className="block truncate pt-0.5 font-display text-[0.95rem] leading-tight text-foreground">{line.text}</span>
+        : <span key={index} className="block truncate text-[0.6rem] leading-[0.95rem] text-muted">{line.kind === 'item' ? '• ' : ''}{line.text}</span>
+    })}
   </span>
 }
 
 /**
  * A note or board as a file tile: a soft frame with its type icon, name and menu on top, and a
- * white page below showing the first lines of the note. Hover lifts it and raises the page.
+ * white page below showing the first lines of the note, its figures drawn as real pictures.
  */
 export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions }: GlassFileProps) {
   const preview = useNotePreview(id)
+  const figures = useFigureThumbnails(preview.shownFigureIds, preview.figureIds)
   return <div className="gf-tile group relative">
     <button type="button" onClick={onOpen} {...intent} aria-label={`Open ${name}`} className="gf-tile-hit" />
     <div className="pointer-events-none relative flex min-h-11 items-center gap-2.5 pl-3 pr-12 pt-1.5">
@@ -46,8 +74,8 @@ export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions
     </div>
     {actions ? <div className="absolute right-1 top-1 z-[2]">{actions}</div> : null}
     <div className="gf-tile-page pointer-events-none">
-      <div className="h-full overflow-hidden px-4 pt-3.5"><Page lines={preview.lines} loading={preview.loading} /></div>
-          </div>
+      <div className="h-full overflow-hidden px-4 pt-3.5"><Page lines={preview.lines} loading={preview.loading} thumbs={figures.thumbs} thumbsLoading={figures.loading} /></div>
+    </div>
     <div className="pointer-events-none flex min-h-8 items-center gap-2 px-3 pb-1 text-xs text-muted"><span className="min-w-0 truncate">{meta}</span>{badge}</div>
   </div>
 }
