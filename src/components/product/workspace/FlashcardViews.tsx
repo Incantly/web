@@ -20,7 +20,8 @@ import {
 } from './flashcardModel'
 import { readText } from './quizModel'
 import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, iconButton, inputClass, labelClass } from './ui'
-import { SourceChip } from './SourceChip'
+import { LiveText } from './LiveText'
+import { StudySources } from './StudySources'
 import { Select } from '@/components/product/workspace/Select'
 
 /** The deck screen: the new-deck form at `?deck=new`, otherwise the review queue. */
@@ -241,9 +242,9 @@ function ReviewQueue({ value }: { value: DeckReviewValue }) {
 
 /** One front as text, with each `[[c1]]` cloze marker drawn as a blank gap or revealed inline answer. */
 function FrontText({ front, cloze, clozeAnswers }: { front: string; cloze: boolean; clozeAnswers?: Record<string, string> }) {
-  if (!cloze) return <>{front}</>
+  if (!cloze) return <LiveText text={front} />
   return <>{splitCloze(front).map((run, index) => {
-    if (run.kind === 'text') return <span key={index}>{run.text}</span>
+    if (run.kind === 'text') return <span key={index}><LiveText text={run.text} /></span>
     const filled = clozeAnswers?.[run.id]
     if (filled) {
       return <span key={index} className="mx-1 inline-block rounded-md bg-feature-research px-2 py-0.5 font-semibold text-accent">{filled}</span>
@@ -287,13 +288,10 @@ function CurrentCard({ value, card }: { value: DeckReviewValue; card: DueCard })
               <div className="grid flex-1 place-items-center py-6 text-center">
                 {revealed ? <div>
                   {cloze ? <p className="font-display text-xl leading-snug text-foreground sm:text-2xl"><FrontText front={card.front} cloze clozeAnswers={revealed.clozeAnswers} /></p> : null}
-                  {revealed.back ? <p className={`${cloze ? 'mt-3 text-base text-muted' : 'font-display text-2xl leading-snug text-foreground sm:text-3xl'}`}>{revealed.back}</p> : null}
+                  {revealed.back ? <p className={`${cloze ? 'mt-3 text-base text-muted' : 'font-display text-2xl leading-snug text-foreground sm:text-3xl'}`}><LiveText text={revealed.back} /></p> : null}
                 </div> : null}
               </div>
-              {revealed && revealed.citations.length > 0 ? <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-muted">
-                <span>From</span>
-                {revealed.citations.map((citation, index) => <SourceChip key={index} citation={citation} />)}
-              </div> : null}
+              {revealed && revealed.citations.length > 0 ? <div className="mx-auto w-full max-w-md"><StudySources citations={revealed.citations} /></div> : null}
             </div>
           </div>
         </div>

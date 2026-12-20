@@ -29,7 +29,8 @@ import {
   type DraftAnswer,
 } from './quizModel'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, iconButton, inputClass } from './ui'
-import { SourceChip } from './SourceChip'
+import { LiveText } from './LiveText'
+import { StudySources } from './StudySources'
 import { Select } from '@/components/product/workspace/Select'
 
 /** The quiz screen: attempt history, or the open attempt's taker/result. */
@@ -183,7 +184,7 @@ function QuestionCard({ value, question, index, answer, instructions }: { value:
     <legend className="sr-only">Question {index + 1}, {question.points} {question.points === 1 ? 'point' : 'points'}</legend>
     {instructions ? <p className="mb-4 rounded-xl bg-surface px-4 py-3 text-sm text-muted">{instructions}</p> : null}
     <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Question {index + 1} · {question.points} {question.points === 1 ? 'point' : 'points'}</p>
-    {question.type !== 'FILL_IN_THE_BLANK' ? <p className="mt-2 font-display text-2xl leading-snug text-foreground sm:text-3xl">{question.prompt}</p> : null}
+    {question.type !== 'FILL_IN_THE_BLANK' ? <p className="mt-2 font-display text-2xl leading-snug text-foreground sm:text-3xl"><LiveText text={question.prompt} /></p> : null}
     {hint ? <p className="mt-2 text-sm text-muted">{hint}</p> : null}
     <div className="mt-6">
       <QuestionInput value={value} question={question} answer={answer} />
@@ -201,7 +202,7 @@ function QuestionInput({ value, question, answer }: { value: QuizAttemptValue; q
         {(question.options ?? []).map((option, position) => <label key={option.id} className={optionRow}>
           <input type="radio" name={group} checked={answer === option.id} onChange={() => setAnswer(question.id, option.id)} className="sr-only" />
           <LetterBadge letter={optionLetter(position)} filled={answer === option.id} />
-          <span className="min-w-0 text-base text-foreground">{option.text}</span>
+          <span className="min-w-0 text-base text-foreground"><LiveText text={option.text} /></span>
         </label>)}
       </div>
     case 'TRUE_FALSE':
@@ -219,7 +220,7 @@ function QuestionInput({ value, question, answer }: { value: QuizAttemptValue; q
           return <label key={option.id} className={optionRow}>
             <input type="checkbox" checked={selected} onChange={() => setAnswer(question.id, toggleMultiSelect(answer, option.id))} className="sr-only" />
             <LetterBadge letter={optionLetter(position)} filled={selected} />
-            <span className="min-w-0 text-base text-foreground">{option.text}</span>
+            <span className="min-w-0 text-base text-foreground"><LiveText text={option.text} /></span>
           </label>
         })}
       </div>
@@ -246,7 +247,7 @@ function QuestionInput({ value, question, answer }: { value: QuizAttemptValue; q
         {left.map((option) => {
           const usedElsewhere = new Set(Object.entries(map).filter(([key]) => key !== option.id).map(([, rightId]) => rightId))
           return <div key={option.id} className="grid gap-1.5 rounded-2xl border border-default bg-raised p-3 sm:grid-cols-2 sm:items-center sm:gap-3">
-            <p className="min-w-0 text-base text-foreground">{option.text}</p>
+            <p className="min-w-0 text-base text-foreground"><LiveText text={option.text} /></p>
             <Select value={map[option.id] ?? ''} onChange={(event) => setAnswer(question.id, setMatch(answer, option.id, event.target.value === '' ? null : event.target.value))}
               aria-label={`Match for ${option.text}`} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
               <option value="">Choose…</option>
@@ -333,7 +334,7 @@ function ResultCard({ question, index }: { question: ResultQuestionDto; index: n
         <AppIcon name={question.correct ? 'checkCircle' : 'alert'} className="size-3.5" />{question.correct ? 'Correct' : 'Incorrect'}
       </span>
     </div>
-    <h2 id={`result-${question.id}`} className="mt-2 font-display text-xl leading-snug text-foreground">{question.type === 'FILL_IN_THE_BLANK' ? formatPromptDisplay(question.prompt) : question.prompt}</h2>
+    <h2 id={`result-${question.id}`} className="mt-2 font-display text-xl leading-snug text-foreground">{question.type === 'FILL_IN_THE_BLANK' ? formatPromptDisplay(question.prompt) : <LiveText text={question.prompt} />}</h2>
     {rows ? <ul aria-label="Options" className="mt-4 grid gap-2">
       {rows.map((row) => {
         const wrong = row.yours && !row.correct
@@ -354,17 +355,12 @@ function ResultCard({ question, index }: { question: ResultQuestionDto; index: n
         <dd className="mt-1 text-base text-foreground">{formatAnswerText(question, question.correctAnswer)}</dd>
       </div> : null}
     </dl>}
-    {explanation ? <p className="mt-4 text-sm leading-7 text-muted">{explanation}{question.citations.length > 0 ? <CitationChips question={question} /> : null}</p>
-      : <>
-        <p role="status" className="mt-4 text-sm text-subtle">Explanation on its way…</p>
-        {question.citations.length > 0 ? <p className="mt-2 text-sm text-muted"><CitationChips question={question} /></p> : null}
-      </>}
+    {explanation ? <p className="mt-4 text-sm leading-7 text-muted"><LiveText text={explanation} /></p>
+      : <p role="status" className="mt-4 text-sm text-subtle">Explanation on its way…</p>}
+    {question.citations.length > 0 ? <div className="mt-2"><CitationChips question={question} /></div> : null}
   </article>
 }
 
 function CitationChips({ question }: { question: ResultQuestionDto }) {
-  return <span className="ml-1 inline-flex flex-wrap items-center gap-1.5 align-baseline">
-    <span className="text-xs text-subtle">From</span>
-    {question.citations.map((citation, citationIndex) => <SourceChip key={citationIndex} citation={citationToChip(citation)} />)}
-  </span>
+  return <StudySources citations={question.citations.map(citationToChip)} />
 }

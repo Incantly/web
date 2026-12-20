@@ -19,6 +19,7 @@ import { ROADMAP_LEVELS, ROADMAP_RETAIN_MAX, lessonPhase, pathSections, roadmapP
 import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
 import { Select } from '@/components/product/workspace/Select'
 import { SidePanel } from './sidePanel'
+import { LiveText } from './LiveText'
 
 export function RoadmapView({ roadmapId }: { roadmapId: string }) {
   if (roadmapId === 'new') return <RoadmapGenerateScreen />
@@ -398,19 +399,19 @@ function LessonBody({ value, toRead }: { value: RoadmapLessonValue; toRead: stri
       : <>
         {lesson.summary ? <section aria-labelledby="lesson-short">
           <h3 id="lesson-short" className="text-xs font-bold uppercase tracking-wide text-muted">In short</h3>
-          <p className="mt-1.5 text-base leading-7 text-foreground">{lesson.summary}</p>
+          <p className="mt-1.5 text-base leading-7 text-foreground"><LiveText text={lesson.summary} /></p>
         </section> : null}
         {lesson.keyPoints.length > 0 ? <section aria-labelledby="lesson-points">
           <h3 id="lesson-points" className="text-xs font-bold uppercase tracking-wide text-muted">Key points</h3>
-          <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-base text-foreground">{lesson.keyPoints.map((p, i) => <li key={i}>{p}</li>)}</ul>
+          <ul className="mt-1.5 list-disc space-y-1.5 pl-5 text-base text-foreground">{lesson.keyPoints.map((p, i) => <li key={i}><LiveText text={p} /></li>)}</ul>
         </section> : null}
         {lesson.topics.length > 0 ? <section aria-labelledby="lesson-topics">
           <h3 id="lesson-topics" className="text-xs font-bold uppercase tracking-wide text-muted">Top 10 topics</h3>
           <ol className="mt-2 grid gap-2">
             {lesson.topics.map((t, i) => <li key={i} className="flex gap-3 rounded-xl bg-surface px-3 py-2.5">
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-bold text-muted">{i + 1}</span>
-              <span className="min-w-0"><span className="block text-sm font-semibold text-foreground">{t.name}</span>
-                <span className="block text-sm text-muted">{t.detail}</span></span>
+              <span className="min-w-0"><span className="block text-sm font-semibold text-foreground"><LiveText text={t.name} /></span>
+                <span className="block text-sm text-muted"><LiveText text={t.detail} /></span></span>
             </li>)}
           </ol>
         </section> : null}
