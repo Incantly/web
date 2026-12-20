@@ -190,3 +190,26 @@ export function buildDeckPreferences(form: DeckPreferencesForm): DeckPreferences
 export function isCurrentReveal(revealed: RevealedCard, deckVersionId: string, cardId: string): boolean {
   return revealed.versionId === deckVersionId && revealed.id === cardId
 }
+
+/** The review bar: how much of this session's loaded cards are done, and the "3 of 20" label. */
+export function reviewProgress(reviewed: number, total: number): { percent: number; label: string } {
+  if (total <= 0) return { percent: 0, label: '0 of 0' }
+  const done = Math.min(Math.max(reviewed, 0), total)
+  return { percent: Math.round((done / total) * 100), label: `${Math.min(done + 1, total)} of ${total}` }
+}
+
+/** Keys 1–4 map to Again, Hard, Good, Easy. */
+export function gradeForKey(key: string): ReviewRating | null {
+  const index = ['1', '2', '3', '4'].indexOf(key)
+  return index === -1 ? null : REVIEW_GRADES[index].rating
+}
+
+export type ReviewKeyAction = { kind: 'flip' } | { kind: 'grade'; rating: ReviewRating } | { kind: 'leave' } | null
+
+/** What a key does in the review screen: Space/Enter flip, 1–4 grade once flipped, Esc leaves. */
+export function reviewKeyAction(key: string, flipped: boolean): ReviewKeyAction {
+  if (key === 'Escape') return { kind: 'leave' }
+  if (key === ' ' || key === 'Enter') return flipped ? null : { kind: 'flip' }
+  const rating = flipped ? gradeForKey(key) : null
+  return rating ? { kind: 'grade', rating } : null
+}

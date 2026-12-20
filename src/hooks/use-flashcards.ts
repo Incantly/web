@@ -3,9 +3,12 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
+import { artifactSpaceId } from '@/components/product/assistant/studyCardModel'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import type { ListStatus } from '@/components/product/workspace/views'
 import { useLibrary } from '@/hooks/use-library'
+import { artifactKey } from '@/hooks/use-artifacts'
+import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
 import { useOnlineStatus } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
@@ -23,6 +26,8 @@ import {
   generationProgressCopy,
   isCurrentReveal,
   reviewInput,
+  reviewKeyAction,
+  reviewProgress,
   scopeSelectionError,
   type DeckPreferencesForm,
   type DeckScopeKind,
@@ -41,6 +46,7 @@ import {
   type RevealedCard,
   type ReviewRating,
 } from '@/lib/api/flashcards'
+import { artifactsApi } from '@/lib/api/artifacts'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import { confirmActionMachine, useMachine } from '@/lib/state-machine'
 
@@ -280,6 +286,14 @@ export type DeckReviewValue = {
   /** True while the deck's cards are still being written; the due query keeps checking. */
   deckMaking: boolean
   reviewedCount: number
+  /** Bar width and the "3 of 20" label for this session. */
+  progress: { percent: number; label: string }
+  /** True once the answer is showing, so the card is turned over. */
+  flipped: boolean
+  /** True for the moment after a grade, while the card slides away. */
+  leaving: boolean
+  /** Back to the Space Study tab the deck lives in, or Home. */
+  leave: () => void
   /** The card under review, or null when the loaded queue is done. */
   card: DueCard | null
   cardVersionId: string | null
@@ -311,11 +325,19 @@ export type DeckReviewValue = {
  */
 const DECK_WAIT_MS = 2500
 const DECK_WAIT_TRIES = 150
+const CARD_EXIT_MS = 180
 
 export function useDeckReview(deckId: string): DeckReviewValue {
   const user = useCurrentUser()
   const client = useQueryClient()
   const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
+  const { openStudy } = useNavigation()
+  const artifactQuery = useQuery({
+    queryKey: artifactKey(user.id, deckId),
+    queryFn: ({ signal }) => artifactsApi.get(deckId, signal),
+    meta: { silentErrors: true },
+  })
+  const leave = useCallback(() => openStudy(artifactSpaceId(artifactQuery.data, null)), [openStudy, artifactQuery.data])
 
   const dueQuery = useInfiniteQuery({
     queryKey: flashcardsDueKey(user.id, deckId),
@@ -354,6 +376,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const [grading, setGrading] = useState<ReviewRating | null>(null)
   const [gradeError, setGradeError] = useState<unknown>(null)
   const [gradeStale, setGradeStale] = useState(false)
+  const [leaving, setLeaving] = useState(false)
 
   const refreshDue = useCallback(() => {
     setReviewedIds([])
@@ -378,6 +401,11 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     try {
       // One key per grading press; a same-key retry replays the same review.
       await flashcardsApi.review(deckId, reviewInput(cardVersionId, card, rating, clampElapsedMs(shownAt.current || Date.now(), Date.now())), newIdempotencyKey())
+      // A short slide-out before the next card; skipped when the learner prefers reduced motion.
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setLeaving(true)
+        await new Promise((resolve) => setTimeout(resolve, CARD_EXIT_MS))
+      }
       setReviewedIds((current) => (current.includes(card.id) ? current : [...current, card.id]))
       setPickedId(null)
     } catch (failure) {
@@ -388,6 +416,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
       }
       setGradeError(failure)
     } finally {
+      setLeaving(false)
       setGrading(null)
     }
   }, [card, cardVersionId, grading, deckId, refreshDue])
@@ -401,6 +430,29 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     setPickedId(cardId)
   }, [grading])
   const reviewed = useCallback((cardId: string) => reviewedIds.includes(cardId), [reviewedIds])
+  const flipped = revealed !== null
+
+  // Keys: Space/Enter flip, 1-4 grade, Esc leaves. Ignored while a dialog is open or a control has focus.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (document.querySelector('dialog[open]')) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      const typing = target?.closest('input, textarea, select, [contenteditable="true"]') != null
+      const onControl = target?.closest('button, a, summary') != null
+      if (typing) return
+      const action = reviewKeyAction(event.key, flipped)
+      if (!action) return
+      if (action.kind === 'flip' && onControl) return
+      if (action.kind === 'leave' && document.querySelector('details[open]')) return
+      event.preventDefault()
+      if (action.kind === 'leave') leave()
+      else if (action.kind === 'flip') reveal()
+      else void grade(action.rating)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [flipped, leave, reveal, grade])
   const clearGradeError = useCallback(() => { setGradeError(null); setGradeStale(false) }, [])
 
   const regenMachine = useMachine(confirmActionMachine, { tag: 'idle', error: null })
@@ -461,6 +513,10 @@ export function useDeckReview(deckId: string): DeckReviewValue {
       loadingMore: dueQuery.isFetchingNextPage,
     },
     reviewedCount: reviewedIds.length,
+    progress: reviewProgress(reviewedIds.length, items.length),
+    flipped,
+    leaving,
+    leave,
     card,
     cardVersionId,
     jumpTo,
@@ -485,5 +541,5 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     confirmRegen,
     regenError: regenMachine.state.error ?? (regenQuery.isError ? regenQuery.error : null) ?? (regenOutcome === 'failed' && regenGeneration && generationFailureCode(regenGeneration) ? new ApiError(500, generationFailureCode(regenGeneration) as string, null, null) : null),
     regenProgress: regenPending && regenOutcome === 'pending' ? 'Writing replacement cards…' : null,
-  }), [online, items, dueQuery, reviewedIds, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
+  }), [online, items, dueQuery, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
 }

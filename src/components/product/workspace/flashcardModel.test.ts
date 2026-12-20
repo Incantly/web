@@ -13,8 +13,11 @@ import {
   generationOutcome,
   generationProgressCopy,
   generationVersionId,
+  gradeForKey,
   isCurrentReveal,
   remainingCards,
+  reviewKeyAction,
+  reviewProgress,
   reviewInput,
   scopeSelectionError,
   splitCloze,
@@ -161,5 +164,25 @@ describe('generation form', () => {
     expect(buildDeckPreferences({ title: '', topic: 'cells', language: 'fr', difficulty: 'MIXED', itemCount: 2, cardTypes: ['CLOZE', 'CLOZE', 'BASIC'] })).toEqual({
       topic: 'cells', language: 'fr', difficulty: 'MIXED', itemCount: 5, cardTypes: ['CLOZE', 'BASIC'],
     })
+  })
+})
+
+describe('review screen', () => {
+  it('draws progress and the "n of total" label', () => {
+    expect(reviewProgress(0, 20)).toEqual({ percent: 0, label: '1 of 20' })
+    expect(reviewProgress(2, 20)).toEqual({ percent: 10, label: '3 of 20' })
+    expect(reviewProgress(20, 20)).toEqual({ percent: 100, label: '20 of 20' })
+    expect(reviewProgress(0, 0)).toEqual({ percent: 0, label: '0 of 0' })
+  })
+  it('maps keys 1-4 to grades', () => {
+    expect(['1', '2', '3', '4', '5'].map(gradeForKey)).toEqual(['AGAIN', 'HARD', 'GOOD', 'EASY', null])
+  })
+  it('flips before the answer, grades after, and Esc always leaves', () => {
+    expect(reviewKeyAction(' ', false)).toEqual({ kind: 'flip' })
+    expect(reviewKeyAction('Enter', false)).toEqual({ kind: 'flip' })
+    expect(reviewKeyAction('3', false)).toBeNull()
+    expect(reviewKeyAction('3', true)).toEqual({ kind: 'grade', rating: 'GOOD' })
+    expect(reviewKeyAction(' ', true)).toBeNull()
+    expect(reviewKeyAction('Escape', true)).toEqual({ kind: 'leave' })
   })
 })
