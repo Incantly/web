@@ -64,7 +64,7 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
     <div className="min-w-0 flex-1 p-2 lg:pl-0">
       {/* overflow-clip (not hidden) on small screens keeps the rounded corners without making this a
           scroll container, so the top bar can stick while the page scrolls. */}
-      <section className="relative min-h-[calc(100svh-1rem)] overflow-clip overscroll-none rounded-[1.15rem] border border-default bg-raised lg:h-[calc(100svh-1rem)] lg:min-h-0 lg:overflow-y-auto" aria-label="Workspace content">
+      <section className="relative flex min-h-[calc(100svh-1rem)] flex-col overflow-clip overscroll-none rounded-[1.15rem] border border-default bg-raised lg:h-[calc(100svh-1rem)] lg:min-h-0 lg:overflow-y-auto" aria-label="Workspace content">
         {/* A note draws its own top bar (title, sync state, note actions). A share link
             renders the same way: the normal workspace around a read-only note. */}
         {activeNoteId ? <NoteRoute key={activeNoteId} noteId={activeNoteId} /> : linkView ? <SharedLinkRoute key={sharedToken} token={sharedToken} /> : <><PageTopBar /><Page /></>}

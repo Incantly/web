@@ -124,7 +124,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   }
   const restoreButton = <button type="button" disabled={busy} onClick={() => actions.restore.mutate(space.id)} className={buttonSecondary}><AppIcon name="restore" className="size-4" />Restore</button>
 
-  return <div {...drop.dropProps} className="relative min-h-full">
+  return <div {...drop.dropProps} className="relative flex-1">
     {drop.armed ? <div aria-hidden="true" className={`pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-2xl border-2 border-dashed transition-colors motion-reduce:transition-none ${drop.over ? 'border-button bg-raised/90' : 'border-strong bg-raised/60'}`}>
       <span className="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium text-foreground shadow-sm"><AppIcon name="link" className="size-4" />{drop.over ? `Drop to add to ${space.name}` : `Drag here to add to ${space.name}`}</span>
     </div> : null}
