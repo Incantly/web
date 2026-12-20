@@ -9,6 +9,10 @@ import {
   QUIZ_RESULT_POLL_MS,
   QUIZ_SAVE_DEBOUNCE_MS,
   attemptDeadline,
+  clampIndex,
+  isChoiceType,
+  optionIndexForKey,
+  toggleMultiSelect,
   countAnswered,
   draftFromAttempt,
   timeLeftCopy,
@@ -349,4 +353,73 @@ export function useQuizAttempt(quizId: string, attemptId: string): QuizAttemptVa
       backToHistory,
     }
   }, [online, attempt, attemptQuery, draft, saved, setAnswer, clearAnswer, saveState, savedAt, saveError, retrySave, deadline, now, confirming, requestSubmit, cancelSubmit, submitting, submitError, clearSubmitError, confirmSubmit, result, resultQuery, backToHistory])
+}
+
+export type QuizTakerValue = {
+  index: number
+  question: AttemptDto['questions'][number] | null
+  isFirst: boolean
+  isLast: boolean
+  goTo: (index: number) => void
+  goBack: () => void
+  /** Next question, or the submit confirm on the last one. */
+  goNext: () => void
+  /** Leave asks first when answers have not reached the server yet. */
+  leaveOpen: boolean
+  requestLeave: () => void
+  cancelLeave: () => void
+  confirmLeave: () => void
+}
+
+/** Which question is on screen, plus the keyboard: 1-9 / A-D pick, Enter goes on, Esc leaves. */
+export function useQuizTaker(value: QuizAttemptValue): QuizTakerValue {
+  const { attempt, draft, setAnswer, saveState, total, confirming, requestSubmit, backToHistory } = value
+  const [rawIndex, setIndex] = useState(0)
+  const [leaveOpen, setLeaveOpen] = useState(false)
+  const index = clampIndex(rawIndex, total)
+  const question = attempt?.questions[index] ?? null
+  const isLast = index >= total - 1
+
+  const goTo = useCallback((next: number) => setIndex(clampIndex(next, total)), [total])
+  const goBack = useCallback(() => setIndex(clampIndex(index - 1, total)), [index, total])
+  const goNext = useCallback(() => {
+    if (isLast) requestSubmit()
+    else setIndex(clampIndex(index + 1, total))
+  }, [isLast, index, total, requestSubmit])
+
+  const unsaved = saveState === 'saving' || saveState === 'error' || saveState === 'offline'
+  const requestLeave = useCallback(() => { if (unsaved) setLeaveOpen(true); else backToHistory() }, [unsaved, backToHistory])
+  const cancelLeave = useCallback(() => setLeaveOpen(false), [])
+  const confirmLeave = useCallback(() => { setLeaveOpen(false); backToHistory() }, [backToHistory])
+
+  useEffect(() => {
+    if (!question || confirming || leaveOpen) return
+    function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      const typing = tag === 'INPUT' && (target as HTMLInputElement).type === 'text' || tag === 'TEXTAREA' || tag === 'SELECT'
+      if (event.key === 'Escape') { event.preventDefault(); requestLeave(); return }
+      if (event.key === 'Enter') {
+        if (tag === 'BUTTON' || tag === 'A' || tag === 'SELECT') return
+        event.preventDefault(); goNext(); return
+      }
+      if (typing || !question || !isChoiceType(question.type)) return
+      const count = question.type === 'TRUE_FALSE' ? 2 : (question.options ?? []).length
+      const picked = optionIndexForKey(event.key, count, question.type)
+      if (picked === null) return
+      event.preventDefault()
+      if (question.type === 'TRUE_FALSE') setAnswer(question.id, picked === 0)
+      else {
+        const option = question.options?.[picked]
+        if (!option) return
+        setAnswer(question.id, question.type === 'MULTIPLE_SELECT' ? toggleMultiSelect(draft[question.id], option.id) : option.id)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [question, confirming, leaveOpen, requestLeave, goNext, setAnswer, draft])
+
+  return useMemo<QuizTakerValue>(() => ({ index, question, isFirst: index === 0, isLast, goTo, goBack, goNext, leaveOpen, requestLeave, cancelLeave, confirmLeave }),
+    [index, question, isLast, goTo, goBack, goNext, leaveOpen, requestLeave, cancelLeave, confirmLeave])
 }
