@@ -88,7 +88,7 @@ function NewMenu({ collapsed, onSelect }: { collapsed: boolean; onSelect: (actio
       <AppIcon name="plus" className="size-[1.125rem] shrink-0" />
       <Label collapsed={collapsed}>New</Label>
     </button>
-    {open ? <ul role="menu" aria-label="Create" className="absolute left-0 top-full z-40 mt-1 w-[15.5rem] rounded-xl border border-default bg-raised p-1 shadow-lg">
+    {open ? <ul role="menu" aria-label="Create" className="absolute left-0 top-full z-40 mt-1 w-[15.5rem] rounded-xl gloss-panel p-1">
       {items.map((item) => <li key={item.action} role="none">
         <button type="button" role="menuitem" disabled={!item.available} onClick={() => { setOpen(false); onSelect(item.action) }}
           className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm text-foreground transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:text-subtle disabled:hover:bg-transparent">

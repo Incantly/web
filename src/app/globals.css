@@ -5,6 +5,7 @@
 @import 'katex/dist/katex.min.css';
 @import '../lib/document-editor/document.css';
 @import './glass-folder.css';
+@import './gloss.css';
 
 /*
  * Color system — the only place raw colors live.

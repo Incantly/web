@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { CoverPicker } from './CoverPicker'
+import { artFor, randomCover, type SpaceCover } from './glassArtModel'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import { uploadErrorMessage } from '../../../lib/assets/upload'
@@ -12,7 +14,7 @@ import { Dialog, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary, inputClass, l
 
 const spaceIcons = ['📚', '🧪', '🧠', '💡', '🎓', '🌍', '📐', '🎨', '✍️', '🔬', '🧭', '🎵']
 
-export type SpaceDraft = { name: string; description: string; icon: string }
+export type SpaceDraft = { name: string; description: string; icon: string; cover: SpaceCover }
 
 function friendly(error: unknown) {
   if (error instanceof Error && error.message === 'NOTE_HAS_NO_REVISION') return 'That note has no saved version yet. Write something in it first.'
@@ -34,6 +36,8 @@ function SpaceForm({ initial, onCancel, onSubmit }: { initial?: SpaceRecord; onC
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [icon, setIcon] = useState(initial?.icon ?? '')
+  // A new Space starts on a random painted folder; an existing one shows the folder it has now.
+  const [cover, setCover] = useState<SpaceCover>(() => initial ? (initial.cover ?? artFor(initial.id)) : randomCover())
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const errorId = useId()
@@ -45,7 +49,7 @@ function SpaceForm({ initial, onCancel, onSubmit }: { initial?: SpaceRecord; onC
     if (name.trim().length > 120) return setError('Keep the name under 120 characters.')
     if (description.length > 1000) return setError('Keep the description under 1,000 characters.')
     setSaving(true)
-    try { await onSubmit({ name, description, icon }) } catch (cause) { setError(friendly(cause)); setSaving(false) }
+    try { await onSubmit({ name, description, icon, cover }) } catch (cause) { setError(friendly(cause)); setSaving(false) }
   }
 
   return <form onSubmit={submit} className="space-y-5" noValidate>
@@ -56,6 +60,7 @@ function SpaceForm({ initial, onCancel, onSubmit }: { initial?: SpaceRecord; onC
     <label className={labelClass}>Description <span className="font-normal text-muted">(optional)</span>
       <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1000} rows={3} placeholder="What is this Space for?" className={`${inputClass} py-2.5`} />
     </label>
+    <CoverPicker value={cover} onChange={setCover} />
     <fieldset className="min-w-0">
       <legend className={labelClass}>Icon <span className="font-normal text-muted">(optional)</span></legend>
       <div className="mt-2 flex flex-wrap gap-1.5">

@@ -1,3 +1,4 @@
+import type { SpaceCover } from './glassArtModel'
 import type { IconName } from '../AppIcon'
 import type { Schema } from '../../../lib/api/types'
 import type { SourceDto } from '../../../lib/api/library'
@@ -45,6 +46,8 @@ export type SpaceRecord = {
   name: string
   description: string | null
   icon: string | null
+  /** Folder cover art; null picks one from the id. */
+  cover: SpaceCover | null
   homeNoteId: string | null
   status: SpaceStatus
   retentionHold: boolean
@@ -52,7 +55,7 @@ export type SpaceRecord = {
 }
 
 export function toSpaceRecord(space: SpaceDto): SpaceRecord {
-  return { id: space.id, name: space.name, description: space.description, icon: space.icon, homeNoteId: space.homeNoteId, status: space.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE', retentionHold: space.retentionHold, updatedAt: Date.parse(space.updatedAt) || 0 }
+  return { id: space.id, name: space.name, description: space.description, icon: space.icon, cover: space.cover ?? null, homeNoteId: space.homeNoteId, status: space.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE', retentionHold: space.retentionHold, updatedAt: Date.parse(space.updatedAt) || 0 }
 }
 
 export type SourceKind = Schema<'SourceDto'>['kind']

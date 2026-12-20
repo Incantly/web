@@ -16,7 +16,7 @@ import { useNotes } from '@/hooks/use-notes'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
-import { NewSpaceFolder, SpaceFolder } from './SpaceFolder'
+import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
@@ -35,7 +35,7 @@ export function SpacesView() {
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
   const listed = spaces.filter((space) => space.status === status)
   return <PageFrame wide>
-    <PageHeading title="Spaces" subtitle="Each Space gathers the notes and Library sources for one course, topic or project." actions={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
+    <PageHeading title="Spaces" subtitle="Each Space gathers the notes and Library sources for one course, topic or project." actions={<NewSpaceKey onClick={onNewSpace} />} />
     <div className="mt-8">
       <Tabs label="Space status" value={status} onChange={setStatus} tabs={[{ id: 'ACTIVE', label: 'Active', count: spaces.filter((s) => s.status === 'ACTIVE').length }, { id: 'ARCHIVED', label: 'Archived', count: spaces.filter((s) => s.status === 'ARCHIVED').length }]} />
     </div>

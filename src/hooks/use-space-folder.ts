@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
 import { useSpaceNotes } from '@/components/product/workspace/useSpaces'
-import { artFor, hashString } from '@/components/product/workspace/glassArtModel'
+import { coverArt, hashString } from '@/components/product/workspace/glassArtModel'
 import { spaceFolderMeta, spaceFolderNotes } from '@/components/product/workspace/homeModel'
 import { updatedLabel } from '@/components/product/workspace/SpaceViews'
 import type { SpaceRecord } from '@/components/product/workspace/model'
@@ -29,7 +29,7 @@ export function useSpaceFolder(space: SpaceRecord) {
   return {
     label: space.name,
     meta: spaceFolderMeta(loaded ? spaceNotes.notes.length : null),
-    art: artFor(space.id),
+    art: coverArt(space.id, space.cover),
     seed: hashString(space.id) % 997,
     sheets,
     menu,

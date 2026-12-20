@@ -16,7 +16,7 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useHome } from '@/hooks/use-home'
 import { KIND_ICON, KIND_LABEL } from './homeModel'
 import { GlassFile } from './GlassFile'
-import { NewSpaceFolder, SpaceFolder } from './SpaceFolder'
+import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
 
 /** Loading state of the server notes list. */
@@ -96,7 +96,7 @@ export function HomeView() {
         : <div className="mt-4"><EmptyState icon="document" title="Nothing here yet" body="Your first note can be a question, a lecture outline or a thought worth keeping." action={<button type="button" onClick={() => createNote()} className={buttonPrimary}>Write a note</button>} /></div>}
     </section>
     <section aria-labelledby="spaces-heading" className="mt-12 min-w-0">
-      <div className="flex items-center justify-between gap-4"><h2 id="spaces-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Spaces</h2>{home.topSpaces.length ? <button type="button" onClick={() => navigate('spaces')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
+      <div className="flex items-center justify-between gap-4"><h2 id="spaces-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Spaces</h2><div className="flex items-center gap-2">{home.topSpaces.length ? <button type="button" onClick={() => navigate('spaces')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}<NewSpaceKey onClick={home.newSpace} /></div></div>
       <ul className="mt-4 grid grid-cols-1 items-end justify-items-center gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
         {home.topSpaces.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={index * 140} /></li>)}
         <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={home.newSpace} appearDelay={home.topSpaces.length * 140} /></li>

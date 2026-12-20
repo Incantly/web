@@ -85,7 +85,7 @@ canvas.gf-art[data-ready] { opacity: 1; filter: none; }
   z-index: 5;
   pointer-events: none;
   /* nothing hangs out of the bottom of the pocket, however tall the stack */
-  clip-path: inset(-400px -400px 10px -400px);
+  clip-path: inset(-400px -400px 36px -400px);
 }
 .gf-sheet-slot { display: contents; }
 .gf-sheet {

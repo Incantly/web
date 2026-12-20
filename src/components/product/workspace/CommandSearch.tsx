@@ -26,7 +26,7 @@ export function CommandSearch() {
 
   return <dialog ref={ref} aria-label="Search" onClose={closeSearch} onCancel={(event) => { event.preventDefault(); closeSearch() }}
     onClick={(event) => { if (event.target === ref.current) closeSearch() }}
-    className="m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-raised p-0 text-foreground backdrop:bg-foreground/30 open:flex open:flex-col sm:bottom-auto sm:mx-auto sm:mt-[12vh] sm:h-auto sm:max-h-[min(36rem,76dvh)] sm:w-[min(40rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border sm:border-default sm:shadow-xl">
+    className="m-0 h-dvh max-h-none w-screen max-w-none gloss-panel p-0 text-foreground open:flex open:flex-col sm:bottom-auto sm:mx-auto sm:mt-[12vh] sm:h-auto sm:max-h-[min(36rem,76dvh)] sm:w-[min(40rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border sm:border-default sm:">
     {/* Mounted only while open, so every open starts from an empty query. */}
     {searchOpen ? <SearchBody onClose={closeSearch} /> : null}
   </dialog>

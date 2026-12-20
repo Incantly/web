@@ -30,7 +30,7 @@ export function PlansDialog() {
     onClose={(event) => { if (event.target === event.currentTarget) closePlans() }}
     onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); closePlans() }}
     onClick={(event) => { if (event.target === ref.current) closePlans() }}
-    className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-default bg-raised p-0 text-foreground shadow-xl backdrop:bg-foreground/30 open:flex open:flex-col sm:m-auto sm:h-fit sm:max-h-[calc(100dvh-2rem)] sm:w-[min(72rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border">
+    className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden gloss-panel p-0 text-foreground open:flex open:flex-col sm:m-auto sm:h-fit sm:max-h-[calc(100dvh-2rem)] sm:w-[min(72rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border">
     {/* Plans and the subscription load only while it's open. */}
     {open ? <PricingProvider>
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-default pl-5 pr-2 pt-[env(safe-area-inset-top)] sm:pl-7 sm:pt-0">

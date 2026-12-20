@@ -170,7 +170,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
 
   return <dialog ref={ref} aria-labelledby={titleId} onClose={(event) => { if (event.target === event.currentTarget) onClose() }} onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
     onClick={(event) => { if (event.target === ref.current) onClose() }}
-    className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-default bg-raised p-0 text-foreground shadow-xl backdrop:bg-foreground/30 open:flex open:flex-col sm:m-auto sm:h-[min(42rem,calc(100dvh-2rem))] sm:w-[min(60rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border">
+    className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden gloss-panel p-0 text-foreground open:flex open:flex-col sm:m-auto sm:h-[min(42rem,calc(100dvh-2rem))] sm:w-[min(60rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border">
     {open ? <>
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-default pl-5 pr-2 pt-[env(safe-area-inset-top)] sm:pt-0">
         <h2 id={titleId} className="font-display text-xl text-foreground">Settings</h2>

@@ -199,7 +199,7 @@ function ScopeMenu({ choices, value, onChange }: { choices: ScopeChoice[]; value
         const index = items.indexOf(document.activeElement as HTMLButtonElement)
         items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
       }}
-      className="absolute bottom-full left-0 z-30 mb-2 w-60 max-w-[calc(100vw-3rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl border border-default bg-raised p-1.5 shadow-lg motion-reduce:animate-none">
+      className="absolute bottom-full left-0 z-30 mb-2 w-60 max-w-[calc(100vw-3rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl gloss-panel p-1.5 motion-reduce:animate-none">
       <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-muted">Search in</p>
       {choices.map((choice) => <button key={choice.kind} type="button" role="menuitemradio" aria-checked={value?.kind === choice.kind} onClick={() => { onChange(choice.kind); setOpen(false) }}
         className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm text-foreground outline-none transition-colors hover:bg-surface focus-visible:bg-surface">

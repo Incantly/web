@@ -69,7 +69,7 @@ export function InboxPopover({ items, createFrom, dismiss }: { items: InboxItem[
       role="dialog"
       aria-label="Inbox"
       inert={!open}
-      className={`absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] origin-top-right rounded-[1.15rem] border border-default bg-raised shadow-lg duration-200 ease-out motion-reduce:transition-none ${open ? 'visible scale-100 opacity-100 transition-[opacity,scale]' : 'pointer-events-none invisible scale-95 opacity-0 transition-[opacity,scale,visibility]'}`}
+      className={`absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] origin-top-right rounded-[1.15rem] gloss-panel duration-200 ease-out motion-reduce:transition-none ${open ? 'visible scale-100 opacity-100 transition-[opacity,scale]' : 'pointer-events-none invisible scale-95 opacity-0 transition-[opacity,scale,visibility]'}`}
     >
       <div role="tablist" aria-label="Filter inbox" className="flex gap-1 border-b border-default px-4 pt-2">
         {tabs.map((candidate) => {

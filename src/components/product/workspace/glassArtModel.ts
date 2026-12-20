@@ -18,6 +18,16 @@ export const ART_RECIPES: Record<ArtName, ArtRecipe> = {
 
 export const ART_NAMES = Object.keys(ART_RECIPES) as ArtName[]
 
+/** What a Space can store as its folder cover: a painted art, or a clear glass folder. */
+export type SpaceCover = ArtName | 'clear'
+export const SPACE_COVERS: readonly SpaceCover[] = [...ART_NAMES, 'clear']
+
+/** The art a Space's folder shows: its chosen cover, else a stable pick from its id. */
+export function coverArt(id: string, cover: SpaceCover | null): ArtName | 'none' {
+  if (cover === 'clear') return 'none'
+  return cover ?? artFor(id)
+}
+
 export type Rgb = readonly [number, number, number]
 
 const GREY: Rgb = [128, 128, 128]
@@ -224,7 +234,9 @@ export function createArtJob(width: number, height: number, recipe: ArtRecipe, p
 /** Folder geometry (stage units). The back has the tab on the right; the front glass on the left. */
 export const FOLDER = { width: 340, height: 272, top: 54, frontTop: 74, sheetWidth: 272, sheetHeight: 184, maxSheets: 4 } as const
 const FRONT_H = FOLDER.height - FOLDER.frontTop
-export const BACK_PATH = 'M0 56A22 22 0 0 1 22 34L146 34C170 34 172 0 198 0L318 0A22 22 0 0 1 340 22L340 250A22 22 0 0 1 318 272L22 272A22 22 0 0 1 0 250Z'
+// The back stops at y 236, well above the front glass's rounded bottom corners (y 250 to 272), so no
+// edge of it can show under the glass when the folder leans or tilts.
+export const BACK_PATH = 'M0 56A22 22 0 0 1 22 34L146 34C170 34 172 0 198 0L318 0A22 22 0 0 1 340 22L340 236L0 236Z'
 export const FRONT_PATH = `M0 22A22 22 0 0 1 22 0L118 0C144 0 146 32 172 32L318 32A22 22 0 0 1 340 54L340 ${FRONT_H - 22}A22 22 0 0 1 318 ${FRONT_H}L22 ${FRONT_H}A22 22 0 0 1 0 ${FRONT_H - 22}Z`
 export const FRONT_HEIGHT = FRONT_H
 
@@ -238,6 +250,15 @@ function shapeMask(width: number, height: number, d: string): string {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") no-repeat 0 0 / 100% 100%`
 }
 export const BACK_MASK = shapeMask(FOLDER.width, FOLDER.height, BACK_PATH)
+/** The whole folder outline (tab and rounded bottom), for small cover swatches. */
+export const SWATCH_MASK = shapeMask(FOLDER.width, FOLDER.height, 'M0 56A22 22 0 0 1 22 34L146 34C170 34 172 0 198 0L318 0A22 22 0 0 1 340 22L340 250A22 22 0 0 1 318 272L22 272A22 22 0 0 1 0 250Z')
+
+export const COVER_LABEL: Record<SpaceCover, string> = { aurora: 'Aurora', ember: 'Ember', dusk: 'Dusk', glacier: 'Glacier', verdant: 'Verdant', clear: 'Clear glass' }
+
+/** A cover for a new Space, picked from the painted ones. */
+export function randomCover(random: () => number = Math.random): SpaceCover {
+  return ART_NAMES[Math.floor(random() * ART_NAMES.length) % ART_NAMES.length]
+}
 export const FRONT_MASK = shapeMask(FOLDER.width, FRONT_H, FRONT_PATH)
 
 /** Small per-sheet jitter so a stack looks hand-placed: x offset in px and a turn in degrees. */

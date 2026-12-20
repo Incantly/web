@@ -72,7 +72,7 @@ export function DeleteAccountControl({ profile }: { profile: UserProfileValue })
       onClose={(event) => { if (event.target === event.currentTarget && !deleting) cancelDelete() }}
       onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!deleting) cancelDelete() }}
       onClick={(event) => { if (event.target === dialogRef.current && !deleting) cancelDelete() }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-[1.15rem] border border-default bg-raised p-6 text-foreground shadow-xl backdrop:bg-foreground/30"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-[1.15rem] gloss-panel p-6 text-foreground"
     >
       <h2 id={titleId} className="font-display text-lg text-foreground">Delete your account permanently?</h2>
       <p className="mt-2 text-sm leading-6 text-muted">

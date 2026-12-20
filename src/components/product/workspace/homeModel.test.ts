@@ -3,7 +3,7 @@ import { START_ITEMS, continueCounts, continueItems, homeSpaces } from './homeMo
 import type { NoteRecord, SpaceRecord } from './model'
 
 const note = (id: string, updatedAt: number, title = id): NoteRecord => ({ id, title, updatedAt, spaceId: null, currentRevisionId: null, shared: false })
-const space = (id: string, updatedAt: number, status: SpaceRecord['status'] = 'ACTIVE'): SpaceRecord => ({ id, name: id, description: null, icon: null, homeNoteId: null, status, retentionHold: false, updatedAt })
+const space = (id: string, updatedAt: number, status: SpaceRecord['status'] = 'ACTIVE'): SpaceRecord => ({ id, name: id, description: null, icon: null, cover: null, homeNoteId: null, status, retentionHold: false, updatedAt })
 
 describe('START_ITEMS', () => {
   it('lists note, notebook, whiteboard and import in that order', () => {

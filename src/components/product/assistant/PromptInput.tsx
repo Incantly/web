@@ -227,7 +227,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
         // The form draws the focus ring, so the field drops its own outline.
         className="block w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-base leading-6 text-foreground outline-none placeholder:text-subtle focus-visible:outline-none sm:text-[0.9375rem]" />
       {mention && mentions.length ? <div id={mentionId} role="listbox" aria-label="Search scope" style={{ left: mention.left, bottom: mention.bottom }}
-        className={`absolute z-30 w-64 max-w-[calc(100%-0.5rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl border border-default bg-raised p-1.5 shadow-lg motion-reduce:animate-none ${mention.bottom === '100%' ? 'mb-2' : ''}`}>
+        className={`absolute z-30 w-64 max-w-[calc(100%-0.5rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl gloss-panel p-1.5 motion-reduce:animate-none ${mention.bottom === '100%' ? 'mb-2' : ''}`}>
         {mentions.map((item, index) => <button key={item.value} type="button" role="option" tabIndex={-1} id={`${mentionId}-${index}`} aria-selected={index === mention.index}
           onMouseDown={(event) => { event.preventDefault(); pickMention(index) }}
           onMouseMove={() => { if (mention.index !== index) setMention({ ...mention, index }) }}
@@ -245,7 +245,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
           <AppIcon name="plus" className={`size-5 transition-transform duration-200 motion-reduce:transition-none ${menuOpen ? 'rotate-45' : ''}`} />
         </button>
         {menuOpen ? <div id={menuId} role="menu" aria-label="Options" onKeyDown={onMenuKey}
-          className="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-3rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl border border-default bg-raised p-1.5 shadow-lg motion-reduce:animate-none">
+          className="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-3rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl gloss-panel p-1.5 motion-reduce:animate-none">
           {actions.map((action) => <button key={action.value} type="button" role="menuitem" disabled={action.disabled} onClick={() => { onAction?.(action.value); setMenuOpen(false); textarea.current?.focus() }}
             className="flex min-h-11 w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-surface focus-visible:bg-surface disabled:pointer-events-none disabled:opacity-50">
             {action.icon ? <AppIcon name={action.icon} className="mt-0.5 size-4 shrink-0 text-muted" /> : null}

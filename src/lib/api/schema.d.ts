@@ -5861,12 +5861,19 @@ export interface components {
             description?: string;
             /** @example 🧬 */
             icon?: string;
+            /**
+             * @description Folder cover art. Omit to pick one from the id.
+             * @enum {string}
+             */
+            cover?: "aurora" | "ember" | "dusk" | "glacier" | "verdant" | "clear";
         };
         SpaceDto: {
             id: string;
             name: string;
             description: string | null;
             icon: string | null;
+            /** @enum {string|null} */
+            cover: "aurora" | "ember" | "dusk" | "glacier" | "verdant" | "clear" | null;
             homeNoteId: string | null;
             /** @enum {string} */
             status: "ACTIVE" | "ARCHIVED" | "DELETED";
@@ -5889,6 +5896,11 @@ export interface components {
             description?: string;
             /** @description An empty string clears the icon. */
             icon?: string;
+            /**
+             * @description Folder cover art. An empty string clears it.
+             * @enum {string}
+             */
+            cover?: "aurora" | "ember" | "dusk" | "glacier" | "verdant" | "clear" | "";
         };
         SpaceNoteDto: {
             id: string;
