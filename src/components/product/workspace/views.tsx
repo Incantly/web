@@ -15,6 +15,8 @@ import { useSharing } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useHome } from '@/hooks/use-home'
 import { KIND_ICON, KIND_LABEL } from './homeModel'
+import { GlassFile } from './GlassFile'
+import { NewSpaceFolder, SpaceFolder } from './SpaceFolder'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
 
 /** Loading state of the server notes list. */
@@ -75,42 +77,31 @@ export function HomeView() {
         <span className="min-w-0"><span className="block text-sm font-semibold text-foreground">{item.label}</span><span className="mt-0.5 block text-xs leading-5 text-muted">{item.hint}</span></span>
       </button>)}
     </section>
-    <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-8">
-      <section aria-labelledby="continue-heading" className="min-w-0">
-        <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Continue</h2>{notes.length ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
-        <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
-        {notesStatus.loading ? <div className="mt-4"><ListSkeleton rows={3} label="Loading recent work" /></div>
-          : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
-          : home.items.length ? <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {home.items.map((item) => {
-              const note = noteById(item.id)
-              return <li key={item.id} className="relative min-w-0">
-                <button type="button" onClick={() => navigate(`note:${item.id}`)} {...noteIntent(item.id)} className="flex w-full flex-col overflow-hidden rounded-[1.15rem] border border-default bg-raised text-left transition-colors hover:border-strong">
-                  <span className="grid h-24 place-items-center bg-surface text-subtle"><AppIcon name={KIND_ICON[item.kind]} className="size-7" /></span>
-                  <span className="min-w-0 p-4 pr-14">
-                    <span className="block truncate text-sm font-medium text-foreground">{item.title}</span>
-                    <span className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted"><span className="truncate">{[KIND_LABEL[item.kind], spaceName(spaces, item.spaceId), updatedLabel(item.updatedAt)].filter(Boolean).join(' · ')}</span>{item.shared ? <SharedBadge /> : null}</span>
-                  </span>
-                </button>
-                {note ? <div className="absolute bottom-2 right-2"><NoteRowMenu note={note} onShare={() => openShareDialog(note.id)} onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })} /></div> : null}
-              </li>
-            })}
-          </ul>
-          : home.filter === 'boards' ? <div className="mt-4"><EmptyState icon="board" title="No boards yet" body="Notebooks and whiteboards will show here. Draw by hand, add live figures and talk to the agent on the board." /></div>
-          : <div className="mt-4"><EmptyState icon="document" title="Nothing here yet" body="Your first note can be a question, a lecture outline or a thought worth keeping." action={<button type="button" onClick={() => createNote()} className={buttonPrimary}>Write a note</button>} /></div>}
-      </section>
-      <aside aria-labelledby="spaces-heading" className="min-w-0">
-        <div className="flex items-center justify-between gap-4"><h2 id="spaces-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Spaces</h2>{home.topSpaces.length ? <button type="button" onClick={() => navigate('spaces')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
-        <div className="mt-2 rounded-[1.15rem] border border-default bg-raised p-2">
-          {home.topSpaces.map((space) => <button type="button" key={space.id} onClick={() => navigate(`space:${space.id}`)} className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface">
-            <SpaceGlyph icon={space.icon} size="inline" />
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-foreground">{space.name}</span><span className="block truncate text-xs text-muted">Updated {updatedLabel(space.updatedAt)}</span></span>
-          </button>)}
-          {home.topSpaces.length ? <div className="my-1 border-t border-default" /> : <p className="px-2 py-2 text-xs leading-5 text-muted">Spaces group notes, boards and sources for one subject.</p>}
-          <button type="button" onClick={home.newSpace} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm font-medium text-foreground hover:bg-surface"><span className="grid size-6 place-items-center text-muted"><AppIcon name="plus" className="size-4" /></span>New Space</button>
-        </div>
-      </aside>
-    </div>
+    <section aria-labelledby="continue-heading" className="mt-10 min-w-0">
+      <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Continue</h2>{notes.length ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
+      <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
+      {notesStatus.loading ? <div className="mt-4"><ListSkeleton rows={3} label="Loading recent work" /></div>
+        : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
+        : home.items.length ? <ul className="mt-6 grid gap-x-5 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
+          {home.items.map((item) => {
+            const note = noteById(item.id)
+            return <li key={item.id} className="min-w-0">
+              <GlassFile name={item.title} meta={updatedLabel(item.updatedAt)} kind={[KIND_LABEL[item.kind], spaceName(spaces, item.spaceId)].filter(Boolean).join(' · ')} icon={KIND_ICON[item.kind]}
+                onOpen={() => navigate(`note:${item.id}`)} intent={noteIntent(item.id)} badge={item.shared ? <SharedBadge /> : null}
+                actions={note ? <NoteRowMenu note={note} onShare={() => openShareDialog(note.id)} onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })} /> : null} />
+            </li>
+          })}
+        </ul>
+        : home.filter === 'boards' ? <div className="mt-4"><EmptyState icon="board" title="No boards yet" body="Notebooks and whiteboards will show here. Draw by hand, add live figures and talk to the agent on the board." /></div>
+        : <div className="mt-4"><EmptyState icon="document" title="Nothing here yet" body="Your first note can be a question, a lecture outline or a thought worth keeping." action={<button type="button" onClick={() => createNote()} className={buttonPrimary}>Write a note</button>} /></div>}
+    </section>
+    <section aria-labelledby="spaces-heading" className="mt-12 min-w-0">
+      <div className="flex items-center justify-between gap-4"><h2 id="spaces-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Spaces</h2>{home.topSpaces.length ? <button type="button" onClick={() => navigate('spaces')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
+      <ul className="mt-4 grid grid-cols-1 items-end justify-items-center gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
+        {home.topSpaces.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={index * 140} /></li>)}
+        <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={home.newSpace} appearDelay={home.topSpaces.length * 140} /></li>
+      </ul>
+    </section>
     <ConfirmDialog
       open={deleteState.phase !== 'idle'}
       onClose={() => dispatchDelete({ type: 'CANCEL' })}

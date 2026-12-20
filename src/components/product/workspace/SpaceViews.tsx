@@ -16,6 +16,7 @@ import { useNotes } from '@/hooks/use-notes'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
+import { NewSpaceFolder, SpaceFolder } from './SpaceFolder'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
@@ -29,7 +30,6 @@ export function updatedLabel(time: number) {
 
 export function SpacesView() {
   const { spaces, status: listStatus } = useSpaces()
-  const { navigate } = useNavigation()
   const { openDialog } = useWorkspaceUI()
   const onNewSpace = () => openDialog('space')
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
@@ -42,12 +42,9 @@ export function SpacesView() {
     <div className="mt-6">
       {listStatus.loading ? <ListSkeleton rows={3} label="Loading Spaces" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
-        : listed.length ? <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {listed.map((space) => <li key={space.id} className="min-w-0"><button type="button" onClick={() => navigate(`space:${space.id}`)} className="flex h-full min-h-[8.5rem] w-full min-w-0 flex-col gap-3 rounded-[1.15rem] border border-default bg-raised p-5 text-left transition-colors hover:border-strong">
-          <span className="flex min-w-0 items-center gap-3"><SpaceGlyph icon={space.icon} /><span className="min-w-0 truncate font-display text-xl text-foreground">{space.name}</span></span>
-          {space.description ? <span className="line-clamp-2 text-sm leading-6 text-muted">{space.description}</span> : null}
-          <span className="mt-auto text-xs text-subtle">Updated {updatedLabel(space.updatedAt)}</span>
-        </button></li>)}
+        : listed.length ? <ul className="grid grid-cols-1 items-end justify-items-center gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
+        {listed.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={Math.min(index, 5) * 140} /></li>)}
+        {status === 'ACTIVE' ? <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={onNewSpace} appearDelay={Math.min(listed.length, 5) * 140} /></li> : null}
       </ul> : status === 'ACTIVE'
         ? <EmptyState icon="space" title="No Spaces yet" body="Create a Space for a course, topic or project, then add notes and Library sources to it." action={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
         : <EmptyState icon="archive" title="No archived Spaces" body="Archived Spaces stay readable and can be restored any time." />}

@@ -41,6 +41,19 @@ export function continueCounts(notes: readonly NoteRecord[]): Record<ContinueFil
   return { all: notes.length, notes: notes.length, boards: 0 }
 }
 
+export type SpaceNoteLike = { id: string; title: string; updatedAt: string }
+
+/** Up to four sheets for a Space folder: the home note first, then newest first. */
+export function spaceFolderNotes<T extends SpaceNoteLike>(notes: readonly T[], homeNoteId: string | null, limit = 4): T[] {
+  return notes.slice().sort((a, b) => (a.id === homeNoteId ? -1 : b.id === homeNoteId ? 1 : Date.parse(b.updatedAt) - Date.parse(a.updatedAt))).slice(0, limit)
+}
+
+/** The mono line under a folder's name. */
+export function spaceFolderMeta(count: number | null): string {
+  if (count === null) return 'Loading…'
+  return count === 1 ? '1 note' : `${count} notes`
+}
+
 export const HOME_SPACES_LIMIT = 5
 
 /** Active Spaces for the side column, most recently changed first. */

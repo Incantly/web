@@ -4,6 +4,7 @@
 @import 'tailwindcss';
 @import 'katex/dist/katex.min.css';
 @import '../lib/document-editor/document.css';
+@import './glass-folder.css';
 
 /*
  * Color system — the only place raw colors live.
@@ -52,6 +53,27 @@
   --palette-green: #1a6b34;
   --palette-green-soft: #e7f5ec;
 
+  /*
+   * Glass folders and paper sheets (Spaces and their notes). Near-neutral greys for the folder back,
+   * the paper and the dark "+" key; the art lists are the painted marble behind a folder's glass.
+   */
+  --palette-folder-ink: #141416;
+  --palette-folder-sheet-ink: #18181b;
+  --palette-folder-back-top: #f3f3f4;
+  --palette-folder-back-bottom: #e3e3e6;
+  --palette-folder-paper-bottom: #f2f2f0;
+  --palette-folder-shade: #101218;
+  --palette-folder-key-top: #3a3a3f;
+  --palette-folder-key-mid: #121214;
+  --palette-folder-key-low: #050506;
+  --palette-folder-key-glass: #e2e2e6;
+  --palette-folder-menu: #fcfcfd;
+  --palette-art-aurora: #f4efe9, #e9c2b8, #c2433f, #2a1e2a, #22395e, #6f97c2, #e5edf4;
+  --palette-art-ember: #07090c, #16252c, #3d5f68, #1a1416, #a3201a, #ef4a2b, #ff8a5c;
+  --palette-art-dusk: #120c18, #3e2850, #8f6c9c, #2b1a24, #b3502f, #eab08a, #fbe7d2;
+  --palette-art-glacier: #f7f8fa, #d9e2ea, #9fb4c7, #e8edf2, #bccbd8, #ffffff;
+  --palette-art-verdant: #070b08, #173024, #4f7a5a, #141812, #a7843a, #e9cf87, #fbf3d6;
+
   /* Semantic roles */
   --ui-canvas: var(--palette-white);
   --ui-surface: var(--palette-soft);
@@ -81,6 +103,26 @@
   /* Primary buttons + hero side-note arrows */
   --ui-button: var(--palette-blue);
   --ui-button-hover: var(--palette-blue-deep);
+
+  /* Glass folders (Spaces) and paper sheets (notes and boards). */
+  --ui-folder-ink: var(--palette-folder-ink);
+  --ui-folder-sheet-ink: var(--palette-folder-sheet-ink);
+  --ui-folder-glass: var(--palette-white);
+  --ui-folder-back-top: var(--palette-folder-back-top);
+  --ui-folder-back-bottom: var(--palette-folder-back-bottom);
+  --ui-folder-paper: var(--palette-white);
+  --ui-folder-paper-bottom: var(--palette-folder-paper-bottom);
+  --ui-folder-shade: var(--palette-folder-shade);
+  --ui-folder-key-top: var(--palette-folder-key-top);
+  --ui-folder-key-mid: var(--palette-folder-key-mid);
+  --ui-folder-key-low: var(--palette-folder-key-low);
+  --ui-folder-key-glass: var(--palette-folder-key-glass);
+  --ui-folder-menu: var(--palette-folder-menu);
+  --ui-art-aurora: var(--palette-art-aurora);
+  --ui-art-ember: var(--palette-art-ember);
+  --ui-art-dusk: var(--palette-art-dusk);
+  --ui-art-glacier: var(--palette-art-glacier);
+  --ui-art-verdant: var(--palette-art-verdant);
 
   /* Error messages and invalid fields */
   --ui-danger: var(--palette-red);
