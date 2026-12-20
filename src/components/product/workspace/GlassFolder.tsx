@@ -3,7 +3,7 @@
 import { useId, type CSSProperties } from 'react'
 import { useGlassArt } from '@/hooks/use-glass-art'
 import { useGlassFolder } from '@/hooks/use-glass-folder'
-import { BACK_PATH, FOLDER, FRONT_HEIGHT, FRONT_PATH, fanSlot, hashString, sheetJitter, type ArtName } from './glassArtModel'
+import { BACK_MASK, BACK_PATH, FOLDER, FRONT_MASK, FRONT_HEIGHT, FRONT_PATH, fanSlot, hashString, sheetJitter, type ArtName } from './glassArtModel'
 
 export type FolderSheet = { id: string; name: string; meta?: string; onSelect: () => void }
 export type FolderMenuItem = { label: string; onSelect: () => void; danger?: boolean }
@@ -49,7 +49,7 @@ export function GlassFolder({ label, meta, art, seed = 3, sheets, action = 'more
     <div className="gf-stage" style={{ transform: `translateY(${FOLDER.top * folder.scale}px) scale(${folder.scale})` }}>
       <div className="gf-tilt">
         <div className="gf-shadow" aria-hidden="true" />
-        <div className="gf-back" style={{ clipPath: `path('${BACK_PATH}')` }} aria-hidden="true">
+        <div className="gf-back" style={{ WebkitMask: BACK_MASK, mask: BACK_MASK }} aria-hidden="true">
           {art !== 'none' ? <FolderArt art={art} seed={seed} scale={folder.scale} /> : null}
           <div className="gf-back-sheen" />
         </div>
@@ -66,7 +66,7 @@ export function GlassFolder({ label, meta, art, seed = 3, sheets, action = 'more
             </div>
           })}
         </div>
-        <div className="gf-front" style={{ clipPath: `path('${FRONT_PATH}')` }}>
+        <div className="gf-front" style={{ WebkitMask: FRONT_MASK, mask: FRONT_MASK }}>
           <div className="gf-tint" aria-hidden="true" />
           <div className="gf-spec" aria-hidden="true" />
           <svg className="gf-rim gf-front-rim" viewBox={`0 0 ${FOLDER.width} ${FRONT_HEIGHT}`} aria-hidden="true">

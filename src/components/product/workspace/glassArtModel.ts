@@ -228,6 +228,18 @@ export const BACK_PATH = 'M0 56A22 22 0 0 1 22 34L146 34C170 34 172 0 198 0L318 
 export const FRONT_PATH = `M0 22A22 22 0 0 1 22 0L118 0C144 0 146 32 172 32L318 32A22 22 0 0 1 340 54L340 ${FRONT_H - 22}A22 22 0 0 1 318 ${FRONT_H}L22 ${FRONT_H}A22 22 0 0 1 0 ${FRONT_H - 22}Z`
 export const FRONT_HEIGHT = FRONT_H
 
+/**
+ * The folder shapes as CSS mask images. A mask, not `clip-path`: inside a clipping scroll container
+ * Chrome drops `clip-path` from an element with `backdrop-filter`, and the blur shows as a full rectangle.
+ * The SVG fill is only an alpha stencil; it never shows.
+ */
+function shapeMask(width: number, height: number, d: string): string {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${width} ${height}'><path d='${d}'/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") no-repeat 0 0 / 100% 100%`
+}
+export const BACK_MASK = shapeMask(FOLDER.width, FOLDER.height, BACK_PATH)
+export const FRONT_MASK = shapeMask(FOLDER.width, FRONT_H, FRONT_PATH)
+
 /** Small per-sheet jitter so a stack looks hand-placed: x offset in px and a turn in degrees. */
 export function sheetJitter(key: string): { x: number; turn: number } {
   const random = rng(hashString(key))
