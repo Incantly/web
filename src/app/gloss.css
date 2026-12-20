@@ -137,3 +137,24 @@ dialog.gloss-panel::backdrop {
   .gf-start, .gf-start-plus { transition: none !important; }
   .gloss-btn, .gloss-key svg, .gloss-pop { transition: none !important; animation: none !important; }
 }
+
+/* Flashcard review: a card that turns over, with a short slide as the next one arrives. */
+.fc-flip { perspective: 1400px; }
+.fc-inner { display: grid; transform-style: preserve-3d; transition: transform .5s cubic-bezier(.4, .1, .2, 1); }
+.fc-inner[data-flipped="true"] { transform: rotateY(180deg); }
+.fc-face { grid-area: 1 / 1; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.fc-back { transform: rotateY(180deg); }
+.fc-slot { animation: fc-in .22s ease-out both; }
+.fc-slot[data-leaving="true"] { animation: fc-out .18s ease-in both; }
+@keyframes fc-in { from { opacity: 0; transform: translateX(1.5rem); } to { opacity: 1; transform: none; } }
+@keyframes fc-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-2rem); } }
+.fc-bar { transition: width .4s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .fc-slot, .fc-slot[data-leaving="true"] { animation: none; }
+  .fc-bar { transition: none; }
+  .fc-inner, .fc-inner[data-flipped="true"] { transform: none; transition: none; }
+  .fc-face { -webkit-backface-visibility: visible; backface-visibility: visible; transition: opacity .2s; }
+  .fc-back { transform: none; opacity: 0; pointer-events: none; }
+  .fc-inner[data-flipped="true"] .fc-back { opacity: 1; pointer-events: auto; }
+  .fc-inner[data-flipped="true"] .fc-front { opacity: 0; pointer-events: none; }
+}

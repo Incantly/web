@@ -214,6 +214,7 @@
   --color-button-hover: var(--ui-button-hover);
   --color-danger: var(--ui-danger);
   --color-danger-surface: var(--ui-danger-surface);
+  --color-path-done: var(--ui-path-done);
   --color-added: var(--ui-added);
   --color-added-surface: var(--ui-added-surface);
   --color-removed: var(--ui-removed);
