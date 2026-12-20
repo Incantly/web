@@ -1241,7 +1241,11 @@ export interface paths {
         delete: operations["ArtifactsController_remove"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Move an artifact to another Space
+         * @description Hand-added until the schema is regenerated. Owner only; `spaceId` must be one of the owner's ACTIVE Spaces, or null to take the artifact out of its Space. Another user's artifact or Space is 404.
+         */
+        patch: operations["ArtifactsController_update"];
         trace?: never;
     };
     "/v1/artifacts/{artifactId}/versions": {
@@ -5545,7 +5549,7 @@ export interface components {
             title: string;
             /** @enum {string} */
             status: "GENERATING" | "READY" | "FAILED" | "ARCHIVED";
-            spaceId?: Record<string, never> | null;
+            spaceId?: string | null;
             sourceNoteId?: Record<string, never> | null;
             currentVersion?: components["schemas"]["VersionDto"] | null;
             latestGeneration?: components["schemas"]["LatestGenerationDto"] | null;
@@ -5554,6 +5558,11 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             archivedAt?: Record<string, never> | null;
+        };
+        /** Hand-added until the schema is regenerated: `PATCH /v1/artifacts/{artifactId}` body. */
+        UpdateArtifactDto: {
+            /** @description One of the owner's ACTIVE Spaces, or null for no Space. */
+            spaceId: string | null;
         };
         ArtifactListDto: {
             items: components["schemas"]["ArtifactDto"][];
@@ -10839,6 +10848,42 @@ export interface operations {
                     "application/json": {
                         /** @enum {string} */
                         code: "ARTIFACT_NOT_FOUND";
+                    };
+                };
+            };
+        };
+    };
+    ArtifactsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateArtifactDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDto"];
+                };
+            };
+            /** @description ARTIFACT_NOT_FOUND or SPACE_NOT_FOUND (another user's artifact or Space, or a Space that is not ACTIVE). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
                     };
                 };
             };

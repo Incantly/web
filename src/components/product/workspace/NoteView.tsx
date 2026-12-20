@@ -37,6 +37,7 @@ import { useNoteSuggestions } from '@/hooks/use-note-suggestions'
 import { useHeaderFooter } from '@/hooks/use-header-footer'
 import { usePageSetup } from '@/hooks/use-page-setup'
 import { useNoteExport } from '@/hooks/use-note-export'
+import { useMakeFlashcards } from '@/hooks/use-make-flashcards'
 import { ExportDialog } from './ExportDialog'
 import { useSharing } from '@/hooks/use-sharing'
 import { useSharedNotes } from '@/hooks/use-shared-notes'
@@ -306,6 +307,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   const { activeNote, deleteNote } = useNotes()
   const { shared: sharedWithMe, leaveSharedNote } = useSharedNotes()
   const sharedGrant = sharedWithMe.find((item) => item.note.id === noteId)
+  const flashcards = useMakeFlashcards()
   const { noteSpace: space } = useSpaces()
   const { openShareDialog } = useSharing()
   const { noteId: liveNoteId, room } = useLiveCollab()
@@ -399,6 +401,8 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           ...(shared ? [{ label: 'Comments', icon: 'comment' as const, onSelect: () => setCommentsOpen(true) }] : []),
           { label: 'Page setup', icon: 'paper', onSelect: () => setPageSetupOpen(true), disabled: !session.document },
           { label: 'Export…', icon: 'upload', onSelect: noteExport.show, disabled: !editor },
+          // Decks are made from the owner's own material, so a note shared with you has no Make flashcards.
+          ...(sharedGrant ? [] : [{ label: flashcards.making ? 'Making flashcards…' : 'Make flashcards', icon: 'card' as const, onSelect: () => flashcards.makeFlashcards({ kind: 'NOTE', noteId, name: shownTitle }), disabled: !flashcards.canMake || flashcards.making }]),
           { label: 'Version history', icon: 'history', onSelect: () => setDialog('history'), disabled: session.phase !== 'ready' },
           { label: 'Import file into note', icon: 'import', onSelect: () => onImport('file'), disabled: !editable },
           { label: 'Import web page into note', icon: 'globe', onSelect: () => onImport('url'), disabled: !editable },

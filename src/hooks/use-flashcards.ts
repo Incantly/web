@@ -34,6 +34,7 @@ import {
   flashcardsApi,
   type CardType,
   type DeckGeneration,
+  type DeckPreferencesInput,
   type DeckScope,
   type DueCard,
   type DueCards,
@@ -47,8 +48,11 @@ export const flashcardsDueKey = (userId: string, deckId: string) => ['flashcards
 export const flashcardRevealKey = (userId: string, deckId: string, versionId: string, cardId: string) => ['flashcard-reveal', userId, deckId, versionId, cardId] as const
 export const flashcardGenerationKey = (userId: string, jobId: string) => ['flashcard-generation', userId, jobId] as const
 
+/** A new deck's request as posted, so "Try again" can resend it from any screen that started it. */
+export type DeckRequest = { scope: DeckScope; preferences: DeckPreferencesInput }
+
 /** A deck generation or card replacement being followed, so leaving the screen does not lose it. Memory only. */
-export type PendingGeneration = { jobId: string; deckId: string; mode: 'CREATE' | 'REGENERATE' }
+export type PendingGeneration = { jobId: string; deckId: string; mode: 'CREATE' | 'REGENERATE'; request?: DeckRequest }
 
 export type FlashcardsValue = {
   online: boolean
@@ -73,8 +77,25 @@ export function useFlashcards(): FlashcardsValue {
   return useFeatureContext(FlashcardsContext)
 }
 
+/**
+ * Posts a new deck and follows it as the pending CREATE generation, so the deck screen
+ * (`deck:new`) shows its progress. One idempotency key per press; the transport alone retries it.
+ */
+export function useStartDeck(): (request: DeckRequest) => Promise<DeckGeneration> {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const { trackGeneration } = useFlashcards()
+  return useCallback(async (request: DeckRequest) => {
+    const accepted = await flashcardsApi.generate(request.scope, request.preferences, newIdempotencyKey())
+    client.setQueryData(flashcardGenerationKey(user.id, accepted.generation.id), accepted.generation)
+    trackGeneration({ jobId: accepted.generation.id, deckId: accepted.generation.artifactId, mode: 'CREATE', request })
+    void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+    return accepted.generation
+  }, [user.id, client, trackGeneration])
+}
+
 /** The generation request as posted, kept so "Try again" resends the same body with a new key. */
-type PostedGeneration = { scope: DeckScope; preferences: ReturnType<typeof buildDeckPreferences> }
+type PostedGeneration = DeckRequest
 
 export type DeckGenerateValue = {
   online: boolean
@@ -118,7 +139,7 @@ export type DeckGenerateValue = {
 export function useDeckGenerate(): DeckGenerateValue {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
+  const { online, pending, clearGeneration } = useFlashcards()
   const { notes, status: notesStatus } = useNotes()
   const { spaces, status: spacesStatus } = useSpaces()
   const { sources, status: sourcesStatus } = useLibrary()
@@ -156,12 +177,8 @@ export function useDeckGenerate(): DeckGenerateValue {
     void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
   }, [readyDeckId, client, user.id])
 
-  const post = useCallback(async (scope: DeckScope, preferences: ReturnType<typeof buildDeckPreferences>) => {
-    // One key per Generate press, retried unchanged only by the transport itself.
-    const accepted = await flashcardsApi.generate(scope, preferences, newIdempotencyKey())
-    client.setQueryData(flashcardGenerationKey(user.id, accepted.generation.id), accepted.generation)
-    trackGeneration({ jobId: accepted.generation.id, deckId: accepted.generation.artifactId, mode: 'CREATE' })
-  }, [user.id, client, trackGeneration])
+  const startDeck = useStartDeck()
+  const post = useCallback((scope: DeckScope, preferences: DeckPreferencesInput) => startDeck({ scope, preferences }), [startDeck])
 
   const generate = useCallback(async () => {
     const selection: DeckScopeSelection = scopeKind === 'NOTE'
@@ -186,18 +203,20 @@ export function useDeckGenerate(): DeckGenerateValue {
     }
   }, [scopeKind, noteId, spaceId, sourceIds, preferences, generating, post])
 
+  // A deck started elsewhere (the Make flashcards button) carries its request on the pending generation.
+  const lastRequest = posted ?? (pending?.mode === 'CREATE' ? pending.request ?? null : null)
   const retryGenerate = useCallback(async () => {
-    if (!posted || generating) return
+    if (!lastRequest || generating) return
     setGenerating(true)
     setGenerateError(null)
     try {
-      await post(posted.scope, posted.preferences)
+      await post(lastRequest.scope, lastRequest.preferences)
     } catch (failure) {
       setGenerateError(failure)
     } finally {
       setGenerating(false)
     }
-  }, [posted, generating, post])
+  }, [lastRequest, generating, post])
 
   const setPreferences = useCallback((patch: Partial<DeckPreferencesForm>) => setPreferencesState((current) => ({ ...current, ...patch })), [])
   const toggleSourceId = useCallback((sourceId: string) => {

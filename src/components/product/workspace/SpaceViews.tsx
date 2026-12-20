@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { AppIcon } from '../AppIcon'
+import { AppIcon, type IconName } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { SpaceSourceLinkDto } from '../../../lib/api/spaces'
 import type { SourceRecord, SourceStatus, SpaceRecord } from './model'
@@ -17,6 +17,10 @@ import { useNotes } from '@/hooks/use-notes'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
+import { useMakeFlashcards } from '@/hooks/use-make-flashcards'
+import { useSpaceStudy, type SpaceStudyValue } from '@/hooks/use-space-study'
+import type { Artifact } from '../../../lib/api/artifacts'
+import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
 
@@ -88,13 +92,15 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const onCreateNote = (spaceId: string) => createNote({ spaceId })
   // The Add to Library dialog preselects the Space being shown.
   const onAddSource = () => openDialog('source')
-  const [tab, setTab] = useState<'notes' | 'sources'>('notes')
+  const [tab, setTab] = useState<'notes' | 'sources' | 'study'>('notes')
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [picking, setPicking] = useState<'note' | 'source' | null>(null)
   const actions = useSpaceActions(userId)
   const spaceNotes = useSpaceNotes(space.id)
   const spaceSources = useSpaceSources(space.id)
+  const study = useSpaceStudy(space.id)
+  const flashcards = useMakeFlashcards()
   const archived = space.status === 'ARCHIVED'
   // A Library source dragged from the sidebar can be dropped anywhere on the page; then show it landing.
   const drop = useSpaceDropTarget(archived ? undefined : (sourceId) => linkSource(space.id, sourceId), { onLinked: () => setTab('sources'), spaceName: space.name })
@@ -134,6 +140,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
             { label: 'Add existing note', icon: 'document', onSelect: () => { setTab('notes'); setPicking('note') } },
             { label: 'Add new source', icon: 'upload', onSelect: () => { setTab('sources'); onAddSource() }, disabled: atLinkLimit },
             { label: 'Link from Library', icon: 'link', onSelect: () => { setTab('sources'); setPicking('source') }, disabled: atLinkLimit },
+            { label: flashcards.making ? 'Making flashcards…' : 'Make flashcards', icon: 'card', onSelect: () => flashcards.makeFlashcards({ kind: 'SPACE', spaceId: space.id, name: space.name }), disabled: !flashcards.canMake || flashcards.making },
           ]} />}
         <ActionMenu label="Space actions" items={[
           ...(archived ? [] : [{ label: 'Edit details', icon: 'edit' as const, onSelect: () => setEditing(true) }]),
@@ -142,7 +149,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         ]} />
       </>} />
 
-    <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }]} /></div>
+    <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} /></div>
 
     {tab === 'notes' ? <section className="mt-5" aria-label="Notes in this Space">
       {spaceNotes.isPending ? <ListSkeleton rows={3} label="Loading notes" />
@@ -178,7 +185,8 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
       </ul>
         {spaceNotes.hasNextPage ? <div className="mt-4 flex justify-center"><button type="button" onClick={() => void spaceNotes.fetchNextPage()} disabled={spaceNotes.isFetchingNextPage} className={buttonSecondary}>{spaceNotes.isFetchingNextPage ? 'Loading…' : 'Load more notes'}</button></div> : null}
       </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Use New note at the top to write one here, or its arrow to move an existing note in.'} />}
-    </section> : <section className="mt-5" aria-label="Sources linked to this Space">
+    </section> : tab === 'study' ? <StudySection study={study} archived={archived} />
+    : <section className="mt-5" aria-label="Sources linked to this Space">
       {!archived && atLinkLimit ? <p role="status" className="mb-3 text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</p> : null}
       {spaceSources.isPending ? <ListSkeleton rows={3} label="Loading sources" />
         : spaceSources.isError ? <ErrorState message={apiErrorMessage(spaceSources.error)} onRetry={() => void spaceSources.refetch()} />
@@ -239,4 +247,61 @@ function LinkedSourceRow({ link, archived, onToggle, onPriority, onUnlink }: { l
       { label: 'Unlink from Space', icon: 'unlink', onSelect: onUnlink },
     ]} />}
   </li>
+}
+
+const STUDY_TONE: Record<StudyStatus['tone'], { className: string; icon: IconName }> = {
+  ready: { className: 'bg-feature-research text-accent', icon: 'checkCircle' },
+  working: { className: 'bg-surface text-muted', icon: 'clock' },
+  attention: { className: 'bg-button/15 text-button', icon: 'comment' },
+  danger: { className: 'bg-danger-surface text-danger', icon: 'alert' },
+  muted: { className: 'bg-surface text-subtle', icon: 'archive' },
+}
+
+/** The Space's roadmaps, decks, quizzes, guides and lesson plans, in the same table as Notes and Sources. */
+function StudySection({ study, archived }: { study: SpaceStudyValue; archived: boolean }) {
+  const { items, status, sort, sortBy, open, moveTargets, moveTo, archive, busyId } = study
+  // Which item the Move to Space picker is open for; local, like the other pickers on this page.
+  const [moving, setMoving] = useState<Artifact | null>(null)
+  return <section className="mt-5" aria-label="Study materials in this Space">
+    {status.loading ? <ListSkeleton rows={3} label="Loading study materials" />
+      : status.error ? <ErrorState message={apiErrorMessage(status.error)} onRetry={status.retry} />
+      : items.length ? <>
+      <div role="row" className={`${STUDY_COLUMNS} min-h-12 border-b border-default text-sm text-muted`}>
+        <SortHeader label="Name" active={sort.by === 'name'} dir={sort.dir} onClick={() => sortBy('name')} />
+        <span role="columnheader" className="hidden sm:block">Type</span>
+        <span className="hidden sm:block"><SortHeader label="Last updated" active={sort.by === 'updated'} dir={sort.dir} onClick={() => sortBy('updated')} /></span>
+        <span role="columnheader" className="hidden lg:block">Status</span>
+        <span aria-hidden="true" />
+      </div>
+      <ul className="divide-y divide-default border-b border-default">
+        {items.map((item) => {
+          const meta = studyTypeMeta(item.type)
+          const state = studyStatus(item)
+          const tone = STUDY_TONE[state.tone]
+          const chip = <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tone.className}`}><AppIcon name={tone.icon} className="size-3.5" />{state.label}</span>
+          return <li key={item.id} className={`${STUDY_COLUMNS} transition-colors hover:bg-foreground/[0.03]`}>
+            <button type="button" onClick={() => open(item)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+              <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
+              <span className="truncate text-sm font-medium text-foreground">{item.title || 'Untitled'}</span>
+              <span className="lg:hidden">{chip}</span>
+            </button>
+            <span className="hidden truncate text-sm text-muted sm:block">{meta.label}</span>
+            <span className="hidden truncate text-sm text-muted sm:block">{shortDate(item.updatedAt)}</span>
+            <span className="hidden lg:block">{chip}</span>
+            <ActionMenu label={`Actions for ${item.title || 'study item'}`} items={[
+              { label: 'Open', icon: 'chevron', onSelect: () => open(item) },
+              ...(archived ? [] : [
+                { label: 'Move to Space', icon: 'space' as const, onSelect: () => setMoving(item), disabled: busyId === item.id || moveTargets.length === 0, hint: moveTargets.length === 0 ? 'No other Spaces' : undefined },
+                { label: 'Archive', icon: 'archive' as const, onSelect: () => archive(item.id), disabled: busyId === item.id },
+              ]),
+            ]} />
+          </li>
+        })}
+      </ul>
+      {status.hasMore ? <div className="mt-4 flex justify-center"><button type="button" onClick={status.loadMore} disabled={status.loadingMore} className={buttonSecondary}>{status.loadingMore ? 'Loading…' : 'Load more'}</button></div> : null}
+    </> : <EmptyState icon="sparkles" title="Nothing to study yet" body={archived ? 'This archived Space has no study materials.' : 'Use Make flashcards in the New note menu, or ask the assistant in a note for a roadmap. They show up here.'} />}
+    <PickerDialog open={moving !== null} onClose={() => setMoving(null)} title={`Move “${moving?.title || 'study item'}”`} description="It leaves this Space and shows up in the one you pick." items={moveTargets} empty="You have no other active Spaces."
+      render={(space) => <><SpaceGlyph icon={space.icon} size="sm" /><span className="min-w-0 flex-1 truncate text-sm text-foreground">{space.name}</span></>}
+      onPick={(space) => { if (moving) moveTo(moving.id, space.id) }} />
+  </section>
 }
