@@ -52,7 +52,7 @@ function RoadmapGenerateScreen() {
 
   return <PageFrame>
     <PageHeading title="New roadmap" subtitle="Set your goal, weekly pace, and material to build a structured milestone plan."
-      actions={<button type="button" onClick={() => navigate('artifacts')} className={buttonSecondary}>All artifacts</button>} />
+      actions={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Back</button>} />
     {!online ? <div role="status" className="mt-6 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">You’re offline. Reconnect to generate a roadmap.</div> : null}
     <RoadmapGenerateForm value={value} />
   </PageFrame>
@@ -102,7 +102,7 @@ function RoadmapProgressScreen({ value }: { value: RoadmapGenerateValue }) {
     <PageHeading title="Building your roadmap" subtitle="Mapping concepts, prerequisites, and milestones from your material."
       actions={<span className="flex flex-wrap gap-2">
         <button type="button" onClick={backToForm} className={buttonSecondary}>Back to options</button>
-        <button type="button" onClick={() => navigate('artifacts')} className={buttonQuiet}>All artifacts</button>
+        <button type="button" onClick={() => navigate('home')} className={buttonQuiet}>Back</button>
       </span>} />
     <div className="mt-8">
       {generationStatus.loading ? <ListSkeleton rows={2} label="Reading generation progress" />
@@ -198,13 +198,13 @@ function RoadmapDetailScreen({ roadmapId }: { roadmapId: string }) {
 
   if (artifactStatus.loading || versionStatus.loading) {
     return <PageFrame>
-      <PageHeading title="Roadmap" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title="Roadmap" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ListSkeleton rows={4} label="Loading roadmap" /></div>
     </PageFrame>
   }
   if (artifactStatus.error || versionStatus.error || !roadmap) {
     return <PageFrame>
-      <PageHeading title={artifact?.title ?? 'Roadmap'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title={artifact?.title ?? 'Roadmap'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ErrorState message={apiErrorMessage(artifactStatus.error ?? versionStatus.error)} onRetry={versionStatus.retry} /></div>
     </PageFrame>
   }
@@ -213,7 +213,7 @@ function RoadmapDetailScreen({ roadmapId }: { roadmapId: string }) {
     <PageHeading
       title={roadmap.preferences.title || artifact?.title || 'Roadmap'}
       subtitle={`${roadmap.goal} · ${completion.done} of ${completion.total} milestones complete (${completion.percent}%)`}
-      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>}
+      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>}
     />
     {roadmap.timeline ? <p className="mt-4 text-sm text-muted">
       Schedule: {roadmap.timeline.startDate} → {roadmap.timeline.endDate} · {roadmap.timeline.totalHours}h total ({roadmap.preferences.hoursPerWeek}h/wk)

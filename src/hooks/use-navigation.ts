@@ -21,6 +21,11 @@ export type NavigationValue = {
   noteSpaceId: (noteId: string) => string | null
   navigate: (destination: WorkspaceView) => void
   openNote: (noteId: string, spaceId?: string) => void
+  /** Leaves a study item: the Space's Study tab, or Home when it has no Space. */
+  openStudy: (spaceId: string | null) => void
+  /** The Space whose Study tab should open first, until `clearStudy` is called. */
+  studySpaceId: string | null
+  clearStudy: () => void
   /** Opens the Library with a Source's drawer; `null` closes the drawer. */
   openSource: (sourceId: string | null) => void
   openSourceId: string | null
@@ -58,6 +63,7 @@ export function useNavigationState(): NavigationValue {
   const [initial] = useState(() => viewFromSearch(window.location.search))
   const [view, setView] = useState<WorkspaceView>(initial.view)
   const [noteContext, setNoteContext] = useState<NoteContext>(() => noteContextFor(initial))
+  const [studySpaceId, setStudySpaceId] = useState<string | null>(null)
   const [openSourceId, setOpenSourceId] = useState<string | null>(null)
   const [focusBlock, setFocusBlock] = useState<FocusBlock | null>(null)
   const [focusThread, setFocusThread] = useState<FocusThread | null>(() => threadFor(window.location.search, initial.view))
@@ -86,6 +92,11 @@ export function useNavigationState(): NavigationValue {
     setNoteContext(spaceId ? { noteId, spaceId } : null)
     navigate(`note:${noteId}`)
   }, [navigate])
+  const openStudy = useCallback((spaceId: string | null) => {
+    setStudySpaceId(spaceId)
+    navigate(spaceId ? `space:${spaceId}` : 'home')
+  }, [navigate])
+  const clearStudy = useCallback(() => setStudySpaceId(null), [])
   const openSource = useCallback((sourceId: string | null) => {
     setOpenSourceId(sourceId)
     if (sourceId && view !== 'library') navigate('library')
@@ -103,6 +114,9 @@ export function useNavigationState(): NavigationValue {
     noteSpaceId: (noteId) => (noteContext?.noteId === noteId ? noteContext.spaceId : null),
     navigate,
     openNote,
+    openStudy,
+    studySpaceId,
+    clearStudy,
     openSource,
     openSourceId,
     focusBlock,
@@ -115,7 +129,7 @@ export function useNavigationState(): NavigationValue {
       },
       openSource: (sourceId) => openSource(sourceId),
     },
-  }), [view, activeNoteId, activeSpaceId, noteContext, navigate, openNote, openSource, openSourceId, focusBlock, focusThread, openThread])
+  }), [view, activeNoteId, activeSpaceId, noteContext, navigate, openNote, openStudy, studySpaceId, clearStudy, openSource, openSourceId, focusBlock, focusThread, openThread])
 }
 
 /** The current page, URL sync, and opening notes and Sources. Must be used inside `WorkspaceProviders`. */

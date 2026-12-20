@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { SpaceSourceLinkDto } from '../../../lib/api/spaces'
@@ -85,14 +85,15 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const userId = currentUser.id
   const { notes, createNote } = useNotes()
   const { sources } = useLibrary()
-  const { navigate, openNote: onOpenNote } = useNavigation()
+  const { navigate, openNote: onOpenNote, studySpaceId, clearStudy } = useNavigation()
   const noteIntent = useNoteIntent()
   const { openDialog } = useWorkspaceUI()
   const { linkSource } = useSpaces()
   const onCreateNote = (spaceId: string) => createNote({ spaceId })
   // The Add to Library dialog preselects the Space being shown.
   const onAddSource = () => openDialog('source')
-  const [tab, setTab] = useState<'notes' | 'sources' | 'study'>('notes')
+  const [tab, setTab] = useState<'notes' | 'sources' | 'study'>(studySpaceId === space.id ? 'study' : 'notes')
+  useEffect(() => { clearStudy() }, [clearStudy])
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [picking, setPicking] = useState<'note' | 'source' | null>(null)

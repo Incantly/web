@@ -1,5 +1,6 @@
 'use client'
 
+import { artifactSpaceId } from '@/components/product/assistant/studyCardModel'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
@@ -339,7 +340,7 @@ export type RoadmapDetailValue = {
 export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const { navigate } = useNavigation()
+  const { openStudy } = useNavigation()
   const { online, pending, trackGeneration, clearGeneration } = useRoadmaps()
 
   const artifactQuery = useQuery({
@@ -458,7 +459,7 @@ export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
   }, [selectedVersionId, replanMachine, replanHours, replanDeadline, roadmapId, retainedIds, client, user.id, trackGeneration])
 
   const clearProgressError = useCallback(() => progressMachine.dispatch({ type: 'CLEAR' }), [progressMachine.dispatch])
-  const backToArtifacts = useCallback(() => navigate('artifacts'), [navigate])
+  const backToArtifacts = useCallback(() => openStudy(artifactSpaceId(artifactQuery.data, null)), [openStudy, artifactQuery.data])
 
   return useMemo<RoadmapDetailValue>(() => ({
     online,

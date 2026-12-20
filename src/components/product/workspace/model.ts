@@ -12,7 +12,6 @@ export type WorkspaceView =
   | 'spaces'
   | 'library'
   | 'trash'
-  | 'artifacts'
   | `space:${string}`
   | `note:${string}`
   | `quiz:${string}`
