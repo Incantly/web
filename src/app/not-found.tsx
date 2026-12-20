@@ -46,10 +46,10 @@ export default function NotFound() {
         </p>
 
         <div className="mt-8 flex w-full max-w-[22rem] flex-col gap-3 sm:w-auto sm:max-w-none sm:flex-row">
-          <Link className="inline-flex min-h-12 min-w-[10.25rem] items-center justify-center rounded-[0.5625rem] bg-button px-5 text-[0.875rem] font-semibold text-inverse no-underline transition-[background-color,transform] duration-[180ms] hover:-translate-y-0.5 hover:bg-button-hover focus-visible:-translate-y-0.5 focus-visible:bg-button-hover motion-reduce:hover:translate-y-0 motion-reduce:focus-visible:translate-y-0" href="/">
+          <Link className="gloss-btn gloss-btn--fill inline-flex min-h-12 min-w-[10.25rem] items-center justify-center rounded-[0.5625rem] bg-button px-5 text-[0.875rem] font-semibold text-inverse no-underline transition-[background-color,transform] duration-[180ms] hover:-translate-y-0.5 hover:bg-button-hover focus-visible:-translate-y-0.5 focus-visible:bg-button-hover motion-reduce:hover:translate-y-0 motion-reduce:focus-visible:translate-y-0" href="/">
             Back to home
           </Link>
-          <Link className="inline-flex min-h-12 min-w-[10.25rem] items-center justify-center rounded-[0.5625rem] border border-default bg-canvas px-5 text-[0.875rem] font-semibold text-foreground no-underline transition-[background-color,border-color] duration-[180ms] hover:border-strong hover:bg-surface focus-visible:border-strong focus-visible:bg-surface" href="/workspace">
+          <Link className="gloss-btn gloss-btn--light inline-flex min-h-12 min-w-[10.25rem] items-center justify-center rounded-[0.5625rem] border border-default bg-canvas px-5 text-[0.875rem] font-semibold text-foreground no-underline transition-[background-color,border-color] duration-[180ms] hover:border-strong hover:bg-surface focus-visible:border-strong focus-visible:bg-surface" href="/workspace">
             Open workspace
           </Link>
         </div>

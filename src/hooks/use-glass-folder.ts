@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { FOLDER } from '@/components/product/workspace/glassArtModel'
+import { FOLDER, FOLDER_SCALE } from '@/components/product/workspace/glassArtModel'
 
 /** Writes the pointer position (-1..1 on each axis) into --gf-px / --gf-py, once per frame. Touch is ignored. */
 export function usePointerTilt<T extends HTMLElement>(ref: RefObject<T | null>) {
@@ -38,7 +38,7 @@ export function usePointerTilt<T extends HTMLElement>(ref: RefObject<T | null>) 
 
 /**
  * A glass folder's behaviour: open and closed, the ··· menu, the entrance when it scrolls into view,
- * the pointer tilt, and the scale that fits the 340px stage into the width it is given.
+ * the pointer tilt, and the scale that fits the 340px stage into the width it is given (at most 80%).
  */
 export function useGlassFolder({ appearDelay = 0 }: { appearDelay?: number } = {}) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -49,7 +49,7 @@ export function useGlassFolder({ appearDelay = 0 }: { appearDelay?: number } = {
   const [open, setOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [entered, setEntered] = useState(false)
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useState(FOLDER_SCALE)
 
   usePointerTilt(rootRef)
 
@@ -57,7 +57,7 @@ export function useGlassFolder({ appearDelay = 0 }: { appearDelay?: number } = {
   useEffect(() => {
     const el = rootRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => setScale(Math.min(1, entry.contentRect.width / FOLDER.width) || 1))
+    const observer = new ResizeObserver(([entry]) => setScale(Math.min(FOLDER_SCALE, entry.contentRect.width / FOLDER.width) || FOLDER_SCALE))
     observer.observe(el)
     return () => observer.disconnect()
   }, [])

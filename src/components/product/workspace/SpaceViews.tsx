@@ -42,7 +42,7 @@ export function SpacesView() {
     <div className="mt-6">
       {listStatus.loading ? <ListSkeleton rows={3} label="Loading Spaces" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
-        : listed.length ? <ul className="grid grid-cols-1 items-end justify-items-center gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
+        : listed.length ? <ul className="grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {listed.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={Math.min(index, 5) * 140} /></li>)}
         {status === 'ACTIVE' ? <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={onNewSpace} appearDelay={Math.min(listed.length, 5) * 140} /></li> : null}
       </ul> : status === 'ACTIVE'

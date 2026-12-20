@@ -14,7 +14,10 @@ import { DeleteAccountControl, ProfileNameControl } from './AccountSettingsContr
 import { BillingMessage, CancelPlanButton, ManageBillingButton, MarketingEmailToggle, PlanLink, RefundButton, ResumePlanButton, UsageValue } from './BillingControls'
 import { formatAiAllowanceStatus } from './entitlementsModel'
 import { CollaborationEmailToggle, NoteEmailToggle, ThreadEmailToggle } from './NotificationsSettings'
-import { iconButton } from './ui'
+import { buttonSecondary, iconButton } from './ui'
+import { useNavigation } from '@/hooks/use-navigation'
+import { useTrash } from '@/hooks/use-trash'
+import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 
 type Row = { id: string; label: string; description?: string; keywords?: string; control: ReactNode }
 type Section = { id: string; label: string; icon: IconName; rows: Row[]; lead?: ReactNode }
@@ -41,6 +44,13 @@ function resetTime(iso: string) {
   return Number.isNaN(date.getTime()) ? null : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
+/** Closes Settings and opens the Trash page. */
+function OpenTrashButton() {
+  const { navigate } = useNavigation()
+  const { closeSettings } = useWorkspaceUI()
+  return <button type="button" onClick={() => { closeSettings(); navigate('trash') }} className={buttonSecondary}>Open Trash</button>
+}
+
 function useSections(): Section[] {
   const user = useCurrentUser()
   const { allowance } = useAssistant()
@@ -48,6 +58,7 @@ function useSections(): Section[] {
   const entitlements = useEntitlements()
   const notifications = useNotifications()
   const profile = useUserProfile()
+  const { trashed } = useTrash()
   const resets = allowance.data ? resetTime(allowance.data.resetsAt) : null
   const allowanceValue = allowance.isPending ? 'Checking…'
     : allowance.data ? formatAiAllowanceStatus(allowance.data)
@@ -106,6 +117,11 @@ function useSections(): Section[] {
                 })),
               ]
               : [{ id: 'scopes-empty', label: 'Muted notes and threads', description: 'Nothing muted. Mute a note from its Note actions menu, or a thread from the comments panel.', keywords: 'email mute', control: <Value>None</Value> }]),
+      ],
+    },
+    {
+      id: 'trash', label: 'Trash', icon: 'trash', rows: [
+        { id: 'trash-open', label: 'Deleted notes', description: `${trashed.length ? `${trashed.length} ${trashed.length === 1 ? 'note' : 'notes'} in Trash. ` : ''}Deleted notes stay for 30 days, then they’re removed for good.`, keywords: 'deleted restore bin recycle', control: <OpenTrashButton /> },
       ],
     },
     {

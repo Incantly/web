@@ -22,6 +22,7 @@ export function useHome() {
   const items = useMemo(() => continueItems(notes, filter), [notes, filter])
   const counts = useMemo(() => continueCounts(notes), [notes])
   const topSpaces = useMemo(() => homeSpaces(spaces), [spaces])
+  const spacesTotal = useMemo(() => spaces.filter((space) => space.status === 'ACTIVE').length, [spaces])
   const tabs = useMemo(() => CONTINUE_TABS.map((tab) => ({ ...tab, count: counts[tab.id] })), [counts])
 
   function start(action: StartAction) {
@@ -30,5 +31,5 @@ export function useHome() {
     // Notebook and whiteboard open the board once it is wired in.
   }
 
-  return { startItems: START_ITEMS, start, filter, setFilter, tabs, items, topSpaces, newSpace: () => openDialog('space') }
+  return { startItems: START_ITEMS, start, filter, setFilter, tabs, items, topSpaces, spacesTotal, notesTotal: notes.length, newSpace: () => openDialog('space') }
 }

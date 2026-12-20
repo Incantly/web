@@ -233,6 +233,8 @@ export function createArtJob(width: number, height: number, recipe: ArtRecipe, p
 
 /** Folder geometry (stage units). The back has the tab on the right; the front glass on the left. */
 export const FOLDER = { width: 340, height: 272, top: 54, frontTop: 74, sheetWidth: 272, sheetHeight: 184, maxSheets: 4 } as const
+/** Folders draw at 80% of the stage size, 272px wide at most. */
+export const FOLDER_SCALE = 0.8
 const FRONT_H = FOLDER.height - FOLDER.frontTop
 // The back stops at y 236, well above the front glass's rounded bottom corners (y 250 to 272), so no
 // edge of it can show under the glass when the folder leans or tilts.

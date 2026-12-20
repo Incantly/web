@@ -33,7 +33,8 @@ const metadataQuery = (userId: string, noteId: string) => ({
   meta: { silentErrors: true },
 })
 
-const checkpointQuery = (userId: string, noteId: string) => ({
+/** The head checkpoint read, shared with note opens so a card preview and an open fetch it once. */
+export const checkpointQuery = (userId: string, noteId: string) => ({
   queryKey: noteCheckpointKey(userId, noteId),
   queryFn: ({ signal }: { signal: AbortSignal }): Promise<CachedCheckpoint> => notesApi.checkpoint(noteId, signal),
   gcTime: NOTE_OPEN_GC_MS,

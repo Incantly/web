@@ -20,7 +20,7 @@
   position: relative;
   display: block;
   width: 100%;
-  max-width: 340px;
+  max-width: 272px;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   isolation: isolate;
@@ -319,85 +319,62 @@ canvas.gf-art[data-ready] { opacity: 1; filter: none; }
 .gf-root[data-entered] .gf-sheet { transition-delay: calc(var(--gf-depth) * 40ms), 0s, calc(.18s + var(--gf-depth) * 90ms), calc(.18s + var(--gf-depth) * 90ms); }
 .gf-root[data-entered] .gf-front { transition-delay: 0s, .42s, .42s; }
 
-/* ---- a lone file card (a note or a board outside a folder) ------------------ */
-.gf-file {
-  --gf-px: 0;
-  --gf-py: 0;
+/* ---- a file tile (a note or a board), Drive-like: frame, header, white page --- */
+.gf-tile {
   --gf-ease: cubic-bezier(.2, .8, .2, 1);
   --gf-spring: cubic-bezier(.34, 1.36, .5, 1);
-  position: relative;
-  display: block;
-  perspective: 1000px;
-  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px 4px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--ui-folder-back-top) 0%, color-mix(in srgb, var(--ui-folder-back-bottom) 70%, var(--ui-folder-back-top)) 100%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 90%, transparent),
+    0 0 0 .5px color-mix(in srgb, var(--ui-folder-shade) 8%, transparent);
+  transition: transform .6s var(--gf-spring), box-shadow .4s var(--gf-ease);
 }
-.gf-file-shadow {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  bottom: -4px;
-  height: 36px;
-  border-radius: 30px;
-  background: color-mix(in srgb, var(--ui-folder-shade) 22%, transparent);
-  filter: blur(16px);
-  opacity: .6;
-  transform: translateX(calc(var(--gf-px) * -6px));
-  transition: opacity .5s var(--gf-ease), transform .7s var(--gf-ease);
-  pointer-events: none;
+.gf-tile:hover, .gf-tile:focus-within {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 90%, transparent),
+    0 0 0 .5px color-mix(in srgb, var(--ui-folder-shade) 10%, transparent),
+    0 18px 34px -16px color-mix(in srgb, var(--ui-folder-shade) 34%, transparent);
 }
-.gf-file-paper {
-  all: unset;
-  box-sizing: border-box;
+.gf-tile-hit { all: unset; position: absolute; inset: 0; z-index: 1; border-radius: inherit; cursor: pointer; }
+.gf-tile-hit:focus-visible { outline: 2px solid var(--ui-button); outline-offset: 2px; }
+.gf-tile-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 7px;
+  color: var(--ui-folder-glass);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ui-button) 80%, var(--ui-folder-glass)) 0%, var(--ui-button) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 35%, transparent), 0 2px 4px -2px color-mix(in srgb, var(--ui-folder-shade) 40%, transparent);
+}
+.gf-tile-page {
   position: relative;
-  display: block;
-  width: 100%;
-  aspect-ratio: 272 / 184;
-  border-radius: 16px;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
   overflow: hidden;
-  cursor: pointer;
   background: linear-gradient(180deg, var(--ui-folder-paper) 0%, var(--ui-folder-paper-bottom) 100%);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 90%, transparent),
-    0 0 0 .5px color-mix(in srgb, var(--ui-folder-shade) 14%, transparent),
-    0 10px 26px -10px color-mix(in srgb, var(--ui-folder-shade) 24%, transparent);
-  transform-origin: 50% 100%;
-  transform: rotateX(calc(var(--gf-py) * -4deg)) rotateY(calc(var(--gf-px) * 5deg));
-  transition: transform .75s var(--gf-spring), box-shadow .4s var(--gf-ease);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ui-folder-shade) 10%, transparent);
+  transition: transform .6s var(--gf-spring), box-shadow .4s var(--gf-ease);
 }
-.gf-file:hover .gf-file-paper,
-.gf-file:focus-within .gf-file-paper {
-  transform: translateY(-10px) rotate(-1deg) rotateX(calc(var(--gf-py) * -4deg)) rotateY(calc(var(--gf-px) * 5deg));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 90%, transparent),
-    0 0 0 .5px color-mix(in srgb, var(--ui-folder-shade) 14%, transparent),
-    0 26px 44px -14px color-mix(in srgb, var(--ui-folder-shade) 40%, transparent);
+.gf-tile:hover .gf-tile-page, .gf-tile:focus-within .gf-tile-page {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--ui-folder-shade) 10%, transparent), 0 10px 20px -12px color-mix(in srgb, var(--ui-folder-shade) 30%, transparent);
 }
-.gf-file:hover .gf-file-shadow, .gf-file:focus-within .gf-file-shadow { opacity: .3; }
-.gf-file-paper:active { transform: translateY(-4px) scale(.985); transition-duration: .15s; }
-.gf-file-paper:focus-visible { outline: 2px solid var(--ui-button); outline-offset: 3px; }
-.gf-file-paper .gf-sheet-name { font-size: 13.5px; }
-.gf-file-paper .gf-lines { top: 44px; }
-.gf-file-kind {
-  position: absolute;
-  left: 14px;
-  bottom: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10px;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--ui-folder-sheet-ink) 55%, transparent);
-}
-.gf-file-actions { position: absolute; right: 6px; bottom: 4px; z-index: 2; transition: transform .75s var(--gf-spring); }
-.gf-file:hover .gf-file-actions, .gf-file:focus-within .gf-file-actions { transform: translateY(-10px); }
 
 @media (prefers-reduced-motion: reduce) {
   .gf-root *, .gf-root *::before, .gf-root *::after,
-  .gf-file *, .gf-file *::before, .gf-file *::after {
+  .gf-tile, .gf-tile * {
     transition-duration: 0s !important;
     transition-delay: 0s !important;
     animation: none !important;
   }
-  .gf-tilt, .gf-file-paper { transform: none; }
+  .gf-tilt { transform: none; }
+  .gf-tile, .gf-tile-page { transform: none !important; }
 }

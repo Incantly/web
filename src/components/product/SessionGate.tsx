@@ -51,7 +51,7 @@ export function SessionGate({ children }: { children: ReactNode }) {
       <div className="max-w-sm text-center">
         <p className="font-display text-2xl text-foreground">We couldn’t load your workspace.</p>
         <p className="mt-2 text-sm text-muted">Check your connection, then try again.</p>
-        <button type="button" onClick={() => { void session.refetch() }} className="mt-6 min-h-11 rounded-xl bg-button px-5 text-sm font-semibold text-inverse hover:bg-button-hover">Try again</button>
+        <button type="button" onClick={() => { void session.refetch() }} className="gloss-btn gloss-btn--fill mt-6 min-h-11 rounded-xl bg-button px-5 text-sm font-semibold text-inverse hover:bg-button-hover">Try again</button>
       </div>
     </GateScreen>
   }

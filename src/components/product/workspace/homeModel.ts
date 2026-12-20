@@ -21,7 +21,9 @@ export type ContinueFilter = 'all' | 'notes' | 'boards'
 
 export type ContinueItem = { id: string; kind: WorkKind; title: string; updatedAt: number; spaceId: string | null; shared: boolean }
 
-export const CONTINUE_LIMIT = 6
+/** Home shows this many of each; "See all" appears only when there are more. */
+export const HOME_LIMIT = 3
+export const CONTINUE_LIMIT = HOME_LIMIT
 
 export const KIND_LABEL: Record<WorkKind, string> = { note: 'Note', notebook: 'Notebook', whiteboard: 'Whiteboard' }
 export const KIND_ICON: Record<WorkKind, IconName> = { note: 'document', notebook: 'journal', whiteboard: 'board' }
@@ -54,7 +56,12 @@ export function spaceFolderMeta(count: number | null): string {
   return count === 1 ? '1 note' : `${count} notes`
 }
 
-export const HOME_SPACES_LIMIT = 5
+export const HOME_SPACES_LIMIT = HOME_LIMIT
+
+/** "See all" shows only when the full list is longer than what home shows. */
+export function showSeeAll(total: number, limit = HOME_LIMIT): boolean {
+  return total > limit
+}
 
 /** Active Spaces for the side column, most recently changed first. */
 export function homeSpaces(spaces: readonly SpaceRecord[], limit = HOME_SPACES_LIMIT): SpaceRecord[] {

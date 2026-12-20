@@ -133,7 +133,6 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       <RailItem icon="share" label="Shared with me" collapsed={collapsed} active={view === 'shared'} onClick={() => navigate('shared')} />
       <RailItem icon="inbox" label="Invitations" collapsed={collapsed} active={view === 'invitations'} onClick={() => navigate('invitations')} />
       <RailItem icon="card" label="Quizzes & decks" collapsed={collapsed} active={view === 'artifacts' || view.startsWith('artifact:') || view.startsWith('quiz:') || view.startsWith('deck:')} onClick={() => navigate('artifacts')} />
-      <RailItem icon="trash" label="Trash" collapsed={collapsed} active={view === 'trash'} onClick={() => navigate('trash')} />
     </nav>
 
     <Section id="sidebar-spaces" icon="space" title="Spaces" addLabel="New Space" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} onAdd={() => onNew('space')} active={view === 'spaces'}>
@@ -147,7 +146,7 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label={`${librarySources.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('library')} /> : null}
     </Section>
 
-    <div className="mt-auto border-t border-default pt-2">
+    <div className="mt-auto pt-2">
       {plan?.onUpgrade ? <button type="button" onClick={plan.onUpgrade} title={collapsed ? 'Upgrade' : undefined} aria-label={collapsed ? 'Upgrade your plan' : undefined}
         className={`mb-1.5 flex min-h-11 items-center gap-2 overflow-hidden whitespace-nowrap rounded-[0.625rem] bg-button px-[0.6875rem] text-sm font-semibold text-inverse transition-[width,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-button-hover focus-visible:bg-button-hover motion-reduce:transition-none ${collapsed ? 'w-10' : 'w-full justify-center'}`}>
         <AppIcon name="sparkles" className="size-[1.125rem] shrink-0" /><span className={`${fade} ${collapsed ? 'sr-only' : ''}`}>Upgrade</span>
