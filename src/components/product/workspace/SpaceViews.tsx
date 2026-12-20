@@ -17,7 +17,7 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
-import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, SplitButton, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 export function updatedLabel(time: number) {
@@ -103,7 +103,8 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     </div> : null}
     <PageHeading eyebrow="Space" icon={<SpaceGlyph icon={space.icon} size="heading" />} title={space.name} subtitle={space.description ?? undefined}
       actions={<>
-        {archived ? null : <button type="button" onClick={() => onCreateNote(space.id)} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New note</button>}
+        {archived ? null : <SplitButton label="New note" icon="plus" onClick={() => onCreateNote(space.id)} menuLabel="More ways to add a note"
+          items={[{ label: 'Add existing note', icon: 'document', onSelect: () => { setTab('notes'); setPicking('note') } }]} />}
         <ActionMenu label="Space actions" items={[
           ...(archived ? [] : [{ label: 'Edit details', icon: 'edit' as const, onSelect: () => setEditing(true) }]),
           archived ? { label: 'Restore Space', icon: 'restore', onSelect: () => actions.restore.mutate(space.id), disabled: busy } : { label: 'Archive Space', icon: 'archive', onSelect: () => actions.archive.mutate(space.id), disabled: busy },
@@ -114,7 +115,6 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }]} /></div>
 
     {tab === 'notes' ? <section className="mt-5" aria-label="Notes in this Space">
-      {archived || spaceNotes.isPending || spaceNotes.isError || !listedNotes.length ? null : <div className="mb-3 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setPicking('note')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Add existing note</button></div>}
       {spaceNotes.isPending ? <ListSkeleton rows={3} label="Loading notes" />
         : spaceNotes.isError ? <ErrorState message={apiErrorMessage(spaceNotes.error)} onRetry={() => void spaceNotes.refetch()} />
         : listedNotes.length ? <><ul className="divide-y divide-default border-y border-default">
@@ -135,7 +135,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         })}
       </ul>
         {spaceNotes.hasNextPage ? <div className="mt-4 flex justify-center"><button type="button" onClick={() => void spaceNotes.fetchNextPage()} disabled={spaceNotes.isFetchingNextPage} className={buttonSecondary}>{spaceNotes.isFetchingNextPage ? 'Loading…' : 'Load more notes'}</button></div> : null}
-      </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Write a new note here, or move an existing note in.'} action={archived ? undefined : <><button type="button" onClick={() => onCreateNote(space.id)} className={buttonPrimary}>New note</button><button type="button" onClick={() => setPicking('note')} className={buttonSecondary}>Add existing note</button></>} />}
+      </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Write a new note here, or move an existing note in.'} action={archived ? undefined : <SplitButton label="New note" icon="plus" onClick={() => onCreateNote(space.id)} menuLabel="More ways to add a note" items={[{ label: 'Add existing note', icon: 'document', onSelect: () => setPicking('note') }]} />} />}
     </section> : <section className="mt-5" aria-label="Sources linked to this Space">
       {archived || spaceSources.isPending || spaceSources.isError || !links.length ? null : <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
         {atLinkLimit ? <span role="status" className="mr-auto text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</span> : null}

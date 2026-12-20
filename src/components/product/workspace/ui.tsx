@@ -195,6 +195,38 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
   </div>
 }
 
+/**
+ * A primary button with a small arrow half on its right end that opens more ways to do the same
+ * thing (e.g. "New note" ▾ "Add existing note"). The menu is the glossy panel used everywhere.
+ */
+export function SplitButton({ label, icon, onClick, menuLabel, items }: { label: string; icon?: IconName; onClick: () => void; menuLabel: string; items: { label: string; icon?: IconName; onSelect: () => void; disabled?: boolean }[] }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) => { if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false }
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape' && ref.current?.open) { ref.current.open = false; ref.current.querySelector('summary')?.focus() } }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
+  }, [])
+  const half = 'gloss-btn gloss-btn--fill inline-flex min-h-11 items-center justify-center bg-button text-sm font-semibold text-inverse hover:bg-button-hover'
+  return <div className="relative inline-flex">
+    <button type="button" onClick={onClick} className={`${half} gap-2 rounded-l-xl rounded-r-none pl-4 pr-3.5`}>{icon ? <AppIcon name={icon} className="size-4" /> : null}{label}</button>
+    <details ref={ref} className="group">
+      <summary aria-label={menuLabel} className={`${half} w-10 cursor-pointer list-none rounded-l-none rounded-r-xl border-l border-inverse/25 [&::-webkit-details-marker]:hidden`}>
+        <AppIcon name="chevron" className="size-4 rotate-90 transition-transform group-open:-rotate-90" />
+      </summary>
+      <ul className="gloss-panel gloss-pop absolute right-0 top-full z-30 mt-1.5 w-56 max-w-[calc(100vw-1rem)] rounded-2xl p-1.5">
+        {items.map((item) => <li key={item.label}>
+          <button type="button" disabled={item.disabled} onClick={() => { if (ref.current) ref.current.open = false; item.onSelect() }}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-sm text-foreground transition-colors hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50">
+            {item.icon ? <AppIcon name={item.icon} className="size-4 shrink-0" /> : null}<span className="min-w-0 flex-1 truncate">{item.label}</span>
+          </button>
+        </li>)}
+      </ul>
+    </details>
+  </div>
+}
+
 /** A simple dropdown menu of actions anchored to a trigger. */
 export function ActionMenu({ label, items, align = 'right' }: { label: string; items: { label: string; icon?: IconName; onSelect: () => void; destructive?: boolean; disabled?: boolean; hint?: string }[]; align?: 'left' | 'right' }) {
   const ref = useRef<HTMLDetailsElement>(null)
