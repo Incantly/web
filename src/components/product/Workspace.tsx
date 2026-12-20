@@ -20,7 +20,7 @@ import { QuizView } from './workspace/QuizViews'
 import { SharedLinkRoute } from './workspace/SharedLinkView'
 import { showsSharedLink } from './workspace/sharedLinkModel'
 import { SpaceView, SpacesView } from './workspace/SpaceViews'
-import { SharedWithMeView, TrashView } from './workspace/TrashViews'
+import { SharedWithMeView, TrashRedirect } from './workspace/TrashViews'
 import { useAbandonedUploadCleanup } from './workspace/useAssets'
 import { EmptyState, PageFrame, TopBar, buttonSecondary } from './workspace/ui'
 import { HomeView, NotesView } from './workspace/views'
@@ -104,7 +104,7 @@ function Page() {
   if (view === 'invitations') return <InvitationsView />
   if (view === 'spaces') return <SpacesView />
   if (view === 'library') return <LibraryView />
-  if (view === 'trash') return <TrashView />
+  if (view === 'trash') return <TrashRedirect />
   if (view === 'artifacts') return <ArtifactsView />
   if (view.startsWith('quiz:')) return <QuizView key={view} quizId={view.slice(5)} />
   if (view.startsWith('deck:')) return <DeckView key={view} deckId={view.slice(5)} />

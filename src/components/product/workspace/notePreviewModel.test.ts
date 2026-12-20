@@ -20,6 +20,10 @@ describe('previewLines', () => {
       { kind: 'item', text: 'Lecture I' },
     ])
   })
+  it('shows a live figure as a figure line with its title', () => {
+    expect(previewLines({ content: [{ type: 'figure', attrs: { figureId: 'f', title: 'Pendulum' } }, { type: 'figure', attrs: {} }] }))
+      .toEqual([{ kind: 'figure', text: 'Pendulum' }, { kind: 'figure', text: 'Figure' }])
+  })
   it('stops at the limit and tolerates unknown shapes', () => {
     expect(previewLines(doc, 1)).toHaveLength(1)
     expect(previewLines(null)).toEqual([])

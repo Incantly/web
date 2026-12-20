@@ -1,6 +1,6 @@
 'use client'
 
-import { useReducer } from 'react'
+import { useEffect, useReducer } from 'react'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { SharedWithMeItemDto } from '@/lib/api/notes'
@@ -9,34 +9,37 @@ import { useNoteIntent } from '@/hooks/use-note-prefetch'
 import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useSharing } from '@/hooks/use-sharing'
 import { useTrash } from '@/hooks/use-trash'
+import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { updatedLabel } from './SpaceViews'
 import { confirmTargetReducer, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle, trashDeletedCopy, trashPurgeCopy } from './trashModel'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonSecondary } from './ui'
 
-export function TrashView() {
+/** The Trash list, shown inside Settings: deleted notes with Restore, and a way back to a restored one. */
+export function TrashList() {
   const { trashed, status: trashStatus, restoringId, restoreNote, restoreError, clearRestoreError, restored, clearRestored } = useTrash()
   const { openNote } = useNavigation()
-  return <PageFrame>
-    <PageHeading title="Trash" subtitle="Deleted notes stay here for 30 days, then they’re permanently deleted. Restoring brings a note — and its sharing — back." />
-    {restored ? <div role="status" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-foreground">
+  const { closeSettings } = useWorkspaceUI()
+  return <div className="mt-1">
+    <p className="text-sm leading-6 text-muted">Deleted notes stay here for 30 days, then they’re removed for good. Restoring brings a note, and its sharing, back.</p>
+    {restored ? <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-foreground/[0.04] px-4 py-3 text-sm text-foreground">
       <span className="flex min-w-0 items-center gap-2"><AppIcon name="checkCircle" className="size-4 shrink-0 text-muted" /><span className="truncate">“{restored.title || 'Untitled note'}” is back in your notes.</span></span>
       <span className="flex gap-2">
-        <button type="button" onClick={() => openNote(restored.id)} className={buttonPrimary}>Open note</button>
+        <button type="button" onClick={() => { closeSettings(); openNote(restored.id) }} className={buttonPrimary}>Open note</button>
         <button type="button" onClick={clearRestored} className={buttonSecondary}>Dismiss</button>
       </span>
     </div> : null}
-    {restoreError ? <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
+    {restoreError ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1 basis-48">{apiErrorMessage(restoreError)}</span>
       <button type="button" onClick={clearRestoreError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
     </div> : null}
-    <div className="mt-8">
-      {trashStatus.loading ? <ListSkeleton rows={6} label="Loading trash" />
+    <div className="mt-4">
+      {trashStatus.loading ? <ListSkeleton rows={4} label="Loading trash" />
         : trashStatus.error ? <ErrorState message={apiErrorMessage(trashStatus.error)} onRetry={trashStatus.retry} />
-        : trashed.length ? <><ul className="divide-y divide-default border-y border-default">
+        : trashed.length ? <><ul className="divide-y divide-default">
         {trashed.map((note) => {
           const restoring = restoringId === note.id
           return <li key={note.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name="trash" className="size-4" /></span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-foreground/[0.05] text-muted"><AppIcon name="document" className="size-4" /></span>
             <span className="min-w-0 flex-1 basis-48"><span className="block truncate text-sm font-medium text-foreground">{note.title || 'Untitled note'}</span>
               <span className="mt-0.5 block truncate text-xs text-muted">{trashDeletedCopy(note.deletedAt)} · {trashPurgeCopy(note.purgeAt)}</span></span>
             <button type="button" onClick={() => void restoreNote(note.id)} disabled={restoring || restoringId !== null} className={buttonSecondary} aria-label={restoring ? `Restoring ${note.title || 'note'}` : `Restore ${note.title || 'note'}`}>
@@ -48,7 +51,18 @@ export function TrashView() {
         {trashStatus.hasMore ? <div className="mt-4 flex justify-center"><button type="button" onClick={trashStatus.loadMore} disabled={trashStatus.loadingMore} className={buttonSecondary}>{trashStatus.loadingMore ? 'Loading…' : 'Load more'}</button></div> : null}
       </> : <EmptyState icon="trash" title="Trash is empty" body="Notes you delete stay here for 30 days, in case you change your mind." />}
     </div>
-  </PageFrame>
+  </div>
+}
+
+/** Old Trash links: Trash lives in Settings now, so go home and open it there. */
+export function TrashRedirect() {
+  const { navigate } = useNavigation()
+  const { openSettings } = useWorkspaceUI()
+  useEffect(() => {
+    navigate('home')
+    openSettings('trash')
+  }, [navigate, openSettings])
+  return null
 }
 
 export function SharedWithMeView() {

@@ -82,7 +82,7 @@ export function HomeView() {
       <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
       {notesStatus.loading ? <div className="mt-4"><ListSkeleton rows={3} label="Loading recent work" /></div>
         : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
-        : home.items.length ? <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        : home.items.length ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {home.items.map((item) => {
             const note = noteById(item.id)
             return <li key={item.id} className="min-w-0">

@@ -14,10 +14,8 @@ import { DeleteAccountControl, ProfileNameControl } from './AccountSettingsContr
 import { BillingMessage, CancelPlanButton, ManageBillingButton, MarketingEmailToggle, PlanLink, RefundButton, ResumePlanButton, UsageValue } from './BillingControls'
 import { formatAiAllowanceStatus } from './entitlementsModel'
 import { CollaborationEmailToggle, NoteEmailToggle, ThreadEmailToggle } from './NotificationsSettings'
-import { buttonSecondary, iconButton } from './ui'
-import { useNavigation } from '@/hooks/use-navigation'
-import { useTrash } from '@/hooks/use-trash'
-import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
+import { iconButton } from './ui'
+import { TrashList } from './TrashViews'
 
 type Row = { id: string; label: string; description?: string; keywords?: string; control: ReactNode }
 type Section = { id: string; label: string; icon: IconName; rows: Row[]; lead?: ReactNode }
@@ -44,13 +42,6 @@ function resetTime(iso: string) {
   return Number.isNaN(date.getTime()) ? null : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-/** Closes Settings and opens the Trash page. */
-function OpenTrashButton() {
-  const { navigate } = useNavigation()
-  const { closeSettings } = useWorkspaceUI()
-  return <button type="button" onClick={() => { closeSettings(); navigate('trash') }} className={buttonSecondary}>Open Trash</button>
-}
-
 function useSections(): Section[] {
   const user = useCurrentUser()
   const { allowance } = useAssistant()
@@ -58,7 +49,6 @@ function useSections(): Section[] {
   const entitlements = useEntitlements()
   const notifications = useNotifications()
   const profile = useUserProfile()
-  const { trashed } = useTrash()
   const resets = allowance.data ? resetTime(allowance.data.resetsAt) : null
   const allowanceValue = allowance.isPending ? 'Checking…'
     : allowance.data ? formatAiAllowanceStatus(allowance.data)
@@ -120,9 +110,7 @@ function useSections(): Section[] {
       ],
     },
     {
-      id: 'trash', label: 'Trash', icon: 'trash', rows: [
-        { id: 'trash-open', label: 'Deleted notes', description: `${trashed.length ? `${trashed.length} ${trashed.length === 1 ? 'note' : 'notes'} in Trash. ` : ''}Deleted notes stay for 30 days, then they’re removed for good.`, keywords: 'deleted restore bin recycle', control: <OpenTrashButton /> },
-      ],
+      id: 'trash', label: 'Trash', icon: 'trash', lead: <TrashList />, rows: [],
     },
     {
       id: 'usage', label: 'Usage', icon: 'sparkles', rows: [
@@ -163,10 +151,16 @@ function SettingRow({ row }: { row: Row }) {
  * Settings as a modal over the workspace: sections on the left (a row of tabs on small screens),
  * label-and-control rows on the right, and a search that filters rows across every section.
  */
-export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsDialog({ open, section = null, onClose }: { open: boolean; section?: string | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const [active, setActive] = useState('general')
+  const [active, setActive] = useState(section ?? 'general')
+  // Opening on a named section (e.g. Trash) switches to it; reopening without one keeps the last.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && section) setActive(section)
+  }
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const sections = useSections()
@@ -181,7 +175,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
 
   const term = query.trim().toLowerCase()
   const matches = term
-    ? sections.map((section) => ({ ...section, rows: section.rows.filter((row) => `${section.label} ${row.label} ${row.description ?? ''} ${row.keywords ?? ''}`.toLowerCase().includes(term)) })).filter((section) => section.rows.length)
+    ? sections.map((section) => ({ ...section, rows: section.rows.filter((row) => `${section.label} ${row.label} ${row.description ?? ''} ${row.keywords ?? ''}`.toLowerCase().includes(term)) })).filter((section) => section.rows.length || (section.lead && section.label.toLowerCase().includes(term)))
     : sections.filter((section) => section.id === active)
 
   return <dialog ref={ref} aria-labelledby={titleId} onClose={(event) => { if (event.target === event.currentTarget) onClose() }} onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
