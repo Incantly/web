@@ -184,7 +184,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
     onChange(next)
     refs.current[next]?.focus()
   }
-  return <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-default">
+  return <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto">
     {tabs.map((tab) => {
       const selected = tab.id === value
       return <button key={tab.id} ref={(node) => { refs.current[tab.id] = node }} type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1} onClick={() => onChange(tab.id)} onKeyDown={onKey}
