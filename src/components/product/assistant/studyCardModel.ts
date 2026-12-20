@@ -1,4 +1,4 @@
-import type { AiJobEvent } from '../../../lib/api/ai'
+import type { AiJobEvent, AiStudyTool } from '../../../lib/api/ai'
 import type { Artifact, ArtifactClarificationQuestion } from '../../../lib/api/artifacts'
 import type { RoadmapContent } from '../../../lib/api/roadmaps'
 
@@ -115,11 +115,32 @@ export function saveToOptions(spaces: readonly { id: string; name: string; statu
   return options
 }
 
-/** A quick action under the chat's welcome: either fills the box for the learner to finish, or sends at once. */
-export type StudyQuickAction = { key: 'roadmap' | 'flashcards'; label: string; icon: 'board' | 'card' } & ({ draft: string } | { text: string })
+/** The study tools a learner can add to a chat message as a chip. */
+export type StudyTool = AiStudyTool
 
-/** "Make a roadmap" needs a goal, so it starts the sentence; "Make flashcards" works from the note as is. */
-export const studyQuickActions: readonly StudyQuickAction[] = [
-  { key: 'roadmap', label: 'Make a roadmap', icon: 'board', draft: 'Make me a roadmap to learn ' },
-  { key: 'flashcards', label: 'Make flashcards', icon: 'card', text: 'Make flashcards from this note' },
+export const studyChips: readonly { tool: StudyTool; label: string; icon: 'board' | 'card'; placeholder: string }[] = [
+  { tool: 'ROADMAP', label: 'Roadmap', icon: 'board', placeholder: 'Add a goal (optional)…' },
+  { tool: 'FLASHCARDS', label: 'Flashcards', icon: 'card', placeholder: 'Add a goal (optional)…' },
 ]
+
+/** Study chips work only where the study tools do: with a note in scope. */
+export function studyChipsAvailable(scopeKind: string | undefined): boolean {
+  return scopeKind === 'NOTE'
+}
+
+/** What is sent: the typed goal, or a plain default when the box is empty. */
+export function studyToolText(tool: StudyTool, typed: string): string {
+  const text = typed.trim()
+  if (text) return text
+  return tool === 'ROADMAP' ? 'Make a roadmap' : 'Make flashcards from this note'
+}
+
+/** A chip can send with an empty box; otherwise the usual minimum length applies. */
+export function canSendWithChip(tool: StudyTool | null, typed: string, min: number): boolean {
+  const length = typed.trim().length
+  return tool ? length === 0 || length >= min : length >= min
+}
+
+export function studyChipLabel(tool: StudyTool): string {
+  return studyChips.find((chip) => chip.tool === tool)?.label ?? tool
+}

@@ -1,5 +1,6 @@
 'use client'
 
+import { artifactSpaceId } from '@/components/product/assistant/studyCardModel'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
@@ -372,7 +373,7 @@ export type StudyGuideDetailValue = {
 export function useStudyGuideDetail(guideId: string): StudyGuideDetailValue {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const { navigate } = useNavigation()
+  const { openStudy } = useNavigation()
   const { online, pending, trackGeneration, clearGeneration } = useStudyGuides()
 
   const artifactQuery = useQuery({
@@ -445,7 +446,7 @@ export function useStudyGuideDetail(guideId: string): StudyGuideDetailValue {
     }
   }, [pickedSectionIds, regenMachine, guideId, user.id, client, trackGeneration])
 
-  const backToArtifacts = useCallback(() => navigate('artifacts'), [navigate])
+  const backToArtifacts = useCallback(() => openStudy(artifactSpaceId(artifactQuery.data, null)), [openStudy, artifactQuery.data])
 
   return useMemo<StudyGuideDetailValue>(() => ({
     online,

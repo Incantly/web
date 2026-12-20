@@ -1,5 +1,6 @@
 'use client'
 
+import { artifactSpaceId } from '@/components/product/assistant/studyCardModel'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
@@ -345,7 +346,7 @@ export type RoadmapDetailValue = {
 export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const { navigate } = useNavigation()
+  const { openStudy } = useNavigation()
   const { online, pending, trackGeneration, clearGeneration } = useRoadmaps()
 
   const artifactQuery = useQuery({
@@ -467,7 +468,7 @@ export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
   const [pickedMilestoneId, setPickedMilestoneId] = useState<string | null>(null)
   const selectedMilestoneId = roadmap ? selectMilestoneId(roadmap, pickedMilestoneId) : null
   const spaceId = artifactQuery.data?.spaceId ?? null
-  const goBack = useCallback(() => navigate(spaceId ? `space:${spaceId}` : 'home'), [navigate, spaceId])
+  const goBack = useCallback(() => openStudy(spaceId), [openStudy, spaceId])
 
   return useMemo<RoadmapDetailValue>(() => ({
     online,

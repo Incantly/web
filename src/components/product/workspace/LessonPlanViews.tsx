@@ -58,7 +58,7 @@ function LessonPlanGenerateScreen() {
 
   return <PageFrame>
     <PageHeading title="New lesson plan" subtitle="Set your objectives, pacing, and activities to generate a structured curriculum."
-      actions={<button type="button" onClick={() => navigate('artifacts')} className={buttonSecondary}>All artifacts</button>} />
+      actions={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Back</button>} />
     {!online ? <div role="status" className="mt-6 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">You’re offline. Reconnect to generate a lesson plan.</div> : null}
     <LessonPlanGenerateForm value={value} />
   </PageFrame>
@@ -74,7 +74,7 @@ function LessonPlanProgressScreen({ value }: { value: LessonPlanGenerateValue })
     <PageHeading title="Building your lesson plan" subtitle="Outlining and generating each lesson with grounded activities."
       actions={<span className="flex flex-wrap gap-2">
         <button type="button" onClick={backToForm} className={buttonSecondary}>Back to options</button>
-        <button type="button" onClick={() => navigate('artifacts')} className={buttonQuiet}>All artifacts</button>
+        <button type="button" onClick={() => navigate('home')} className={buttonQuiet}>Back</button>
       </span>} />
     <div className="mt-8">
       {generationStatus.loading ? <ListSkeleton rows={2} label="Reading generation progress" />
@@ -212,13 +212,13 @@ function LessonPlanDetailScreen({ lessonPlanId }: { lessonPlanId: string }) {
 
   if (artifactStatus.loading || versionStatus.loading) {
     return <PageFrame>
-      <PageHeading title="Lesson plan" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title="Lesson plan" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ListSkeleton rows={4} label="Loading lesson plan" /></div>
     </PageFrame>
   }
   if (artifactStatus.error || versionStatus.error || !lessonPlan) {
     return <PageFrame>
-      <PageHeading title={artifact?.title ?? 'Lesson plan'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title={artifact?.title ?? 'Lesson plan'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ErrorState message={apiErrorMessage(artifactStatus.error ?? versionStatus.error)} onRetry={versionStatus.retry} /></div>
     </PageFrame>
   }
@@ -227,7 +227,7 @@ function LessonPlanDetailScreen({ lessonPlanId }: { lessonPlanId: string }) {
     <PageHeading
       title={lessonPlan.title}
       subtitle={`${lessonPlan.lessons.length} lessons · ${lessonPlan.totalMinutes} min total`}
-      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>}
+      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>}
     />
     {lessonPlan.objectives.length > 0 ? <section aria-label="Learning objectives" className="mt-6 rounded-[1.15rem] border border-default bg-raised p-5">
       <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Objectives</h2>

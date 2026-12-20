@@ -8,7 +8,7 @@ import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceShortcuts } from '@/hooks/use-workspace-shortcuts'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
-import { ArtifactView, ArtifactsView } from './workspace/ArtifactViews'
+import { ArtifactView } from './workspace/ArtifactViews'
 import { DeckView } from './workspace/FlashcardViews'
 import { LessonPlanView } from './workspace/LessonPlanViews'
 import { RoadmapView } from './workspace/RoadmapViews'
@@ -86,7 +86,7 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
 function PageTopBar() {
   const { view } = useNavigation()
   const { activeSpace } = useSpaces()
-  const label = view === 'spaces' ? 'Spaces' : view === 'library' ? 'Library' : view === 'notes' ? 'Notes' : view === 'shared' ? 'Shared with me' : view === 'invitations' ? 'Invitations' : view === 'trash' ? 'Trash' : view === 'artifacts' ? 'Study artifacts' : view.startsWith('quiz:') ? 'Quiz' : view.startsWith('deck:') ? 'Flashcards' : view.startsWith('guide:') ? 'Study guide' : view.startsWith('roadmap:') ? 'Roadmap' : view.startsWith('lesson:') ? 'Lesson plan' : view.startsWith('artifact:') ? 'Study artifacts' : activeSpace ? activeSpace.name : null
+  const label = view === 'spaces' ? 'Spaces' : view === 'library' ? 'Library' : view === 'notes' ? 'Notes' : view === 'shared' ? 'Shared with me' : view === 'invitations' ? 'Invitations' : view === 'trash' ? 'Trash' : view.startsWith('quiz:') ? 'Quiz' : view.startsWith('deck:') ? 'Flashcards' : view.startsWith('guide:') ? 'Study guide' : view.startsWith('roadmap:') ? 'Roadmap' : view.startsWith('lesson:') ? 'Lesson plan' : view.startsWith('artifact:') ? 'Study artifacts' : activeSpace ? activeSpace.name : null
   return <TopBar banner={<ConnectionBanner />}>
     <TopBarLeading />
     {label ? <span className="min-w-0 truncate px-1 text-sm text-muted">{label}</span> : null}
@@ -105,7 +105,6 @@ function Page() {
   if (view === 'spaces') return <SpacesView />
   if (view === 'library') return <LibraryView />
   if (view === 'trash') return <TrashRedirect />
-  if (view === 'artifacts') return <ArtifactsView />
   if (view.startsWith('quiz:')) return <QuizView key={view} quizId={view.slice(5)} />
   if (view.startsWith('deck:')) return <DeckView key={view} deckId={view.slice(5)} />
   if (view.startsWith('guide:')) return <StudyGuideView key={view} guideId={view.slice(6)} />

@@ -62,7 +62,7 @@ function StudyGuideGenerateScreen() {
 
   return <PageFrame>
     <PageHeading title="New study guide" subtitle="Choose what to cover, pick a template and depth, and we’ll build a cited guide."
-      actions={<button type="button" onClick={() => navigate('artifacts')} className={buttonSecondary}>All artifacts</button>} />
+      actions={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Back</button>} />
     {!online ? <div role="status" className="mt-6 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">You’re offline. Reconnect to generate a study guide.</div> : null}
     <GuideGenerateForm value={value} />
   </PageFrame>
@@ -149,7 +149,7 @@ function GuideProgressScreen({ value }: { value: StudyGuideGenerateValue }) {
     <PageHeading title="Building your study guide" subtitle="Sections are researched and written with citations. This page updates on its own."
       actions={<span className="flex flex-wrap gap-2">
         <button type="button" onClick={backToForm} className={buttonSecondary}>Back to options</button>
-        <button type="button" onClick={() => navigate('artifacts')} className={buttonQuiet}>All artifacts</button>
+        <button type="button" onClick={() => navigate('home')} className={buttonQuiet}>Back</button>
       </span>} />
     <div className="mt-8">
       {generationStatus.loading ? <ListSkeleton rows={2} label="Reading generation progress" />
@@ -261,20 +261,20 @@ function StudyGuideDetailScreen({ guideId }: { guideId: string }) {
 
   if (artifactStatus.loading || versionStatus.loading) {
     return <PageFrame>
-      <PageHeading title="Study guide" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title="Study guide" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ListSkeleton rows={4} label="Loading study guide" /></div>
     </PageFrame>
   }
   if (artifactStatus.error || versionStatus.error || !guide) {
     return <PageFrame>
-      <PageHeading title={artifact?.title ?? 'Study guide'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title={artifact?.title ?? 'Study guide'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ErrorState message={apiErrorMessage(artifactStatus.error ?? versionStatus.error)} onRetry={versionStatus.retry} /></div>
     </PageFrame>
   }
 
   return <PageFrame>
     <PageHeading title={guide.title} subtitle={`${guide.sections.length} sections`}
-      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
     {guide.overview.length > 0 ? <section aria-label="Overview" className="mt-6 rounded-[1.15rem] border border-default bg-raised p-5">
       <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Overview</h2>
       <ul className="mt-2 grid gap-2 text-sm leading-6 text-foreground">

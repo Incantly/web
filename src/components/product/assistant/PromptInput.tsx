@@ -60,6 +60,8 @@ type PromptInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
   leadingAction?: ReactNode
   /** Shown above the text, e.g. the active mode chip. */
   header?: ReactNode
+  /** Lets an empty box send (a chip in the header carries the request). */
+  allowEmpty?: boolean
   /** Why sending is blocked, announced and shown under the field. */
   hint?: ReactNode
   canSubmit?: boolean
@@ -68,7 +70,7 @@ type PromptInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
 
 const LINE = 24
 
-export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, ...textareaProps }: PromptInputProps) {
+export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, ...textareaProps }: PromptInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -82,7 +84,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
   const [mention, setMention] = useState<{ trigger: number; index: number; left: number; bottom: number | '100%' } | null>(null)
   const pendingCaret = useRef<number | null>(null)
   const current = value ?? internal
-  const canSubmit = Boolean(current.trim()) && allowed && !disabled && !loading
+  const canSubmit = (allowEmpty || Boolean(current.trim())) && allowed && !disabled && !loading
 
   // The caret to restore after the @-menu rewrites the text (it always consumes its trigger @).
   // Every strip verifies the @ is still at the trigger, so a stale menu can never eat typed text.
@@ -125,7 +127,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
     event?.preventDefault()
     setMention(null)
     const prompt = current.trim()
-    if (!prompt || !canSubmit) return
+    if (!canSubmit) return
     onSubmit?.(prompt)
     if (value === undefined) setInternal('')
     textarea.current?.focus({ preventScroll: true })

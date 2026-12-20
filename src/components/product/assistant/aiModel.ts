@@ -1,5 +1,5 @@
 import type { CreatedArtifact } from './studyCardModel'
-import type { AiCommand, AiJob, AiJobEvent, AiScope, AiWebScope, AnswerCitation, CitedPassage, ClarificationOption, ClarifyOptionId, GroundedAnswer, NoteAssistResult, NoteSelection, PendingApproval, PracticeQuestions, RunClarification, RunClarifyOption, WebPaper } from '../../../lib/api/ai'
+import type { AiCommand, AiJob, AiJobEvent, AiScope, AiStudyTool, AiWebScope, AnswerCitation, CitedPassage, ClarificationOption, ClarifyOptionId, GroundedAnswer, NoteAssistResult, NoteSelection, PendingApproval, PracticeQuestions, RunClarification, RunClarifyOption, WebPaper } from '../../../lib/api/ai'
 
 export type ScopeKind = AiScope['kind']
 
@@ -37,7 +37,7 @@ export function modeRequest(mode: ChatMode): { command: AiCommand; webSearch?: b
 export type ScopeChoice = { kind: ScopeKind; scope: AiScope; label: string }
 
 /** `quote` is the selected note text shown above the message; only the selection's ranges are sent. */
-export type UserTurn = { id: string; role: 'user'; text: string; command?: AiCommand; quote?: string }
+export type UserTurn = { id: string; role: 'user'; text: string; command?: AiCommand; quote?: string; studyTool?: AiStudyTool }
 
 export type AssistantState = 'sending' | 'running' | 'done' | 'clarify' | 'failed' | 'canceled'
 
@@ -46,7 +46,7 @@ export type AssistantTurn = {
   role: 'assistant'
   state: AssistantState
   /** The request this turn answers, kept so "Try again" and clarification can resend it. */
-  request: { text: string; scope: ScopeChoice; command?: AiCommand; selection?: NoteSelection; webSearch?: boolean; webScope?: AiWebScope }
+  request: { text: string; scope: ScopeChoice; command?: AiCommand; selection?: NoteSelection; webSearch?: boolean; webScope?: AiWebScope; studyTool?: AiStudyTool }
   jobId?: string
   /** Progress copy from the latest job event. */
   progress?: string
