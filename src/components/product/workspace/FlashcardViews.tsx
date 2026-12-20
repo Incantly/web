@@ -176,8 +176,12 @@ function GenerateForm({ value }: { value: DeckGenerateValue }) {
 
 function DeckReviewScreen({ deckId }: { deckId: string }) {
   const value = useDeckReview(deckId)
-  const { online, items, dueStatus, reviewedCount, card } = value
+  const { online, items, dueStatus, reviewedCount, card, deckMaking } = value
   const remaining = items.length - reviewedCount
+  if (deckMaking) return <PageFrame>
+    <PageHeading title="Review deck" subtitle="Making your cards…" />
+    <div role="status" className="mt-8"><EmptyState icon="sparkles" title="Making your cards…" body="The cards are being written from your material. This page opens them as soon as they are ready." /></div>
+  </PageFrame>
   return <PageFrame>
     <PageHeading title="Review deck" subtitle={dueQueueCopy(Math.max(0, remaining), reviewedCount, dueStatus.hasMore ?? false)} />
     {!online ? <OfflineNotice copy="You’re offline. Reconnect to load due cards and send reviews." /> : null}

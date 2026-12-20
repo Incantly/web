@@ -277,6 +277,8 @@ export type DeckReviewValue = {
   /** Every loaded due card, reviewed or not, in server order. */
   items: DueCard[]
   dueStatus: ListStatus
+  /** True while the deck's cards are still being written; the due query keeps checking. */
+  deckMaking: boolean
   reviewedCount: number
   /** The card under review, or null when the loaded queue is done. */
   card: DueCard | null
@@ -307,6 +309,9 @@ export type DeckReviewValue = {
  * grading. Scheduling stays server-side; this only sends ratings and renders
  * what comes back. Never auto-submits a second rating after a conflict.
  */
+const DECK_WAIT_MS = 2500
+const DECK_WAIT_TRIES = 150
+
 export function useDeckReview(deckId: string): DeckReviewValue {
   const user = useCurrentUser()
   const client = useQueryClient()
@@ -317,8 +322,12 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     queryFn: ({ signal, pageParam }) => flashcardsApi.due(deckId, { limit: FLASHCARD_DUE_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
     initialPageParam: '',
     getNextPageParam: (last) => dueNextCursor(last) ?? undefined,
+    // A deck opened while its cards are still being written: keep checking (about 6 minutes) instead of failing.
+    retry: (count, error) => isApiError(error, 'FLASHCARD_DECK_NOT_READY') ? count < DECK_WAIT_TRIES : count < 3,
+    retryDelay: (count, error) => isApiError(error, 'FLASHCARD_DECK_NOT_READY') ? DECK_WAIT_MS : Math.min(1000 * 2 ** count, 8000),
     meta: { silentErrors: true },
   })
+  const deckMaking = dueQuery.isPending && isApiError(dueQuery.failureReason, 'FLASHCARD_DECK_NOT_READY')
   const pages = useMemo(() => dueQuery.data?.pages ?? [], [dueQuery.data])
   const items = useMemo(() => pages.flatMap((page: DueCards) => page.items), [pages])
   // The cursor pins one version across pages: every item shares the first page's version.
@@ -441,6 +450,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
 
   return useMemo<DeckReviewValue>(() => ({
     online,
+    deckMaking,
     items,
     dueStatus: {
       loading: dueQuery.isPending,
