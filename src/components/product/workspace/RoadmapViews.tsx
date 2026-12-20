@@ -18,6 +18,7 @@ import type { ArtifactScopeKind } from './artifactModel'
 import { ROADMAP_LEVELS, ROADMAP_RETAIN_MAX, lessonPhase, pathSections, roadmapProgressLabel, sectionEyebrow, toReadItems, toReadLabel, upNextSectionId, type PathNode, type PathNodeKind, type PathSection } from './roadmapModel'
 import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
 import { Select } from '@/components/product/workspace/Select'
+import { SidePanel } from './sidePanel'
 
 export function RoadmapView({ roadmapId }: { roadmapId: string }) {
   if (roadmapId === 'new') return <RoadmapGenerateScreen />
@@ -315,12 +316,13 @@ function RoadmapDetailScreen({ roadmapId }: { roadmapId: string }) {
       <AppIcon name="arrowUp" className="size-5 rotate-180" />
     </button> : null}
 
-    <Dialog open={lessonOpen && selected !== null} onClose={() => setLessonOpen(false)} variant="drawer"
+    {/* The lesson slides out at the side like the chat panel: docked from lg (pushes the path), a sheet below. */}
+    <SidePanel open={lessonOpen && selected !== null} onClose={() => setLessonOpen(false)}
       title={selected?.title ?? 'Lesson'}
       description={selected ? `${selected.effortHours}h · ${toReadLabel(toReadItems(selected, lessonValue.lesson).length)}` : undefined}
       footer={selected ? <LessonActions value={lessonValue} online={online} done={selectedDone} saving={savingMilestoneId === selected.id} onToggle={() => void toggleMilestone(selected.id)} /> : null}>
       {selected ? <LessonBody value={lessonValue} toRead={toReadItems(selected, lessonValue.lesson)} /> : null}
-    </Dialog>
+    </SidePanel>
     <Dialog open={replanOpen} onClose={() => setReplanOpen(false)} title="Replan roadmap" description={`Change your pace or target date. Up to ${ROADMAP_RETAIN_MAX} checked steps keep their progress.`}>
       <ReplanSection value={value} />
     </Dialog>
@@ -364,17 +366,17 @@ function UpNextCard({ section, total, onJump }: { section: PathSection; total: n
 function LessonActions({ value, online, done, saving, onToggle }: { value: RoadmapLessonValue; online: boolean; done: boolean; saving: boolean; onToggle: () => void }) {
   const { lesson, busy, openAsNote, makeFlashcards } = value
   const ready = lessonPhase(lesson) === 'ready'
-  return <>
-    <button type="button" onClick={() => void openAsNote()} disabled={!ready || busy !== null || !online} className={buttonSecondary}>
+  return <div className="grid w-full grid-cols-2 gap-2">
+    <button type="button" onClick={() => void openAsNote()} disabled={!ready || busy !== null || !online} className={`${buttonSecondary} min-w-0`}>
       <AppIcon name="document" className="size-4" />{busy === 'note' ? 'Opening…' : 'Open as note'}
     </button>
-    <button type="button" onClick={() => void makeFlashcards()} disabled={busy !== null || !online} className={buttonSecondary}>
+    <button type="button" onClick={() => void makeFlashcards()} disabled={busy !== null || !online} className={`${buttonSecondary} min-w-0`}>
       <AppIcon name="card" className="size-4" />{busy === 'cards' ? 'Starting…' : 'Flashcards'}
     </button>
-    <button type="button" onClick={onToggle} disabled={saving || !online} className={done ? buttonSecondary : buttonPrimary}>
+    <button type="button" onClick={onToggle} disabled={saving || !online} className={`${done ? buttonSecondary : buttonPrimary} col-span-2`}>
       <AppIcon name={done ? 'checkCircle' : 'check'} className="size-4" />{saving ? 'Saving…' : done ? 'Done' : 'Mark done'}
     </button>
-  </>
+  </div>
 }
 
 function LessonBody({ value, toRead }: { value: RoadmapLessonValue; toRead: string[] }) {
