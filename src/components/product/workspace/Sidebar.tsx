@@ -37,17 +37,16 @@ function Foldable({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 /**
- * A list section ("Spaces", "My Library"). Its name opens the section's page; `+` creates a new item;
- * the chevron folds the list. Collapsed, the rail shows just the icon, which opens the page.
+ * A list section ("Spaces", "My Library"). Its name opens the section's page (new items come from
+ * the New button); the chevron folds the list. Collapsed, the rail shows just the icon, which opens the page.
  */
-function Section({ id, icon, title, addLabel, collapsed, open, onToggle, onOverview, onAdd, active, children }: { id: string; icon: IconName; title: string; addLabel: string; collapsed: boolean; open: boolean; onToggle: () => void; onOverview: () => void; onAdd: () => void; active: boolean; children: ReactNode }) {
+function Section({ id, icon, title, collapsed, open, onToggle, onOverview, active, children }: { id: string; icon: IconName; title: string; collapsed: boolean; open: boolean; onToggle: () => void; onOverview: () => void; active: boolean; children: ReactNode }) {
   const action = 'grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-foreground'
   return <div className="mt-4">
     {collapsed
       ? <RailItem icon={icon} label={title} collapsed active={active} onClick={onOverview} />
       : <div className="flex items-center">
         <RailItem icon={icon} label={title} collapsed={false} active={active} onClick={onOverview} className="flex-1" />
-        <button type="button" onClick={onAdd} className={action} aria-label={addLabel} title={addLabel}><AppIcon name="plus" className="size-4" /></button>
         <button type="button" onClick={onToggle} className={action} aria-expanded={open} aria-controls={id} aria-label={open ? `Hide ${title}` : `Show ${title}`}>
           <AppIcon name="chevron" className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
         </button>
@@ -134,12 +133,12 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       <RailItem icon="inbox" label="Invitations" collapsed={collapsed} active={view === 'invitations'} onClick={() => navigate('invitations')} />
     </nav>
 
-    <Section id="sidebar-spaces" icon="space" title="Spaces" addLabel="New Space" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} onAdd={() => onNew('space')} active={view === 'spaces'}>
+    <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'}>
       {activeSpaces.slice(0, LIST_LIMIT).map((space) => <SpaceRow key={space.id} space={space} active={view === `space:${space.id}`} onOpen={() => navigate(`space:${space.id}`)} onLinkSource={onLinkSource} />)}
       {activeSpaces.length > LIST_LIMIT ? <RailItem icon="more" label={`${activeSpaces.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('spaces')} /> : null}
     </Section>
 
-    <Section id="sidebar-library" icon="library" title="My Library" addLabel="Add to Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} onAdd={() => onNew('source')} active={view === 'library'}>
+    <Section id="sidebar-library" icon="library" title="My Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} active={view === 'library'}>
       {librarySources.slice(0, LIST_LIMIT).map((source) => <RailItem key={source.id} icon={sourceKindMeta(source.kind).icon} label={source.title} collapsed={false} active={false} onClick={() => onOpenSource(source.id)}
         extra={onLinkSource && source.status !== 'ARCHIVED' ? { ...sourceDragProps(source.id, source.title), title: 'Drag onto a Space to add it there' } : undefined} className={onLinkSource ? 'cursor-grab active:cursor-grabbing' : ''} />)}
       {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label={`${librarySources.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('library')} /> : null}

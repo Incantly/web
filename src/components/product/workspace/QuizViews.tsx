@@ -109,7 +109,7 @@ function QuizTakerScreen({ value, attempt }: { value: QuizAttemptValue; attempt:
   const { online, draft, saveState, savedAt, saveError, saveExpired, retrySave, answered, total, timeLeft } = value
   const taker = useQuizTaker(value)
   const { index, question } = taker
-  return <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[44rem] flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
+  return <div className="mx-auto flex w-full max-w-[44rem] flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
     <header className="flex items-center gap-2 sm:gap-3">
       <button type="button" onClick={taker.requestLeave} aria-label="Leave quiz" className={iconButton}><AppIcon name="close" className="size-5" /></button>
       <ol aria-label="Questions" className="flex min-w-0 flex-1 gap-1">
@@ -142,7 +142,7 @@ function QuizTakerScreen({ value, attempt }: { value: QuizAttemptValue; attempt:
       <button type="button" onClick={retrySave} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Try again</button>
     </div> : null}
     {!question ? <div className="mt-8"><EmptyState icon="document" title="No questions" body="This attempt has no questions to answer." /></div> : <>
-      <main className="flex flex-1 flex-col justify-center py-8">
+      <main className="pb-6 pt-5">
         <QuestionCard key={question.id} value={value} question={question} index={index} answer={draft[question.id]} instructions={index === 0 ? attempt.instructions : null} />
       </main>
       <footer className="flex items-center justify-between gap-3 border-t border-default pt-4">
@@ -183,8 +183,8 @@ function QuestionCard({ value, question, index, answer, instructions }: { value:
   return <fieldset className="min-w-0">
     <legend className="sr-only">Question {index + 1}, {question.points} {question.points === 1 ? 'point' : 'points'}</legend>
     {instructions ? <p className="mb-4 rounded-xl bg-surface px-4 py-3 text-sm text-muted">{instructions}</p> : null}
-    <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Question {index + 1} · {question.points} {question.points === 1 ? 'point' : 'points'}</p>
-    {question.type !== 'FILL_IN_THE_BLANK' ? <p className="mt-2 font-display text-2xl leading-snug text-foreground sm:text-3xl"><LiveText text={question.prompt} /></p> : null}
+    <p className="text-sm font-semibold uppercase tracking-[0.1em] text-muted">Question {index + 1} · {question.points} {question.points === 1 ? 'point' : 'points'}</p>
+    {question.type !== 'FILL_IN_THE_BLANK' ? <p className="mt-2 font-display text-xl leading-snug text-foreground sm:text-2xl"><LiveText text={question.prompt} /></p> : null}
     {hint ? <p className="mt-2 text-sm text-muted">{hint}</p> : null}
     <div className="mt-6">
       <QuestionInput value={value} question={question} answer={answer} />
@@ -329,7 +329,7 @@ function ResultCard({ question, index }: { question: ResultQuestionDto; index: n
   const rows = isChoiceType(question.type) ? resultOptionRows(question) : null
   return <article aria-labelledby={`result-${question.id}`} className="rounded-[1.4rem] border border-default bg-raised p-5 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Question {index + 1} · {question.correct ? question.points : 0} of {question.points} {question.points === 1 ? 'point' : 'points'}</p>
+      <p className="text-sm font-semibold uppercase tracking-[0.1em] text-muted">Question {index + 1} · {question.correct ? question.points : 0} of {question.points} {question.points === 1 ? 'point' : 'points'}</p>
       <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${question.correct ? 'bg-added-surface text-added' : 'bg-danger-surface text-danger'}`}>
         <AppIcon name={question.correct ? 'checkCircle' : 'alert'} className="size-3.5" />{question.correct ? 'Correct' : 'Incorrect'}
       </span>
@@ -362,6 +362,5 @@ function ResultCard({ question, index }: { question: ResultQuestionDto; index: n
 }
 
 function CitationChips({ question }: { question: ResultQuestionDto }) {
-  // Open from the start: after a quiz, where each answer came from is part of the result.
-  return <StudySources citations={question.citations.map(citationToChip)} defaultOpen />
+  return <StudySources citations={question.citations.map(citationToChip)} />
 }
