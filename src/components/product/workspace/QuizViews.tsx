@@ -362,5 +362,6 @@ function ResultCard({ question, index }: { question: ResultQuestionDto; index: n
 }
 
 function CitationChips({ question }: { question: ResultQuestionDto }) {
-  return <StudySources citations={question.citations.map(citationToChip)} />
+  // Open from the start: after a quiz, where each answer came from is part of the result.
+  return <StudySources citations={question.citations.map(citationToChip)} defaultOpen />
 }
