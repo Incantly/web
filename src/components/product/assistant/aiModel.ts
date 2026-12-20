@@ -1,3 +1,4 @@
+import type { CreatedArtifact } from './studyCardModel'
 import type { AiCommand, AiJob, AiJobEvent, AiScope, AiWebScope, AnswerCitation, CitedPassage, ClarificationOption, ClarifyOptionId, GroundedAnswer, NoteAssistResult, NoteSelection, PendingApproval, PracticeQuestions, RunClarification, RunClarifyOption, WebPaper } from '../../../lib/api/ai'
 
 export type ScopeKind = AiScope['kind']
@@ -77,6 +78,8 @@ export type AssistantTurn = {
   /** The last sent pick, kept so a failed send can be retried. */
   clarifyPick?: { option: ClarifyOptionId }
   clarifyError?: string
+  /** Roadmaps and flashcard decks the assistant started in this reply (ARTIFACT_CREATED), shown as cards. */
+  artifacts?: CreatedArtifact[]
 }
 
 export type Turn = UserTurn | AssistantTurn
@@ -99,6 +102,8 @@ const tools: Record<string, ToolCopy> = {
   paper_search: { running: 'Searching research papers', done: 'Searched research papers', failed: 'Couldn’t search research papers', detail: (data) => count(data.results, 'result', 'results') },
   read_web_page: { running: 'Reading a web page', done: 'Read a web page', failed: 'Couldn’t read the web page' },
   list_images: { running: 'Looking through your images', done: 'Looked through your images', failed: 'Couldn’t look through your images', detail: (data) => (data.images === 0 ? 'none found' : count(data.images, 'image', 'images')) },
+  create_roadmap: { running: 'Starting your roadmap', done: 'Started your roadmap', failed: 'Couldn’t start the roadmap' },
+  create_flashcards: { running: 'Starting your flashcards', done: 'Started your flashcards', failed: 'Couldn’t start the flashcards' },
   web_task: { running: 'Researching on the web', done: 'Researched on the web', failed: 'Couldn’t finish the web research', detail: (data) => count(data.sources, 'source', 'sources') },
 }
 /** Why a step didn't work, in plain words (TOOL_FINISHED `reason`). Unknown codes show no detail. */

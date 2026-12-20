@@ -7,6 +7,7 @@ import { aiApi, streamJobEvents, type AiCommand, type AiJobEvent, type ApprovalD
 import { ApiError, apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { poll } from '../../../lib/api/poll'
+import { createdArtifacts } from './studyCardModel'
 import { activitySteps, clarifyKey, eventLabel, failureMessage, isNoteAssist, isWebSearchFinished, touchesApprovals, touchesClarification, type ActivityStep, type AssistantTurn, type ScopeChoice, type Turn } from './aiModel'
 
 const MAX_KEPT = 60
@@ -70,6 +71,7 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
     // A resumed job keeps the steps it already showed; its later events continue the list.
     const resumed = turnsRef.current.find((turn): turn is AssistantTurn => turn.id === turnId && turn.role === 'assistant')
     let steps: ActivityStep[] = after >= 0 ? (resumed?.steps ?? []) : []
+    let artifacts = after >= 0 ? resumed?.artifacts : undefined
     // What the assistant is waiting on the user to approve, if anything (empty unless WAITING_APPROVAL).
     const readApprovals = async () => {
       const result = await aiApi.approvals(jobId, signal).catch(() => null)
@@ -108,10 +110,11 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
       const take = (events: AiJobEvent[], next = cursor) => {
         cursor = Math.max(next, ...events.map((event) => event.seq))
         steps = events.reduce(activitySteps, steps)
+        artifacts = events.reduce(createdArtifacts, artifacts)
         const label = events.map(eventLabel).filter(Boolean).at(-1)
         // An answered or expired choice leaves no card: the run continues or ends from here.
         const settled = events.some((event) => event.type === 'CLARIFIED' || event.type === 'CLARIFICATION_EXPIRED')
-        update(turnId, { after: cursor, steps, ...(label ? { progress: label } : {}), ...(settled ? { clarification: undefined, clarifying: undefined } : {}) })
+        update(turnId, { after: cursor, steps, ...(artifacts ? { artifacts } : {}), ...(label ? { progress: label } : {}), ...(settled ? { clarification: undefined, clarifying: undefined } : {}) })
         if (events.some(touchesApprovals)) void readApprovals()
         if (events.some(touchesClarification)) void readClarification()
         if (events.some(isWebSearchFinished)) void readWebSources()
@@ -149,7 +152,7 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
   }, [update, client, userId])
 
   const dispatch = useCallback(async (turnId: string, request: Request, clarified = false) => {
-    update(turnId, { state: 'sending', progress: 'Sending…', options: undefined, error: undefined, failureCode: undefined, job: undefined, passages: undefined, webSources: undefined, jobId: undefined, after: undefined, revealed: undefined, approvals: undefined, stateVersion: undefined, approvalError: undefined, steps: undefined, clarification: undefined, clarifying: undefined, clarifyPick: undefined, clarifyError: undefined, request })
+    update(turnId, { state: 'sending', progress: 'Sending…', options: undefined, error: undefined, failureCode: undefined, job: undefined, passages: undefined, webSources: undefined, jobId: undefined, after: undefined, revealed: undefined, approvals: undefined, stateVersion: undefined, approvalError: undefined, steps: undefined, clarification: undefined, clarifying: undefined, clarifyPick: undefined, clarifyError: undefined, artifacts: undefined, request })
     try {
       // One key per user action; the client reuses it for network retries of this send.
       const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
