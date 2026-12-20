@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { AttemptDto, AttemptResultDto, AttemptSummaryDto, QuizQuestionDto, ResultQuestionDto } from '../../../lib/api/quiz'
 import {
   attemptDeadline,
+  citationToChip,
+  clampIndex,
+  optionIndexForKey,
+  optionLetter,
+  resultOptionRows,
+  scoreRatio,
+  segmentState,
   citationCopy,
   countAnswered,
   draftFromAttempt,
@@ -254,5 +261,44 @@ describe('scoreCopy / citationCopy / historySummaryCopy / timeLeftCopy', () => {
     expect(timeLeftCopy(deadline, Date.parse('2026-03-04T08:00:00.000Z'))).toBe('2h 10m left')
     expect(timeLeftCopy(deadline, Date.parse(deadline))).toMatch(/Time is up/)
     expect(timeLeftCopy('not-a-date', Date.now())).toMatch(/Time is up/)
+  })
+})
+
+describe('one-question-per-screen helpers', () => {
+  it('letters options and clamps the index', () => {
+    expect(optionLetter(0)).toBe('A')
+    expect(optionLetter(3)).toBe('D')
+    expect(clampIndex(-2, 5)).toBe(0)
+    expect(clampIndex(9, 5)).toBe(4)
+    expect(clampIndex(3, 0)).toBe(0)
+  })
+
+  it('marks segments current, answered or open', () => {
+    const q = question()
+    expect(segmentState(q, 'a', 0, 0)).toBe('current')
+    expect(segmentState(q, 'a', 1, 0)).toBe('answered')
+    expect(segmentState(q, undefined, 1, 0)).toBe('open')
+  })
+
+  it('maps keys to option positions', () => {
+    expect(optionIndexForKey('2', 4, 'SINGLE_CHOICE')).toBe(1)
+    expect(optionIndexForKey('c', 4, 'SINGLE_CHOICE')).toBe(2)
+    expect(optionIndexForKey('D', 3, 'SINGLE_CHOICE')).toBeNull()
+    expect(optionIndexForKey('f', 2, 'TRUE_FALSE')).toBe(1)
+    expect(optionIndexForKey('f', 2, 'SINGLE_CHOICE')).toBeNull()
+    expect(optionIndexForKey('Enter', 4, 'SINGLE_CHOICE')).toBeNull()
+  })
+
+  it('marks yours and the correct option in a result', () => {
+    const rows = resultOptionRows({ ...question(), options, correct: false, citations: [], yourAnswer: 'a', correctAnswer: 'b' } as ResultQuestionDto)
+    expect(rows.map((r) => [r.letter, r.yours, r.correct])).toEqual([['A', true, false], ['B', false, true], ['C', false, false]])
+    const tf = resultOptionRows({ ...question({ type: 'TRUE_FALSE' }), correct: true, citations: [], yourAnswer: true, correctAnswer: true } as ResultQuestionDto)
+    expect(tf.map((r) => [r.text, r.yours, r.correct])).toEqual([['True', true, true], ['False', false, false]])
+  })
+
+  it('computes the score ratio and chip citation', () => {
+    expect(scoreRatio({ score: 3, maxScore: 4 })).toBe(0.75)
+    expect(scoreRatio({ score: 1, maxScore: 0 })).toBe(0)
+    expect(citationToChip({ kind: 'NOTE', title: 'My note', headingPath: ['A'] } as never)).toMatchObject({ title: 'My note', kind: 'NOTE', headingPath: ['A'] })
   })
 })
