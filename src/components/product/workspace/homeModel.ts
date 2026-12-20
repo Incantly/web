@@ -86,6 +86,14 @@ export function sortSpaceNotes<T extends SpaceNoteLike & { createdAt?: string }>
   return notes.slice().sort((a, b) => (a.id === homeNoteId ? -1 : b.id === homeNoteId ? 1 : compare(a, b)))
 }
 
+/** A Space's linked sources by name (A–Z) or by when they were linked (newest first by default). */
+export function sortSourceLinks<T extends { createdAt: string; source: { title: string } }>(links: readonly T[], by: 'name' | 'created', dir: SortDirection): T[] {
+  const ascending = (a: T, b: T) => by === 'name'
+    ? a.source.title.localeCompare(b.source.title, undefined, { sensitivity: 'base', numeric: true })
+    : (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)
+  return links.slice().sort((a, b) => (dir === 'asc' ? ascending(a, b) : ascending(b, a)))
+}
+
 /** A short date for list columns, like "17 Aug 2026". */
 export function shortDate(iso: string | undefined): string {
   const time = iso ? Date.parse(iso) : NaN

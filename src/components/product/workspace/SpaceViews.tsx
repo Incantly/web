@@ -18,7 +18,15 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
-import { SPACE_NOTE_SORTS, nextSort, shortDate, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
+import { SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
+
+/** Sources table columns: name, type, use by default, priority, date linked, menu. */
+const SOURCE_COLUMNS = 'grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] md:grid-cols-[minmax(0,1fr)_7rem_9rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_7rem_8rem_9rem_9rem_2.75rem]'
+
+function nextSourceSort(current: { by: 'name' | 'created'; dir: SortDirection }, by: 'name' | 'created'): { by: 'name' | 'created'; dir: SortDirection } {
+  const next = nextSort({ by: current.by === 'created' ? 'created' : 'name', dir: current.dir }, by)
+  return { by, dir: next.dir }
+}
 
 /** A column title that sorts the list; the active one shows a round arrow badge for its direction. */
 function SortHeader({ label, active, dir, onClick }: { label: string; active: boolean; dir: SortDirection; onClick: () => void }) {
@@ -93,6 +101,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const busy = actions.archive.isPending || actions.restore.isPending || actions.remove.isPending
 
   const [sort, setSort] = useState<{ by: SpaceNoteSort; dir: SortDirection }>({ by: 'updated', dir: 'desc' })
+  const [sourceSort, setSourceSort] = useState<{ by: 'name' | 'created'; dir: SortDirection }>({ by: 'created', dir: 'desc' })
   const listedNotes = sortSpaceNotes(spaceNotes.notes, space.homeNoteId, sort.by, sort.dir)
   const ownerInitial = (displayName(currentUser).trim()[0] ?? 'M').toUpperCase()
   const links = spaceSources.data?.items ?? []
@@ -173,12 +182,22 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
       {!archived && atLinkLimit ? <p role="status" className="mb-3 text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</p> : null}
       {spaceSources.isPending ? <ListSkeleton rows={3} label="Loading sources" />
         : spaceSources.isError ? <ErrorState message={apiErrorMessage(spaceSources.error)} onRetry={() => void spaceSources.refetch()} />
-        : links.length ? <ul className="divide-y divide-default border-y border-default">
-        {links.map((link) => <LinkedSourceRow key={link.sourceId} link={link} archived={archived}
+        : links.length ? <>
+        {/* Same table as Notes: one header row, the same row height and columns that sort. */}
+        <div role="row" className={`${SOURCE_COLUMNS} min-h-12 border-b border-default text-sm text-muted`}>
+          <SortHeader label="Name" active={sourceSort.by === 'name'} dir={sourceSort.dir} onClick={() => setSourceSort(nextSourceSort(sourceSort, 'name'))} />
+          <span role="columnheader" className="hidden sm:block">Type</span>
+          <span role="columnheader" className="hidden lg:block">Use by default</span>
+          <span role="columnheader" className="hidden md:block">Priority</span>
+          <span className="hidden sm:block"><SortHeader label="Date linked" active={sourceSort.by === 'created'} dir={sourceSort.dir} onClick={() => setSourceSort(nextSourceSort(sourceSort, 'created'))} /></span>
+          <span aria-hidden="true" />
+        </div>
+        <ul className="divide-y divide-default border-b border-default">
+        {sortSourceLinks(links, sourceSort.by, sourceSort.dir).map((link) => <LinkedSourceRow key={link.sourceId} link={link} archived={archived}
           onToggle={(enabledByDefault) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { enabledByDefault } })}
           onPriority={(priority) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { priority } })}
           onUnlink={() => actions.unlink.mutate({ spaceId: space.id, sourceId: link.sourceId })} />)}
-      </ul> : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." />}
+      </ul></> : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." />}
     </section>}
 
     <SpaceFormDialog open={editing} onClose={() => setEditing(false)} initial={space} onSubmit={save} />
@@ -198,18 +217,26 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
 function LinkedSourceRow({ link, archived, onToggle, onPriority, onUnlink }: { link: SpaceSourceLinkDto; archived: boolean; onToggle: (value: boolean) => void; onPriority: (value: number) => void; onUnlink: () => void }) {
   const meta = sourceKindMeta(link.source.kind as SourceRecord['kind'])
   const preset = priorityPresets.find((item) => item.value === link.priority)
-  return <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={meta.icon} className="size-4" /></span>
-    <span className="min-w-0 flex-1 basis-48"><span className="block truncate text-sm font-medium text-foreground">{link.source.title}</span><span className="mt-0.5 flex items-center gap-2 text-xs text-muted">{meta.label}<StatusChip status={link.source.status as SourceStatus} /></span></span>
-    <label className="flex min-h-11 items-center gap-2 text-xs text-muted">
-      <input type="checkbox" disabled={archived} checked={link.enabledByDefault} onChange={(event) => onToggle(event.target.checked)} className="size-5 accent-[var(--ui-button)]" />Use by default
+  return <li className={`${SOURCE_COLUMNS} min-h-14 transition-colors hover:bg-foreground/[0.03]`}>
+    <span className="flex min-w-0 items-center gap-3">
+      <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
+      <span className="truncate text-sm font-medium text-foreground">{link.source.title}</span>
+      <StatusChip status={link.source.status as SourceStatus} />
+    </span>
+    <span className="hidden truncate text-sm text-muted sm:block">{meta.label}</span>
+    <label className="hidden min-h-11 items-center gap-2 text-sm text-muted lg:flex">
+      <input type="checkbox" disabled={archived} checked={link.enabledByDefault} onChange={(event) => onToggle(event.target.checked)} className="size-5 accent-[var(--ui-button)]" aria-label={`Use ${link.source.title} by default`} />{link.enabledByDefault ? 'On' : 'Off'}
     </label>
-    <label className="flex min-h-11 items-center gap-2 text-xs text-muted">Priority
-      <Select disabled={archived} value={preset ? String(preset.value) : 'custom'} onChange={(event) => onPriority(Number(event.target.value))} className="min-h-11 rounded-lg border border-default bg-surface px-2 text-sm text-foreground" title={`Exact value ${link.priority} (−100 to 100)`}>
+    <span className="hidden md:block">
+      <Select disabled={archived} value={preset ? String(preset.value) : 'custom'} onChange={(event) => onPriority(Number(event.target.value))} aria-label={`Priority of ${link.source.title}`} className="min-h-9 w-full rounded-lg px-2 text-sm text-foreground hover:bg-foreground/[0.05]" title={`Exact value ${link.priority} (−100 to 100)`}>
         {preset ? null : <option value="custom" disabled>{priorityLabel(link.priority)} ({link.priority})</option>}
         {priorityPresets.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
       </Select>
-    </label>
-    {archived ? null : <button type="button" onClick={onUnlink} className={buttonQuiet} aria-label={`Unlink ${link.source.title}`}><AppIcon name="unlink" className="size-4" />Unlink</button>}
+    </span>
+    <span className="hidden truncate text-sm text-muted sm:block">{shortDate(link.createdAt)}</span>
+    {archived ? <span aria-hidden="true" /> : <ActionMenu label={`Actions for ${link.source.title}`} items={[
+      { label: link.enabledByDefault ? 'Stop using by default' : 'Use by default', icon: 'check', onSelect: () => onToggle(!link.enabledByDefault) },
+      { label: 'Unlink from Space', icon: 'unlink', onSelect: onUnlink },
+    ]} />}
   </li>
 }
