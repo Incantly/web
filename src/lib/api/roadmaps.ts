@@ -79,6 +79,23 @@ export type RoadmapContent = {
   }
 }
 
+export type RoadmapLessonStatus = 'MAKING' | 'READY' | 'FAILED'
+export type RoadmapLessonTopic = { name: string; detail: string }
+export type RoadmapLessonReading = { title: string; sourceId: string | null; pages: string | null; citationId: string | null }
+export type RoadmapLesson = {
+  roadmapId: string
+  milestoneId: string
+  status: RoadmapLessonStatus
+  title: string
+  summary: string | null
+  keyPoints: string[]
+  topics: RoadmapLessonTopic[]
+  readings: RoadmapLessonReading[]
+  noteId: string | null
+  errorCode: string | null
+  updatedAt: string
+}
+
 const id = (value: string) => encodeURIComponent(value)
 
 export const roadmapsApi = {
@@ -106,6 +123,22 @@ export const roadmapsApi = {
       `/v1/roadmaps/${id(roadmapId)}/milestones/${id(milestoneId)}/progress`,
       { method: 'PUT', body, idempotencyKey },
     )).data
+  },
+  /** Reads one step's lesson (`GET .../lesson`); 404 `ROADMAP_LESSON_NOT_FOUND` when none exists yet. */
+  async lesson(roadmapId: string, milestoneId: string, signal?: AbortSignal): Promise<RoadmapLesson> {
+    return (await apiFetch<RoadmapLesson>(`/v1/roadmaps/${id(roadmapId)}/milestones/${id(milestoneId)}/lesson`, { signal })).data
+  },
+  /** Starts writing the lesson, or returns the current one; a FAILED lesson is retried (`POST .../lesson`). */
+  async startLesson(roadmapId: string, milestoneId: string): Promise<RoadmapLesson> {
+    return (await apiFetch<RoadmapLesson>(`/v1/roadmaps/${id(roadmapId)}/milestones/${id(milestoneId)}/lesson`, { method: 'POST' })).data
+  },
+  /** Makes (or returns) the real note for a READY lesson (`POST .../lesson/note`). */
+  async lessonNote(roadmapId: string, milestoneId: string): Promise<{ noteId: string }> {
+    return (await apiFetch<{ noteId: string }>(`/v1/roadmaps/${id(roadmapId)}/milestones/${id(milestoneId)}/lesson/note`, { method: 'POST' })).data
+  },
+  /** Starts a 15-card deck for one step (`POST .../flashcards`). */
+  async stepFlashcards(roadmapId: string, milestoneId: string): Promise<{ artifactId: string; created: boolean }> {
+    return (await apiFetch<{ artifactId: string; created: boolean }>(`/v1/roadmaps/${id(roadmapId)}/milestones/${id(milestoneId)}/flashcards`, { method: 'POST' })).data
   },
   /** Reads generation status via shared `/v1/artifact-jobs/:id`. */
   async generation(jobId: string, signal?: AbortSignal): Promise<ArtifactGeneration> {

@@ -89,6 +89,8 @@ const messages: Record<string, string> = {
   ARTIFACT_JOB_NOT_FOUND: 'That generation is gone. Start a new one.',
   ARTIFACT_STREAM_FAILED: 'The live updates dropped. Progress continues below.',
 
+  ROADMAP_LESSON_NOT_READY: 'The lesson is still being written. Try again in a moment.',
+  ROADMAP_LESSON_NOT_FOUND: 'This lesson isn’t written yet.',
   ARTIFACT_NOT_FOUND: 'This quiz or deck no longer exists or you don’t have access to it.',
   ARTIFACT_VERSION_NOT_FOUND: 'That version is no longer available. The newest version is showing instead.',
   ARTIFACT_NOT_READY: 'This quiz isn’t ready yet. Wait for it to finish generating, then try again.',

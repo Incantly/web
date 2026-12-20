@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { transition } from '../../../lib/state-machine'
 import {
   DEFAULT_ROADMAP_PREFERENCES,
+  buildPathRows,
+  currentMilestoneId,
+  lessonPhase,
+  lessonPollInterval,
+  roadmapProgressLabel,
+  selectMilestoneId,
+  toReadItems,
+  toReadLabel,
   buildRoadmapPreferences,
   clarificationMachine,
   milestoneProgressMachine,
@@ -10,7 +18,7 @@ import {
   roadmapCompletionSummary,
   roadmapGenerationOutcome,
 } from './roadmapModel'
-import type { RoadmapContent } from '../../../lib/api/roadmaps'
+import type { RoadmapContent, RoadmapLesson } from '../../../lib/api/roadmaps'
 
 describe('roadmapModel', () => {
   it('snaps hoursPerWeek to half-hour increments within 0.5–80', () => {
@@ -66,5 +74,57 @@ describe('roadmapModel', () => {
     expect(transition(milestoneProgressMachine, m, { type: 'TOGGLE', milestoneId: 'm2' })).toBe(m)
     m = transition(milestoneProgressMachine, m, { type: 'CONFLICT', error: new Error('stale') })
     expect(m.tag).toBe('conflict')
+  })
+
+  describe('path', () => {
+    const roadmap = {
+      milestones: [
+        { id: 'a', title: 'A', effortHours: 2, checkpoints: ['c1', 'c2'] },
+        { id: 'b', title: 'B', effortHours: 3, checkpoints: ['c3'] },
+        { id: 'c', title: 'C', effortHours: 1, checkpoints: [] },
+      ],
+      progress: { milestones: [{ milestoneId: 'a', status: 'DONE' }] },
+    } as unknown as RoadmapContent
+    const lesson = (over: Partial<RoadmapLesson>): RoadmapLesson => ({
+      roadmapId: 'r', milestoneId: 'b', status: 'READY', title: 'B', summary: 's', keyPoints: [], topics: [],
+      readings: [{ title: 'Ch 1', sourceId: null, pages: 'p. 3-9', citationId: null }, { title: 'Ch 2', sourceId: null, pages: null, citationId: null }],
+      noteId: null, errorCode: null, updatedAt: '', ...over,
+    })
+
+    it('finds the current step and marks dots', () => {
+      expect(currentMilestoneId(roadmap)).toBe('b')
+      expect(buildPathRows(roadmap, 'b').map((r) => [r.dot, r.selected])).toEqual([['done', false], ['current', true], ['todo', false]])
+    })
+
+    it('opens the current step, or the last when all are done, and drops a stale pick', () => {
+      expect(selectMilestoneId(roadmap, null)).toBe('b')
+      expect(selectMilestoneId(roadmap, 'c')).toBe('c')
+      expect(selectMilestoneId(roadmap, 'gone')).toBe('b')
+      const allDone = { ...roadmap, progress: { milestones: ['a', 'b', 'c'].map((milestoneId) => ({ milestoneId, status: 'DONE' })) } } as unknown as RoadmapContent
+      expect(currentMilestoneId(allDone)).toBeNull()
+      expect(selectMilestoneId(allDone, null)).toBe('c')
+    })
+
+    it('uses checkpoints until the lesson is ready, then its readings', () => {
+      const b = roadmap.milestones[1]!
+      expect(toReadItems(b, null)).toEqual(['c3'])
+      expect(toReadItems(b, lesson({ status: 'MAKING' }))).toEqual(['c3'])
+      expect(toReadItems(b, lesson({}))).toEqual(['Ch 1 (p. 3-9)', 'Ch 2'])
+      expect(buildPathRows(roadmap, null, { b: lesson({}) })[1]?.toRead).toBe(2)
+    })
+
+    it('labels progress and reading counts', () => {
+      expect(roadmapProgressLabel(1, 4)).toBe('1 of 4 done')
+      expect(toReadLabel(3)).toBe('3 to read')
+    })
+
+    it('polls until the lesson is ready or failed', () => {
+      expect(lessonPhase(null)).toBe('loading')
+      expect(lessonPhase(lesson({ status: 'MAKING' }))).toBe('making')
+      expect(lessonPollInterval(undefined)).toBeGreaterThan(0)
+      expect(lessonPollInterval(lesson({ status: 'MAKING' }))).toBeGreaterThan(0)
+      expect(lessonPollInterval(lesson({}))).toBe(false)
+      expect(lessonPollInterval(lesson({ status: 'FAILED' }))).toBe(false)
+    })
   })
 })

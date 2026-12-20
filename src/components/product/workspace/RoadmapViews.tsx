@@ -5,13 +5,16 @@ import { useNavigation } from '@/hooks/use-navigation'
 import {
   useRoadmapDetail,
   useRoadmapGenerate,
+  useRoadmapLesson,
+  type RoadmapDetailValue,
   type RoadmapGenerateValue,
+  type RoadmapLessonValue,
 } from '@/hooks/use-roadmaps'
 import { apiErrorMessage } from '@/lib/api/errors'
 import type { RoadmapLevel } from '@/lib/api/roadmaps'
 import type { ArtifactScopeKind } from './artifactModel'
-import { ROADMAP_LEVELS, ROADMAP_RETAIN_MAX } from './roadmapModel'
-import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { ROADMAP_LEVELS, ROADMAP_RETAIN_MAX, buildPathRows, lessonPhase, roadmapProgressLabel, toReadItems, toReadLabel } from './roadmapModel'
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
 import { Select } from '@/components/product/workspace/Select'
 
 export function RoadmapView({ roadmapId }: { roadmapId: string }) {
@@ -52,7 +55,7 @@ function RoadmapGenerateScreen() {
 
   return <PageFrame>
     <PageHeading title="New roadmap" subtitle="Set your goal, weekly pace, and material to build a structured milestone plan."
-      actions={<button type="button" onClick={() => navigate('artifacts')} className={buttonSecondary}>All artifacts</button>} />
+      actions={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Back</button>} />
     {!online ? <div role="status" className="mt-6 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">You’re offline. Reconnect to generate a roadmap.</div> : null}
     <RoadmapGenerateForm value={value} />
   </PageFrame>
@@ -102,7 +105,7 @@ function RoadmapProgressScreen({ value }: { value: RoadmapGenerateValue }) {
     <PageHeading title="Building your roadmap" subtitle="Mapping concepts, prerequisites, and milestones from your material."
       actions={<span className="flex flex-wrap gap-2">
         <button type="button" onClick={backToForm} className={buttonSecondary}>Back to options</button>
-        <button type="button" onClick={() => navigate('artifacts')} className={buttonQuiet}>All artifacts</button>
+        <button type="button" onClick={() => navigate('home')} className={buttonQuiet}>Back</button>
       </span>} />
     <div className="mt-8">
       {generationStatus.loading ? <ListSkeleton rows={2} label="Reading generation progress" />
@@ -192,91 +195,179 @@ function RoadmapDetailScreen({ roadmapId }: { roadmapId: string }) {
   const {
     online, artifact, artifactStatus, roadmap, versionStatus, progressById, completion,
     savingMilestoneId, progressError, clearProgressError, toggleMilestone,
-    retainedIds, toggleRetainedId, replanHours, setReplanHours, replanDeadline, setReplanDeadline,
-    replanState, requestReplan, cancelReplan, confirmReplan, replanError, replanProgress, backToArtifacts,
+    selectedMilestoneId, selectMilestone, goBack,
   } = value
+  const lessonValue = useRoadmapLesson(roadmapId, selectedMilestoneId)
 
   if (artifactStatus.loading || versionStatus.loading) {
-    return <PageFrame>
-      <PageHeading title="Roadmap" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+    return <PageFrame wide>
+      <PageHeading title="Roadmap" actions={<button type="button" onClick={goBack} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ListSkeleton rows={4} label="Loading roadmap" /></div>
     </PageFrame>
   }
   if (artifactStatus.error || versionStatus.error || !roadmap) {
-    return <PageFrame>
-      <PageHeading title={artifact?.title ?? 'Roadmap'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+    return <PageFrame wide>
+      <PageHeading title={artifact?.title ?? 'Roadmap'} actions={<button type="button" onClick={goBack} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ErrorState message={apiErrorMessage(artifactStatus.error ?? versionStatus.error)} onRetry={versionStatus.retry} /></div>
     </PageFrame>
   }
 
-  return <PageFrame>
+  const selected = roadmap.milestones.find((m) => m.id === selectedMilestoneId) ?? null
+  const rows = buildPathRows(roadmap, selectedMilestoneId, selected ? { [selected.id]: lessonValue.lesson } : {})
+  const selectedDone = selected ? progressById[selected.id]?.status === 'DONE' : false
+  return <PageFrame wide>
     <PageHeading
       title={roadmap.preferences.title || artifact?.title || 'Roadmap'}
-      subtitle={`${roadmap.goal} · ${completion.done} of ${completion.total} milestones complete (${completion.percent}%)`}
-      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>}
+      subtitle={roadmap.goal}
+      actions={<span className="flex items-center gap-2">
+        <button type="button" onClick={goBack} className={buttonSecondary}>Back</button>
+        <ActionMenu label="Roadmap options" items={[{ label: 'Replan roadmap…', icon: 'sparkles', onSelect: () => document.getElementById('roadmap-replan-heading')?.scrollIntoView({ behavior: 'smooth' }) }]} />
+      </span>}
     />
-    {roadmap.timeline ? <p className="mt-4 text-sm text-muted">
-      Schedule: {roadmap.timeline.startDate} → {roadmap.timeline.endDate} · {roadmap.timeline.totalHours}h total ({roadmap.preferences.hoursPerWeek}h/wk)
-    </p> : null}
     {progressError ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1">{apiErrorMessage(progressError)}</span>
       <button type="button" onClick={clearProgressError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
     </div> : null}
-    <ol className="mt-6 grid gap-4">
-      {roadmap.milestones.map((milestone, index) => {
-        const prog = progressById[milestone.id]
-        const done = prog?.status === 'DONE'
-        const saving = savingMilestoneId === milestone.id
-        const retained = retainedIds.includes(milestone.id)
-        return <li key={milestone.id} className="rounded-[1.15rem] border border-default bg-raised p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-                Milestone {index + 1} · {milestone.effortHours}h{milestone.schedule ? ` · ${milestone.schedule.startDate} – ${milestone.schedule.dueDate}` : ''}
-              </p>
-              <h2 className="mt-1 text-base font-semibold text-foreground">{milestone.title}</h2>
-            </div>
-            <button type="button" onClick={() => void toggleMilestone(milestone.id)} disabled={saving || !online}
-              className={done ? buttonSecondary : buttonPrimary}>
-              <AppIcon name={done ? 'checkCircle' : 'check'} className="size-4" />
-              {saving ? 'Saving…' : done ? 'Completed' : 'Mark done'}
-            </button>
+    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+      <nav aria-label="Roadmap steps" className="min-w-0">
+        <div className="mb-4">
+          <p className="text-sm font-semibold text-foreground">{roadmapProgressLabel(completion.done, completion.total)}</p>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={completion.percent} aria-label="Roadmap progress" className="mt-2 h-2 overflow-hidden rounded-full bg-surface">
+            <div className="h-full rounded-full bg-button transition-[width] motion-reduce:transition-none" style={{ width: `${completion.percent}%` }} />
           </div>
-          {milestone.checkpoints.length > 0 ? <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-foreground">
-            {milestone.checkpoints.map((cp, i) => <li key={i}>{cp}</li>)}
-          </ul> : null}
-          <p className="mt-3 text-xs text-muted">Completion evidence: {milestone.completionEvidence}</p>
-          <label className="mt-3 flex min-h-11 w-fit cursor-pointer items-center gap-2 text-xs text-muted">
-            <input type="checkbox" checked={retained} onChange={() => toggleRetainedId(milestone.id)} className="size-4 accent-button" />
-            Keep this milestone when replanning
-          </label>
-        </li>
-      })}
-    </ol>
-    <section aria-labelledby="roadmap-replan-heading" className="mt-10 rounded-[1.15rem] border border-default bg-surface p-5">
-      <h2 id="roadmap-replan-heading" className="text-sm font-semibold text-foreground">Replan roadmap</h2>
-      <p className="mt-1 text-sm text-muted">Adjust your pace or target date. Up to {ROADMAP_RETAIN_MAX} checked milestones keep their progress.</p>
-      {replanProgress ? <p role="status" className="mt-3 text-sm text-muted">{replanProgress}</p> : null}
-      {replanError ? <p role="alert" className="mt-3 text-sm text-danger">{apiErrorMessage(replanError)}</p> : null}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div><label htmlFor="replan-hours" className={labelClass}>New hours / week (optional)</label>
-          <input id="replan-hours" type="number" step="0.5" min="0.5" max="80" value={replanHours} onChange={(e) => setReplanHours(e.target.value)} placeholder={String(roadmap.preferences.hoursPerWeek)} className={inputClass} /></div>
-        <div><label htmlFor="replan-deadline" className={labelClass}>New target date (optional)</label>
-          <input id="replan-deadline" type="date" value={replanDeadline} onChange={(e) => setReplanDeadline(e.target.value)} className={inputClass} /></div>
+        </div>
+        <ol className="relative grid gap-1">
+          {rows.map((row, index) => {
+            const milestone = roadmap.milestones[index]
+            const items = milestone ? toReadItems(milestone, row.selected ? lessonValue.lesson : null) : []
+            return <li key={row.id} className="relative pl-9">
+              {index < rows.length - 1 ? <span aria-hidden className="absolute left-[0.8rem] top-7 -bottom-1 w-px bg-default" /> : null}
+              <span aria-hidden className={`absolute left-0 top-3 grid size-[1.65rem] place-items-center rounded-full border-2 ${row.dot === 'done' ? 'border-success bg-success text-inverse' : row.dot === 'current' ? 'border-button bg-raised' : 'border-default bg-raised'}`}>
+                {row.dot === 'done' ? <AppIcon name="check" className="size-3.5" /> : row.dot === 'current' ? <span className="size-2 rounded-full bg-button" /> : null}
+              </span>
+              <button type="button" onClick={() => selectMilestone(row.id)} aria-current={row.selected ? 'step' : undefined}
+                className={`block min-h-11 w-full rounded-xl px-3 py-2 text-left transition-colors hover:bg-surface ${row.selected ? 'bg-surface' : ''}`}>
+                <span className="block text-sm font-semibold text-foreground">{row.title}</span>
+                <span className="block text-xs text-muted">{row.hours}h · {toReadLabel(row.toRead)}</span>
+              </button>
+              {row.selected && items.length > 0 ? <ul className="mb-2 ml-3 list-disc space-y-1 pl-5 text-sm text-muted">
+                {items.map((item, i) => <li key={i}>{item}</li>)}
+              </ul> : null}
+            </li>
+          })}
+        </ol>
+      </nav>
+      <main className="min-w-0">
+        {selected ? <LessonPane
+          title={selected.title} hours={selected.effortHours} value={lessonValue} online={online}
+          done={selectedDone} saving={savingMilestoneId === selected.id} onToggle={() => void toggleMilestone(selected.id)} /> : null}
+      </main>
+    </div>
+    <ReplanSection value={value} />
+  </PageFrame>
+}
+
+function LessonPane({ title, hours, value, online, done, saving, onToggle }: {
+  title: string; hours: number; value: RoadmapLessonValue; online: boolean; done: boolean; saving: boolean; onToggle: () => void
+}) {
+  const { lesson, status, busy, error, clearError, retry, openAsNote, makeFlashcards } = value
+  const phase = lessonPhase(lesson)
+  const ready = phase === 'ready' && lesson !== null
+  return <article className="rounded-[1.15rem] border border-default bg-raised p-5 sm:p-6">
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <span className="inline-block rounded-full bg-surface px-2.5 py-0.5 text-xs font-semibold text-muted">{hours}h</span>
+        <h2 className="mt-2 text-xl font-semibold text-foreground">{title}</h2>
       </div>
-      <div className="mt-4 flex justify-end">
-        <button type="button" onClick={requestReplan} disabled={!online || replanState === 'working'} className={buttonSecondary}>
-          <AppIcon name="sparkles" className="size-4" />Replan ({retainedIds.length} retained)
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={onToggle} disabled={saving || !online} className={done ? buttonSecondary : buttonPrimary}>
+          <AppIcon name={done ? 'checkCircle' : 'check'} className="size-4" />{saving ? 'Saving…' : done ? 'Done' : 'Mark done'}
+        </button>
+        <button type="button" onClick={() => void openAsNote()} disabled={!ready || busy !== null || !online} className={buttonSecondary}>
+          <AppIcon name="document" className="size-4" />{busy === 'note' ? 'Opening…' : 'Open as note'}
+        </button>
+        <button type="button" onClick={() => void makeFlashcards()} disabled={busy !== null || !online} className={buttonSecondary}>
+          <AppIcon name="card" className="size-4" />{busy === 'cards' ? 'Starting…' : 'Flashcards'}
         </button>
       </div>
-      <ConfirmDialog
-        open={replanState === 'confirming'}
-        onClose={cancelReplan}
-        onConfirm={() => void confirmReplan()}
-        title="Replan this roadmap?"
-        body={`Creates a new roadmap version while preserving ${retainedIds.length} retained ${retainedIds.length === 1 ? 'milestone' : 'milestones'} and their progress.`}
-        confirmLabel="Replan roadmap"
-      />
-    </section>
-  </PageFrame>
+    </header>
+    {error ? <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
+      <span className="min-w-0 flex-1">{apiErrorMessage(error)}</span>
+      <button type="button" onClick={clearError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
+    </div> : null}
+    {status.error ? <div className="mt-6"><ErrorState message={apiErrorMessage(status.error)} onRetry={status.retry} /></div>
+      : phase === 'failed' ? <div className="mt-6"><ErrorState message="We couldn’t write this lesson." onRetry={() => void retry()} /></div>
+      : !ready ? <div role="status" className="mt-6 rounded-xl border border-default bg-surface px-4 py-6 text-sm text-muted">
+        <p className="font-medium text-foreground">Writing this lesson…</p>
+        <p className="mt-1">It’s built from your sources. You can leave and come back.</p>
+      </div>
+      : <div className="mt-6 grid gap-6">
+        {lesson.summary ? <section aria-labelledby="lesson-short">
+          <h3 id="lesson-short" className="text-sm font-semibold text-foreground">In short</h3>
+          <p className="mt-1.5 text-base text-foreground">{lesson.summary}</p>
+        </section> : null}
+        {lesson.keyPoints.length > 0 ? <section aria-labelledby="lesson-points">
+          <h3 id="lesson-points" className="text-sm font-semibold text-foreground">Key points</h3>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-base text-foreground">{lesson.keyPoints.map((p, i) => <li key={i}>{p}</li>)}</ul>
+        </section> : null}
+        {lesson.topics.length > 0 ? <section aria-labelledby="lesson-topics">
+          <h3 id="lesson-topics" className="text-sm font-semibold text-foreground">Top 10 topics</h3>
+          <ol className="mt-1.5 list-decimal gap-x-8 space-y-2 pl-5 text-base text-foreground sm:columns-2">
+            {lesson.topics.map((t, i) => <li key={i} title={t.detail} className="break-inside-avoid">
+              <span className="font-medium">{t.name}</span>
+              <span className="block text-sm text-muted">{t.detail}</span>
+            </li>)}
+          </ol>
+        </section> : null}
+        {lesson.readings.length > 0 ? <section aria-labelledby="lesson-read">
+          <h3 id="lesson-read" className="text-sm font-semibold text-foreground">To read</h3>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-base text-foreground">
+            {lesson.readings.map((r, i) => <li key={i}>{r.title}{r.pages ? <span className="text-muted"> · {r.pages}</span> : null}</li>)}
+          </ul>
+        </section> : null}
+      </div>}
+  </article>
+}
+
+function ReplanSection({ value }: { value: RoadmapDetailValue }) {
+  const {
+    online, roadmap, retainedIds, toggleRetainedId, replanHours, setReplanHours, replanDeadline, setReplanDeadline,
+    replanState, requestReplan, cancelReplan, confirmReplan, replanError, replanProgress, selectedMilestoneId,
+  } = value
+  if (!roadmap) return null
+  const selected = roadmap.milestones.find((m) => m.id === selectedMilestoneId) ?? null
+  return <section aria-labelledby="roadmap-replan-heading" className="mt-10 rounded-[1.15rem] border border-default bg-surface p-5">
+    <h2 id="roadmap-replan-heading" className="text-sm font-semibold text-foreground">Replan roadmap</h2>
+    <p className="mt-1 text-sm text-muted">Adjust your pace or target date. Up to {ROADMAP_RETAIN_MAX} checked steps keep their progress.</p>
+    {roadmap.timeline ? <p className="mt-2 text-sm text-muted">
+      Schedule: {roadmap.timeline.startDate} → {roadmap.timeline.endDate} · {roadmap.timeline.totalHours}h total ({roadmap.preferences.hoursPerWeek}h/wk)
+    </p> : null}
+    <ul className="mt-3 grid gap-1 sm:grid-cols-2">
+      {roadmap.milestones.map((m) => <li key={m.id}><label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-foreground">
+        <input type="checkbox" checked={retainedIds.includes(m.id)} onChange={() => toggleRetainedId(m.id)} className="size-4 accent-button" />
+        <span className="min-w-0 truncate">Keep: {m.title}{m.id === selected?.id ? ' (open)' : ''}</span>
+      </label></li>)}
+    </ul>
+    {replanProgress ? <p role="status" className="mt-3 text-sm text-muted">{replanProgress}</p> : null}
+    {replanError ? <p role="alert" className="mt-3 text-sm text-danger">{apiErrorMessage(replanError)}</p> : null}
+    <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div><label htmlFor="replan-hours" className={labelClass}>New hours / week (optional)</label>
+        <input id="replan-hours" type="number" step="0.5" min="0.5" max="80" value={replanHours} onChange={(e) => setReplanHours(e.target.value)} placeholder={String(roadmap.preferences.hoursPerWeek)} className={inputClass} /></div>
+      <div><label htmlFor="replan-deadline" className={labelClass}>New target date (optional)</label>
+        <input id="replan-deadline" type="date" value={replanDeadline} onChange={(e) => setReplanDeadline(e.target.value)} className={inputClass} /></div>
+    </div>
+    <div className="mt-4 flex justify-end">
+      <button type="button" onClick={requestReplan} disabled={!online || replanState === 'working'} className={buttonSecondary}>
+        <AppIcon name="sparkles" className="size-4" />Replan ({retainedIds.length} retained)
+      </button>
+    </div>
+    <ConfirmDialog
+      open={replanState === 'confirming'}
+      onClose={cancelReplan}
+      onConfirm={() => void confirmReplan()}
+      title="Replan this roadmap?"
+      body={`Creates a new roadmap version while preserving ${retainedIds.length} retained ${retainedIds.length === 1 ? 'step' : 'steps'} and their progress.`}
+      confirmLabel="Replan roadmap"
+    />
+  </section>
 }

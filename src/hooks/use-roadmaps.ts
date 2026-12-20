@@ -22,9 +22,11 @@ import {
   clarificationMachine,
   milestoneProgressMachine,
   milestoneProgressMap,
+  lessonPollInterval,
   nextMilestoneStatus,
   roadmapCompletionSummary,
   roadmapGenerationOutcome,
+  selectMilestoneId,
   type RoadmapPreferencesForm,
 } from '@/components/product/workspace/roadmapModel'
 import { isUsableSource, type SourceRecord } from '@/components/product/workspace/model'
@@ -46,6 +48,7 @@ import { newIdempotencyKey } from '@/lib/api/idempotency'
 import {
   roadmapsApi,
   type RoadmapContent,
+  type RoadmapLesson,
   type RoadmapMilestoneProgress,
   type RoadmapPreferencesInput,
 } from '@/lib/api/roadmaps'
@@ -333,7 +336,10 @@ export type RoadmapDetailValue = {
   confirmReplan: () => Promise<void>
   replanError: unknown
   replanProgress: string | null
-  backToArtifacts: () => void
+  /** The step shown in the lesson pane. */
+  selectedMilestoneId: string | null
+  selectMilestone: (milestoneId: string) => void
+  goBack: () => void
 }
 
 export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
@@ -458,7 +464,10 @@ export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
   }, [selectedVersionId, replanMachine, replanHours, replanDeadline, roadmapId, retainedIds, client, user.id, trackGeneration])
 
   const clearProgressError = useCallback(() => progressMachine.dispatch({ type: 'CLEAR' }), [progressMachine.dispatch])
-  const backToArtifacts = useCallback(() => navigate('artifacts'), [navigate])
+  const [pickedMilestoneId, setPickedMilestoneId] = useState<string | null>(null)
+  const selectedMilestoneId = roadmap ? selectMilestoneId(roadmap, pickedMilestoneId) : null
+  const spaceId = artifactQuery.data?.spaceId ?? null
+  const goBack = useCallback(() => navigate(spaceId ? `space:${spaceId}` : 'home'), [navigate, spaceId])
 
   return useMemo<RoadmapDetailValue>(() => ({
     online,
@@ -487,6 +496,87 @@ export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
     confirmReplan,
     replanError: replanMachine.state.error ?? (replanQuery.isError ? replanQuery.error : null),
     replanProgress: replanPending && replanGen && replanOutcome === 'pending' ? generationProgressLine(replanGen) : null,
-    backToArtifacts,
-  }), [online, artifactQuery, versions, selectedVersionId, roadmap, versionQuery, progressById, completion, progressMachine.state, clearProgressError, toggleMilestone, retainedIds, toggleRetainedId, replanHours, replanDeadline, replanMachine.state, requestReplan, cancelReplan, confirmReplan, replanQuery, replanPending, replanGen, replanOutcome, backToArtifacts])
+    selectedMilestoneId,
+    selectMilestone: setPickedMilestoneId,
+    goBack,
+  }), [online, artifactQuery, versions, selectedVersionId, roadmap, versionQuery, progressById, completion, progressMachine.state, clearProgressError, toggleMilestone, retainedIds, toggleRetainedId, replanHours, replanDeadline, replanMachine.state, requestReplan, cancelReplan, confirmReplan, replanQuery, replanPending, replanGen, replanOutcome, selectedMilestoneId, goBack])
+}
+
+export const roadmapLessonKey = (userId: string, roadmapId: string, milestoneId: string) => ['roadmap-lesson', userId, roadmapId, milestoneId] as const
+
+export type RoadmapLessonValue = {
+  lesson: RoadmapLesson | null
+  status: ListStatus
+  /** Writes the lesson again after a failure. */
+  retry: () => Promise<void>
+  busy: 'note' | 'cards' | 'retry' | null
+  error: unknown
+  clearError: () => void
+  openAsNote: () => Promise<void>
+  makeFlashcards: () => Promise<void>
+}
+
+/** One step's lesson. Opening a step with no lesson starts writing it; the query polls until it is ready. */
+export function useRoadmapLesson(roadmapId: string, milestoneId: string | null): RoadmapLessonValue {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const { navigate } = useNavigation()
+  const [action, setAction] = useState<{ busy: RoadmapLessonValue['busy']; error: unknown }>({ busy: null, error: null })
+  const key = roadmapLessonKey(user.id, roadmapId, milestoneId ?? '')
+  const query = useQuery({
+    queryKey: key,
+    enabled: milestoneId !== null,
+    queryFn: async ({ signal }) => {
+      try {
+        return await roadmapsApi.lesson(roadmapId, milestoneId ?? '', signal)
+      } catch (failure) {
+        if (isApiError(failure, 'ROADMAP_LESSON_NOT_FOUND')) return roadmapsApi.startLesson(roadmapId, milestoneId ?? '')
+        throw failure
+      }
+    },
+    refetchInterval: (q) => (q.state.status === 'error' ? false : lessonPollInterval(q.state.data)),
+    meta: { silentErrors: true },
+  })
+
+  const run = useCallback(async (busy: 'note' | 'cards' | 'retry', work: () => Promise<void>) => {
+    setAction({ busy, error: null })
+    try {
+      await work()
+      setAction({ busy: null, error: null })
+    } catch (failure) {
+      setAction({ busy: null, error: failure })
+    }
+  }, [])
+
+  const retry = useCallback(() => run('retry', async () => {
+    if (!milestoneId) return
+    client.setQueryData<RoadmapLesson>(key, await roadmapsApi.startLesson(roadmapId, milestoneId))
+  }), [run, client, key, roadmapId, milestoneId])
+
+  const openAsNote = useCallback(() => run('note', async () => {
+    if (!milestoneId) return
+    const { noteId } = await roadmapsApi.lessonNote(roadmapId, milestoneId)
+    void client.invalidateQueries({ queryKey: key })
+    navigate(`note:${noteId}`)
+  }), [run, client, key, roadmapId, milestoneId, navigate])
+
+  const makeFlashcards = useCallback(() => run('cards', async () => {
+    if (!milestoneId) return
+    const { artifactId } = await roadmapsApi.stepFlashcards(roadmapId, milestoneId)
+    void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+    navigate(`deck:${artifactId}`)
+  }), [run, client, roadmapId, milestoneId, navigate, user.id])
+
+  const clearError = useCallback(() => setAction((cur) => ({ ...cur, error: null })), [])
+
+  return {
+    lesson: query.data ?? null,
+    status: { loading: query.isPending && milestoneId !== null, error: query.isError ? query.error : null, retry: () => void query.refetch() },
+    retry,
+    busy: action.busy,
+    error: action.error,
+    clearError,
+    openAsNote,
+    makeFlashcards,
+  }
 }

@@ -2,7 +2,9 @@ import type { GenerationState } from '../../../lib/api/artifacts'
 import type {
   MilestoneStatus,
   RoadmapContent,
+  RoadmapLesson,
   RoadmapLevel,
+  RoadmapMilestone,
   RoadmapMilestoneProgress,
   RoadmapPreferencesInput,
 } from '../../../lib/api/roadmaps'
@@ -90,6 +92,71 @@ export function roadmapCompletionSummary(roadmap: RoadmapContent): { done: numbe
   const byId = milestoneProgressMap(roadmap)
   const done = roadmap.milestones.filter((m) => byId[m.id]?.status === 'DONE').length
   return { done, total, percent: Math.round((done / total) * 100) }
+}
+
+export const ROADMAP_LESSON_POLL_MS = 2500
+
+export type PathDot = 'done' | 'current' | 'todo'
+export type PathRow = { id: string; title: string; hours: number; dot: PathDot; toRead: number; selected: boolean }
+
+/** The first step not yet done, or null when every step is done (or there are none). */
+export function currentMilestoneId(roadmap: RoadmapContent): string | null {
+  const byId = milestoneProgressMap(roadmap)
+  return roadmap.milestones.find((m) => byId[m.id]?.status !== 'DONE')?.id ?? null
+}
+
+/** What the learner should read for a step: the lesson's readings once it is ready, else the step's checkpoints. */
+export function toReadItems(milestone: RoadmapMilestone, lesson: RoadmapLesson | null): string[] {
+  if (lesson?.status === 'READY') {
+    return lesson.readings.map((r) => (r.pages ? `${r.title} (${r.pages})` : r.title))
+  }
+  return milestone.checkpoints
+}
+
+/** One row of the left-hand path, in roadmap order. `lessons` holds only the lessons already loaded. */
+export function buildPathRows(
+  roadmap: RoadmapContent,
+  selectedId: string | null,
+  lessons: Record<string, RoadmapLesson | null> = {},
+): PathRow[] {
+  const byId = milestoneProgressMap(roadmap)
+  const current = currentMilestoneId(roadmap)
+  return roadmap.milestones.map((m) => ({
+    id: m.id,
+    title: m.title,
+    hours: m.effortHours,
+    dot: byId[m.id]?.status === 'DONE' ? 'done' : m.id === current ? 'current' : 'todo',
+    toRead: toReadItems(m, lessons[m.id] ?? null).length,
+    selected: m.id === selectedId,
+  }))
+}
+
+/** The step open on first load: the current one, else the last. Falls back when `picked` no longer exists. */
+export function selectMilestoneId(roadmap: RoadmapContent, picked: string | null): string | null {
+  if (picked && roadmap.milestones.some((m) => m.id === picked)) return picked
+  return currentMilestoneId(roadmap) ?? roadmap.milestones.at(-1)?.id ?? null
+}
+
+export function roadmapProgressLabel(done: number, total: number): string {
+  return `${done} of ${total} done`
+}
+
+export function toReadLabel(count: number): string {
+  return `${count} to read`
+}
+
+export type LessonPhase = 'loading' | 'making' | 'ready' | 'failed'
+
+export function lessonPhase(lesson: RoadmapLesson | null): LessonPhase {
+  if (!lesson) return 'loading'
+  if (lesson.status === 'READY') return 'ready'
+  if (lesson.status === 'FAILED') return 'failed'
+  return 'making'
+}
+
+/** Poll while the lesson is being written (or not yet created); stop once it is ready or failed. */
+export function lessonPollInterval(lesson: RoadmapLesson | null | undefined): number | false {
+  return lessonPhase(lesson ?? null) === 'ready' || lessonPhase(lesson ?? null) === 'failed' ? false : ROADMAP_LESSON_POLL_MS
 }
 
 export function nextMilestoneStatus(current: MilestoneStatus): MilestoneStatus {
