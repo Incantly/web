@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { noteProposalsKey } from '@/hooks/use-note-suggestions'
-import { aiApi, streamJobEvents, type AiCommand, type AiJobEvent, type ApprovalDecision, type ClarificationOption, type NoteSelection, type RunClarifyOption } from '../../../lib/api/ai'
+import { aiApi, streamJobEvents, type AiCommand, type AiJobEvent, type AiStudyTool, type ApprovalDecision, type ClarificationOption, type NoteSelection, type RunClarifyOption } from '../../../lib/api/ai'
 import { ApiError, apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { poll } from '../../../lib/api/poll'
@@ -157,7 +157,7 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
     update(turnId, { state: 'sending', progress: 'Sending…', options: undefined, error: undefined, failureCode: undefined, job: undefined, passages: undefined, webSources: undefined, jobId: undefined, after: undefined, revealed: undefined, approvals: undefined, stateVersion: undefined, approvalError: undefined, steps: undefined, clarification: undefined, clarifying: undefined, clarifyPick: undefined, clarifyError: undefined, request })
     try {
       // One key per user action; the client reuses it for network retries of this send.
-      const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
+      const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.studyTool ? { studyTool: request.studyTool } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
       if (response.outcome === 'CLARIFICATION_REQUIRED') {
         update(turnId, { state: 'clarify', options: response.options, progress: undefined })
         return
@@ -187,9 +187,9 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
    * its `webScope`, explicit `false` for "web off", or nothing for automatic (the server detects
    * web need from the question). The request keeps it for retries.
    */
-  const send = useCallback((text: string, scope: ScopeChoice, command?: AiCommand, selection?: NoteSelection & { quote: string }, web?: { webSearch: boolean; webScope?: Request['webScope'] }) => {
-    const userTurn: Turn = { id: crypto.randomUUID(), role: 'user', text, ...(command ? { command } : {}), ...(selection ? { quote: selection.quote } : {}) }
-    const request: Request = { text, scope, ...(command ? { command } : {}), ...(selection ? { selection: { revisionNumber: selection.revisionNumber, ranges: selection.ranges } } : {}), ...(web ? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : { webSearch: false as const }) : {}) }
+  const send = useCallback((text: string, scope: ScopeChoice, command?: AiCommand, selection?: NoteSelection & { quote: string }, web?: { webSearch: boolean; webScope?: Request['webScope'] }, studyTool?: AiStudyTool) => {
+    const userTurn: Turn = { id: crypto.randomUUID(), role: 'user', text, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { quote: selection.quote } : {}) }
+    const request: Request = { text, scope, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { selection: { revisionNumber: selection.revisionNumber, ranges: selection.ranges } } : {}), ...(web ? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : { webSearch: false as const }) : {}) }
     const reply: AssistantTurn = { id: crypto.randomUUID(), role: 'assistant', state: 'sending', progress: 'Sending…', request }
     setTurns((current) => [...current, userTurn, reply])
     void dispatch(reply.id, request)

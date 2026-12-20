@@ -21,7 +21,7 @@ import { Citation, Citations, citationTargetId, type CitationItem } from './Cita
 import { PromptInput, type PromptAction } from './PromptInput'
 import { StreamingResponse } from './StreamingResponse'
 import { StudyCards } from './StudyCard'
-import { studyQuickActions, type StudyQuickAction } from './studyCardModel'
+import { canSendWithChip, studyChipLabel, studyChips, studyChipsAvailable, studyToolText, type StudyTool } from './studyCardModel'
 import { useAssistantChat } from './useAssistantChat'
 
 type Lookup = { notes: NoteRecord[]; sources: SourceRecord[]; target: EvidenceTarget }
@@ -98,6 +98,10 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
   const [webPick, setWebPick] = useState<WebMention | null>(null)
   const webChip = webPick ? mentionChip(webPick) : null
   const [draft, setDraft] = useState(initialDraft)
+  // The study chip in the box (roadmap or flashcards); it rides on the next send only.
+  const [studyTool, setStudyTool] = useState<StudyTool | null>(null)
+  const chipsOn = studyChipsAvailable(scope?.kind)
+  const activeTool = chipsOn ? studyTool : null
   const { clearAssistantPrompt } = useWorkspaceUI()
   // The box has the handed-off text now; moving to another note shouldn't bring it back.
   useEffect(() => { clearAssistantPrompt() }, [clearAssistantPrompt])
@@ -118,6 +122,12 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
    */
   function send(text: string, command?: AiCommand) {
     if (!scope || limited) return
+    if (activeTool && !command) {
+      chat.send(studyToolText(activeTool, text), scope, 'note.assist', undefined, undefined, activeTool)
+      setDraft('')
+      setStudyTool(null)
+      return
+    }
     const at = mentionRequest(webPick)
     // Selected text always goes to the note assistant, which answers about it and may suggest edits to it.
     if (selection && scope.kind === 'NOTE') {
@@ -135,21 +145,7 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
     setWebPick(null)
   }
 
-  // Roadmaps and flashcards are made by the note assistant, so the quick actions always ask it about this note.
-  const noteChoice = choices.find((choice) => choice.kind === 'NOTE')
   const promptId = useId()
-  function quickAction(action: StudyQuickAction) {
-    if (!noteChoice || limited) return
-    setPicked('NOTE')
-    setMode(null)
-    if ('text' in action) { chat.send(action.text, noteChoice, 'note.assist'); return }
-    // A roadmap needs a goal: start the sentence and leave the caret at its end for the learner to finish.
-    setDraft(action.draft)
-    requestAnimationFrame(() => {
-      const box = document.getElementById(promptId)
-      if (box instanceof HTMLTextAreaElement) { box.focus(); box.setSelectionRange(box.value.length, box.value.length) }
-    })
-  }
 
   return <div className="flex min-h-0 flex-1 flex-col">
     <header className="flex min-h-14 shrink-0 items-center gap-1 pl-4 pr-1.5 pt-[env(safe-area-inset-top)] lg:pt-0">
@@ -158,18 +154,27 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
     </header>
 
     <Thread turns={chat.turns} scope={scope} lookup={lookup} disabled={!scope || limited}
-      onSuggest={(text, command) => send(text, command)} onQuickAction={noteChoice ? quickAction : undefined} onRetry={chat.retry} onClarify={chat.clarify} onRevealed={chat.markRevealed}
+      onSuggest={(text, command) => send(text, command)} onRetry={chat.retry} onClarify={chat.clarify} onRevealed={chat.markRevealed}
       onApproval={(turn, toolCallId, decision) => void chat.decideApproval(turn, toolCallId, decision)}
       onAnswer={(turn, option) => void chat.answerClarification(turn, option)} />
 
     <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+      {chipsOn && !activeTool ? <ul aria-label="Study tools" className="mb-1 flex flex-wrap gap-2 px-1">
+        {studyChips.map((item) => <li key={item.tool}>
+          <button type="button" disabled={limited} onClick={() => setStudyTool(item.tool)} aria-label={`Add ${item.label}`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none">
+            <AppIcon name={item.icon} className="size-4 text-muted" />{item.label}
+          </button>
+        </li>)}
+      </ul> : null}
       <PromptInput id={promptId} value={draft} onValueChange={setDraft} onSubmit={(text) => send(text)} maxLength={MAX_PROMPT}
-        canSubmit={Boolean(scope) && !limited && draft.trim().length >= MIN_PROMPT}
+        allowEmpty={Boolean(activeTool)}
+        canSubmit={Boolean(scope) && !limited && canSendWithChip(activeTool, draft, MIN_PROMPT)}
         loading={Boolean(chat.active)} onStop={chat.active ? () => chat.stop(chat.active!) : undefined}
-        placeholder={selection ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
+        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : selection ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
         actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => setWebPick(value as WebMention)}
         hint={draft || limited || !scope ? hint : undefined}
-        header={chip || webChip || selection ? <div className="flex flex-col items-start gap-1 px-1">
+        header={chip || webChip || selection || activeTool ? <div className="flex flex-col items-start gap-1 px-1">
           {selection ? <div className="flex w-full min-w-0 items-start gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
             <AppIcon name="quote" className="mt-1 size-3.5 shrink-0 text-muted" />
             <p className="min-w-0 flex-1 py-0.5 text-xs leading-5 text-muted"><span className="font-medium text-foreground">Selected text</span><span className="line-clamp-2 break-words">{selection.quote}</span></p>
@@ -178,6 +183,9 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
           {chip ? <button type="button" onClick={() => setMode(null)} aria-label={`${chip.chip} on. Turn off`} className="group inline-flex min-h-11 items-center">
             <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
               <AppIcon name={chip.icon} className="size-3.5 text-muted" />{chip.chip}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}
+          {activeTool ? <button type="button" onClick={() => setStudyTool(null)} aria-label={`${studyChipLabel(activeTool)} on. Remove`} className="group inline-flex min-h-11 items-center">
+            <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
+              <AppIcon name={studyChips.find((chip) => chip.tool === activeTool)!.icon} className="size-3.5 text-muted" />{studyChipLabel(activeTool)}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}
           {webChip ? <button type="button" onClick={() => setWebPick(null)} aria-label={`${webChip.label} on. Turn off`} className="group inline-flex min-h-11 items-center">
             <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
               <AppIcon name={webChip.icon} className="size-3.5 text-muted" />{webChip.label}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}
@@ -239,10 +247,9 @@ function WebOffToggle({ off, onToggle }: { off: boolean; onToggle: () => void })
   </button>
 }
 
-function Thread({ turns, scope, lookup, disabled, onSuggest, onQuickAction, onRetry, onClarify, onRevealed, onApproval, onAnswer }: {
+function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify, onRevealed, onApproval, onAnswer }: {
   turns: Turn[]; scope: ScopeChoice | null; lookup: Lookup; disabled: boolean
   onSuggest: (text: string, command: AiCommand) => void
-  onQuickAction?: (action: StudyQuickAction) => void
   onRetry: (turn: AssistantTurn) => void
   onClarify: ReturnType<typeof useAssistantChat>['clarify']
   onRevealed: (id: string) => void
@@ -267,14 +274,14 @@ function Thread({ turns, scope, lookup, disabled, onSuggest, onQuickAction, onRe
     <p role="status" aria-live="polite" className="sr-only">{status}</p>
     {turns.length ? <ol className="space-y-6 px-4 py-5" aria-label="Conversation">
       {turns.map((turn) => <li key={turn.id} className="min-w-0">
-        {turn.role === 'user' ? <UserBubble text={turn.text} quote={turn.quote} label={turn.command === 'practice' ? 'Quiz' : null} />
+        {turn.role === 'user' ? <UserBubble text={turn.text} quote={turn.quote} label={turn.command === 'practice' ? 'Quiz' : null} tool={turn.studyTool} />
           : <AssistantReply turn={turn} lookup={lookup} onRetry={() => onRetry(turn)} onClarify={(option) => onClarify(turn, option)} onRevealed={() => onRevealed(turn.id)} onApproval={(toolCallId, decision) => onApproval(turn, toolCallId, decision)} onAnswer={(option) => onAnswer(turn, option)} />}
       </li>)}
-    </ol> : <Welcome scope={scope} disabled={disabled} onSuggest={onSuggest} onQuickAction={onQuickAction} />}
+    </ol> : <Welcome scope={scope} disabled={disabled} onSuggest={onSuggest} />}
   </div>
 }
 
-function Welcome({ scope, disabled, onSuggest, onQuickAction }: { scope: ScopeChoice | null; disabled: boolean; onSuggest: (text: string, command: AiCommand) => void; onQuickAction?: (action: StudyQuickAction) => void }) {
+function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; disabled: boolean; onSuggest: (text: string, command: AiCommand) => void }) {
   return <div className="flex min-h-full flex-col items-center justify-center px-5 py-10 text-center">
     <span aria-hidden="true" className="grid size-20 place-items-center rounded-full bg-feature-research text-accent ring-8 ring-surface"><AppIcon name="sparkles" className="size-9" strokeWidth={1.4} /></span>
     <h3 className="mt-6 font-display text-[1.75rem] leading-tight tracking-[-0.02em] text-foreground">How can I help?</h3>
@@ -288,19 +295,12 @@ function Welcome({ scope, disabled, onSuggest, onQuickAction }: { scope: ScopeCh
         </button>
       </li>)}
     </ul>
-    {onQuickAction ? <ul aria-label="Study tools" className="mt-4 flex w-full max-w-[20rem] flex-wrap justify-center gap-2">
-      {studyQuickActions.map((action) => <li key={action.key}>
-        <button type="button" disabled={disabled} onClick={() => onQuickAction(action)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none">
-          <AppIcon name={action.icon} className="size-4 text-muted" />{action.label}
-        </button>
-      </li>)}
-    </ul> : null}
   </div>
 }
 
-function UserBubble({ text, quote, label }: { text: string; quote?: string; label: string | null }) {
+function UserBubble({ text, quote, label, tool }: { text: string; quote?: string; label: string | null; tool?: StudyTool }) {
   return <div className="flex flex-col items-end gap-1">
+    {tool ? <span className="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground"><AppIcon name={studyChips.find((chip) => chip.tool === tool)?.icon ?? 'card'} className="size-3.5 text-muted" />{studyChipLabel(tool)}</span> : null}
     {label ? <span className="inline-flex items-center gap-1 text-xs text-muted"><AppIcon name="edit" className="size-3" />{label}</span> : null}
     {quote ? <p className="line-clamp-3 max-w-[85%] break-words border-r-2 border-strong pr-3 text-right text-sm leading-6 text-muted">{quote}</p> : null}
     <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface px-4 py-2.5 text-[0.9375rem] leading-6 text-foreground">{text}</p>

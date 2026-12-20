@@ -13,7 +13,11 @@ import {
   studyCardPolls,
   studyCardStatus,
   studyCardStatusLabel,
-  studyQuickActions,
+  canSendWithChip,
+  studyChipLabel,
+  studyChips,
+  studyChipsAvailable,
+  studyToolText,
 } from './studyCardModel'
 
 const created = (data: Record<string, unknown>) => ({ type: 'ARTIFACT_CREATED' as const, data })
@@ -156,10 +160,29 @@ describe('Save to', () => {
   })
 })
 
-describe('studyQuickActions', () => {
-  it('starts a roadmap sentence and sends flashcards at once', () => {
-    expect(studyQuickActions.map((action) => action.label)).toEqual(['Make a roadmap', 'Make flashcards'])
-    expect(studyQuickActions[0]).toMatchObject({ draft: 'Make me a roadmap to learn ' })
-    expect(studyQuickActions[1]).toMatchObject({ text: 'Make flashcards from this note' })
+describe('study chips', () => {
+  it('offers a roadmap and a flashcards chip with the goal placeholder', () => {
+    expect(studyChips.map((chip) => chip.label)).toEqual(['Roadmap', 'Flashcards'])
+    expect(studyChips.every((chip) => chip.placeholder === 'Add a goal (optional)…')).toBe(true)
+    expect(studyChipLabel('FLASHCARDS')).toBe('Flashcards')
+  })
+
+  it('shows only in note scope', () => {
+    expect(studyChipsAvailable('NOTE')).toBe(true)
+    for (const kind of ['SPACE', 'LIBRARY', 'SELECTED_SOURCES', undefined]) expect(studyChipsAvailable(kind)).toBe(false)
+  })
+
+  it('sends the typed goal, or a plain default when empty', () => {
+    expect(studyToolText('ROADMAP', '  learn Rust ')).toBe('learn Rust')
+    expect(studyToolText('ROADMAP', '')).toBe('Make a roadmap')
+    expect(studyToolText('FLASHCARDS', '  ')).toBe('Make flashcards from this note')
+  })
+
+  it('lets a chip send an empty box, but not a too-short goal', () => {
+    expect(canSendWithChip('ROADMAP', '', 3)).toBe(true)
+    expect(canSendWithChip('ROADMAP', 'ab', 3)).toBe(false)
+    expect(canSendWithChip('ROADMAP', 'abc', 3)).toBe(true)
+    expect(canSendWithChip(null, '', 3)).toBe(false)
+    expect(canSendWithChip(null, 'abc', 3)).toBe(true)
   })
 })
