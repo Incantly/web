@@ -7,6 +7,7 @@ import { AppIcon, type IconName } from '../AppIcon'
 import { HeaderFooterSection } from './HeaderFooterSection'
 import type { LengthUnit, MarginPreset } from './pageSetupModel'
 import { inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 /** A row of radio buttons drawn as one segmented control (each option is a 44 px target). */
 function Segmented<T extends string | number>({ label, value, options, onChange, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; disabled: boolean }) {
@@ -91,9 +92,9 @@ export function PageSetupPanel({ state, headerFooter }: { state: PageSetupState;
     <Section title="Paper" icon="file">
       <div>
         <label htmlFor={paperId} className={labelClass}>Size</label>
-        <select id={paperId} disabled={!ready} value={setup.size} onChange={(event) => state.update({ size: event.target.value as typeof setup.size })} className={inputClass}>
+        <Select id={paperId} disabled={!ready} value={setup.size} onChange={(event) => state.update({ size: event.target.value as typeof setup.size })} className={inputClass}>
           {state.options.paperSizes.map((size) => <option key={size.value} value={size.value}>{size.label}</option>)}
-        </select>
+        </Select>
       </div>
       {setup.size === 'custom' ? <div className="grid grid-cols-2 gap-3">
         <LengthField label="Width" points={setup.width ?? 0} state={state} onCommit={(text) => state.updateLength((width) => ({ width }), text)} />
@@ -106,9 +107,9 @@ export function PageSetupPanel({ state, headerFooter }: { state: PageSetupState;
     <Section title="Margins" icon="panel">
       <div>
         <label htmlFor={marginsId} className={labelClass}>Preset</label>
-        <select id={marginsId} disabled={!ready} value={state.marginPreset} onChange={(event) => state.applyMarginPreset(event.target.value as MarginPreset)} className={inputClass}>
+        <Select id={marginsId} disabled={!ready} value={state.marginPreset} onChange={(event) => state.applyMarginPreset(event.target.value as MarginPreset)} className={inputClass}>
           {state.options.marginPresets.map((preset) => <option key={preset.value} value={preset.value} disabled={preset.value === 'custom'}>{preset.label}</option>)}
-        </select>
+        </Select>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <LengthField label="Top" points={setup.margins.top} state={state} onCommit={(text) => state.updateLength((top) => ({ margins: { top } }), text)} />
@@ -141,9 +142,9 @@ export function PageSetupPanel({ state, headerFooter }: { state: PageSetupState;
     <Section title="Measurements" icon="settings">
       <div>
         <label htmlFor={unitId} className={labelClass}>Show sizes in</label>
-        <select id={unitId} value={state.unit} onChange={(event) => state.setUnit(event.target.value as LengthUnit)} className={inputClass}>
+        <Select id={unitId} value={state.unit} onChange={(event) => state.setUnit(event.target.value as LengthUnit)} className={inputClass}>
           {state.options.units.map((unit) => <option key={unit.value} value={unit.value}>{unit.label}</option>)}
-        </select>
+        </Select>
       </div>
     </Section>
   </div>

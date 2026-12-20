@@ -19,6 +19,7 @@ import { SidePanel } from './sidePanel'
 import { IndexStatusView } from './ContextSearch'
 import { useSourceIndexStatus } from '@/hooks/use-context-search'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 const statusFilters: { value: SourceStatus | 'ALL'; label: string }[] = [
   { value: 'ALL', label: 'All' },
@@ -158,9 +159,9 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
               onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} className={inputClass} />
           </label>
           <label className={labelClass}>Sensitivity
-            <select value={source.sensitivity} disabled={archived || actions.update.isPending} onChange={(event) => actions.update.mutate({ sourceId: source.id, body: { sensitivity: event.target.value as SourceRecord['sensitivity'] } })} className={inputClass}>
+            <Select value={source.sensitivity} disabled={archived || actions.update.isPending} onChange={(event) => actions.update.mutate({ sourceId: source.id, body: { sensitivity: event.target.value as SourceRecord['sensitivity'] } })} className={inputClass}>
               {sensitivities.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </select>
+            </Select>
             <span className="mt-1.5 block text-xs font-normal leading-5 text-muted">{sensitivities.find((item) => item.value === source.sensitivity)?.help} Restricted material is never sent to external AI.</span>
           </label>
         </> : <ListSkeleton rows={2} label="Loading source" />}

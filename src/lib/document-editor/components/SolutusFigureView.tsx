@@ -8,6 +8,7 @@ import {
   type AxisNumberTypeId,
 } from '@/components/product/workspace/figureModel'
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
+import { Select } from '@/components/product/workspace/Select'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
@@ -186,7 +187,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               ] as const).map(([axis, heading, draft]) => (
                 <div key={axis} className="incantly-figure-view__axis-control">
                   <span className="incantly-figure-view__axis-heading">{heading}</span>
-                  <select
+                  <Select
                     aria-label={`${heading} number type`}
                     className="incantly-figure-view__select"
                     value={draft.type}
@@ -202,7 +203,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
                         {opt.label}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {draft.type === 'unit' ? (
                     <input
                       type="text"

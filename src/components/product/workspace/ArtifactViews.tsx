@@ -32,6 +32,7 @@ import { formatPromptDisplay, readNumber, readText } from './quizModel'
 import { formatClozePlainText } from './flashcardModel'
 import { updatedLabel } from './SpaceViews'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, Tabs, buttonDanger, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 function OfflineNotice({ copy }: { copy: string }) {
   return <div role="status" className="mt-6 flex items-center gap-2 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">
@@ -429,15 +430,15 @@ function QuizGenerateForm({ value }: { value: ArtifactGenerateValue }) {
         </div>
         <div className="mt-4">
           {scope.kind === 'NOTE' ? (noteOptions.length ? <><label htmlFor="quiz-note" className={labelClass}>Note</label>
-            <select id="quiz-note" value={scope.noteId} onChange={(event) => setNoteId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+            <Select id="quiz-note" value={scope.noteId} onChange={(event) => setNoteId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
               <option value="">Choose a note…</option>
               {noteOptions.map((note) => <option key={note.id} value={note.id}>{note.title}</option>)}
-            </select></> : <EmptyState icon="document" title="No notes yet" body="Write a note first, then make a quiz from it." />)
+            </Select></> : <EmptyState icon="document" title="No notes yet" body="Write a note first, then make a quiz from it." />)
             : scope.kind === 'SPACE' ? (spaceOptions.length ? <><label htmlFor="quiz-space" className={labelClass}>Space</label>
-              <select id="quiz-space" value={scope.spaceId} onChange={(event) => setSpaceId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+              <Select id="quiz-space" value={scope.spaceId} onChange={(event) => setSpaceId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
                 <option value="">Choose a Space…</option>
                 {spaceOptions.map((space) => <option key={space.id} value={space.id}>{space.name}</option>)}
-              </select></> : <EmptyState icon="space" title="No active Spaces" body="Make a Space first, or cover everything instead." />)
+              </Select></> : <EmptyState icon="space" title="No active Spaces" body="Make a Space first, or cover everything instead." />)
             : scope.kind === 'SELECTED_SOURCES' ? (sourceOptions.length ? <fieldset>
               <legend className={labelClass}>Sources ({scope.sourceIds.length} picked)</legend>
               <ul className="mt-2 grid gap-1">
@@ -458,9 +459,9 @@ function QuizGenerateForm({ value }: { value: ArtifactGenerateValue }) {
         <div><label htmlFor="quiz-topic" className={labelClass}>Topic focus (optional)</label>
           <input id="quiz-topic" type="text" value={preferences.topic} onChange={(event) => setPreferences({ topic: event.target.value })} placeholder="e.g. B-tree page splits" className={inputClass} /></div>
         <div><label htmlFor="quiz-difficulty" className={labelClass}>Difficulty</label>
-          <select id="quiz-difficulty" value={preferences.difficulty} onChange={(event) => setPreferences({ difficulty: event.target.value as ArtifactGenerateValue['preferences']['difficulty'] })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="quiz-difficulty" value={preferences.difficulty} onChange={(event) => setPreferences({ difficulty: event.target.value as ArtifactGenerateValue['preferences']['difficulty'] })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="MIXED">Mixed</option><option value="EASY">Easy</option><option value="MEDIUM">Medium</option><option value="HARD">Hard</option>
-          </select></div>
+          </Select></div>
         <div><label htmlFor="quiz-count" className={labelClass}>Questions ({QUIZ_ITEM_COUNT_MIN}–{QUIZ_ITEM_COUNT_MAX})</label>
           <input id="quiz-count" type="number" min={QUIZ_ITEM_COUNT_MIN} max={QUIZ_ITEM_COUNT_MAX} value={preferences.itemCount}
             onChange={(event) => setPreferences({ itemCount: Number(event.target.value) })} className={inputClass} /></div>

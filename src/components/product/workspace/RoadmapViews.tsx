@@ -12,6 +12,7 @@ import type { RoadmapLevel } from '@/lib/api/roadmaps'
 import type { ArtifactScopeKind } from './artifactModel'
 import { ROADMAP_LEVELS, ROADMAP_RETAIN_MAX } from './roadmapModel'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 export function RoadmapView({ roadmapId }: { roadmapId: string }) {
   if (roadmapId === 'new') return <RoadmapGenerateScreen />
@@ -72,11 +73,11 @@ function RoadmapClarificationScreen({ value }: { value: RoadmapGenerateValue }) 
       {questions.map((q) => <div key={q.id} className="rounded-xl border border-default bg-raised p-4">
         <label htmlFor={`clar-${q.id}`} className="block text-sm font-medium text-foreground">{q.prompt}</label>
         {q.options && q.options.length > 0 ? (
-          <select id={`clar-${q.id}`} value={clarificationAnswers[q.id] ?? ''} onChange={(e) => setClarificationAnswer(q.id, e.target.value)}
+          <Select id={`clar-${q.id}`} value={clarificationAnswers[q.id] ?? ''} onChange={(e) => setClarificationAnswer(q.id, e.target.value)}
             className="mt-2 min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="">Choose…</option>
             {q.options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-          </select>
+          </Select>
         ) : (
           <input id={`clar-${q.id}`} type="text" value={clarificationAnswers[q.id] ?? ''} onChange={(e) => setClarificationAnswer(q.id, e.target.value)}
             placeholder="Your answer" className={`mt-2 ${inputClass}`} />
@@ -143,14 +144,14 @@ function RoadmapGenerateForm({ value }: { value: RoadmapGenerateValue }) {
         </label>)}
       </div>
       <div className="mt-4">
-        {scope.kind === 'NOTE' ? <select aria-label="Note" value={scope.noteId} onChange={(e) => setNoteId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+        {scope.kind === 'NOTE' ? <Select aria-label="Note" value={scope.noteId} onChange={(e) => setNoteId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
           <option value="">Choose a note…</option>
           {noteOptions.map((n) => <option key={n.id} value={n.id}>{n.title}</option>)}
-        </select>
-          : scope.kind === 'SPACE' ? <select aria-label="Space" value={scope.spaceId} onChange={(e) => setSpaceId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+        </Select>
+          : scope.kind === 'SPACE' ? <Select aria-label="Space" value={scope.spaceId} onChange={(e) => setSpaceId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="">Choose a Space…</option>
             {spaceOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          </Select>
           : scope.kind === 'SELECTED_SOURCES' ? <ul className="grid gap-1">
             {sourceOptions.map((s) => <li key={s.id}><label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface">
               <input type="checkbox" checked={scope.sourceIds.includes(s.id)} onChange={() => toggleSourceId(s.id)} className="size-5 shrink-0 accent-button" />
@@ -168,9 +169,9 @@ function RoadmapGenerateForm({ value }: { value: RoadmapGenerateValue }) {
         <div><label htmlFor="rm-title" className={labelClass}>Title (optional)</label>
           <input id="rm-title" type="text" value={preferences.title} onChange={(e) => setPreferences({ title: e.target.value })} placeholder="e.g. SQL Study Plan" className={inputClass} /></div>
         <div><label htmlFor="rm-level" className={labelClass}>Starting level</label>
-          <select id="rm-level" value={preferences.startingLevel} onChange={(e) => setPreferences({ startingLevel: e.target.value as RoadmapLevel })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="rm-level" value={preferences.startingLevel} onChange={(e) => setPreferences({ startingLevel: e.target.value as RoadmapLevel })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             {ROADMAP_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-          </select></div>
+          </Select></div>
         <div><label htmlFor="rm-hours" className={labelClass}>Hours per week (0.5–80)</label>
           <input id="rm-hours" type="number" step="0.5" min="0.5" max="80" value={preferences.hoursPerWeek} onChange={(e) => setPreferences({ hoursPerWeek: e.target.value })} className={inputClass} /></div>
         <div><label htmlFor="rm-deadline" className={labelClass}>Target date (optional)</label>

@@ -8,6 +8,7 @@ import { apiErrorMessage } from '../../../lib/api/errors'
 import type { GrantDto, GrantRole, InvitationDto, ShareLinkDto, ShareUserDto } from '../../../lib/api/sharing'
 import { GRANT_ROLES, formatShareDate, roleDescription, roleLabel } from './sharingModel'
 import { ConfirmDialog, Dialog, ErrorState, ListSkeleton, buttonPrimary, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 /** The name's initial in a tile, like the account row. Names and emails render as plain text. */
 function Initial({ name }: { name: string }) {
@@ -22,10 +23,10 @@ function OfflineNote() {
 }
 
 function RoleSelect({ label, value, onChange, disabled, changing }: { label: string; value: GrantRole; onChange: (role: GrantRole) => void; disabled: boolean; changing: boolean }) {
-  return <select value={value} disabled={disabled || changing} onChange={(event) => onChange(event.target.value as GrantRole)}
+  return <Select value={value} disabled={disabled || changing} onChange={(event) => onChange(event.target.value as GrantRole)}
     aria-label={label} title={roleDescription(value)} className={`${inputClass} mt-0 min-h-11 w-auto max-w-full shrink-0 pr-8 text-sm`}>
     {GRANT_ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
-  </select>
+  </Select>
 }
 
 function GrantRow({ grant, canManage, changing, busy, onRole, onRevoke }: {
@@ -142,10 +143,10 @@ function ShareDialogBody({ noteId }: { noteId: string }) {
                 className={inputClass} />
             </label>
             <label className={labelClass}>Role
-              <select value={dialog.role} onChange={(event) => dialog.setRole(event.target.value as GrantRole)}
+              <Select value={dialog.role} onChange={(event) => dialog.setRole(event.target.value as GrantRole)}
                 title={roleDescription(dialog.role)} className={`${inputClass} sm:w-36`}>
                 {GRANT_ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
-              </select>
+              </Select>
             </label>
           </div>
           <p className="text-xs leading-5 text-muted">{roleDescription(dialog.role)}. They get access at once, or an invitation email if they’re new to Incantly.</p>

@@ -28,6 +28,7 @@ import { useDocumentEditor } from '../DocumentEditorContext'
 import { CODE_BLOCK_LANGUAGES } from '../schema/codeHighlight'
 import { documentRichCommands } from '../richCommands'
 import { BASE_FONT_SIZE_PT, DOCUMENT_FONT_FAMILIES, FONT_SIZE_PRESETS, matchFontFamilyKey, parseFontSizeToPt } from '../schema/fonts'
+import { Select } from '@/components/product/workspace/Select'
 
 type Command = (editor: Editor) => boolean
 
@@ -374,7 +375,7 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
               <span className="incantly-format-font-glyph" aria-hidden="true">Aa</span>
               <label>
                 <span className="sr-only">Font</span>
-                <select
+                <Select
                   aria-label="Font"
                   value={state.fontFamily ?? ''}
                   onChange={(event) => {
@@ -387,13 +388,13 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
                   {DOCUMENT_FONT_FAMILIES.map((option) => (
                     <option key={option.key} value={option.key} style={{ fontFamily: option.stack }}>{option.label}</option>
                   ))}
-                </select>
+                </Select>
               </label>
             </span>
             <span className="incantly-format-font-size" role="group" aria-label="Font size">
               <label>
                 <span className="sr-only">Font size</span>
-                <select
+                <Select
                   aria-label="Font size"
                   value={state.fontSize !== null ? String(state.fontSize) : ''}
                   onChange={(event) => {
@@ -408,7 +409,7 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
                   {FONT_SIZE_PRESETS.map((size) => (
                     <option key={size} value={size}>{size}</option>
                   ))}
-                </select>
+                </Select>
               </label>
             </span>
             </ToolbarGroup>
@@ -465,7 +466,7 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
                 <span className="incantly-format-font-glyph" aria-hidden="true">↕</span>
                 <label>
                   <span className="sr-only">Line spacing</span>
-                  <select
+                  <Select
                     aria-label="Line spacing"
                     disabled={state.heading1 || state.heading2}
                     title={state.heading1 || state.heading2 ? 'Line spacing applies to paragraphs' : undefined}
@@ -480,7 +481,7 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
                     {LINE_HEIGHT_PRESETS.map((lineHeight) => (
                       <option key={lineHeight} value={lineHeight}>{lineHeight}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               </span>
             </> : null}
@@ -491,7 +492,7 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
         {state.inCodeBlock ? (
           <label className="incantly-format-language">
             <span className="sr-only">Code language</span>
-            <select
+            <Select
               aria-label="Code language"
               value={CODE_BLOCK_LANGUAGES.some((option) => option.value === state.codeLanguage) ? state.codeLanguage : ''}
               onChange={(event) => {
@@ -503,7 +504,7 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
               {CODE_BLOCK_LANGUAGES.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
               ))}
-            </select>
+            </Select>
           </label>
         ) : null}
       </Toolbar>

@@ -22,6 +22,7 @@ import {
 } from './studyGuideModel'
 import { citationCopy } from './quizModel'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 export function StudyGuideView({ guideId }: { guideId: string }) {
   if (guideId === 'new') return <StudyGuideGenerateScreen />
@@ -98,7 +99,7 @@ function OutlineApprovalScreen({ value }: { value: StudyGuideGenerateValue }) {
                 const meta = outline.catalog.find((c) => c.id === topic.id)
                 return <li key={topic.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-default bg-raised px-3 py-2.5">
                   <span className="min-w-0 flex-1 basis-44 text-sm font-medium text-foreground">{meta?.title ?? topic.id}</span>
-                  <select
+                  <Select
                     aria-label={`Depth for ${meta?.title ?? topic.id}`}
                     value={topic.depth}
                     disabled={saving}
@@ -106,7 +107,7 @@ function OutlineApprovalScreen({ value }: { value: StudyGuideGenerateValue }) {
                     className="min-h-11 rounded-xl border border-default bg-surface px-3 text-sm text-foreground"
                   >
                     {depths.map((d) => <option key={d} value={d}>{d}</option>)}
-                  </select>
+                  </Select>
                   <div className="flex shrink-0 gap-1">
                     <button type="button" onClick={() => moveTopic(index, -1)} disabled={saving || index === 0} aria-label="Move up" className="grid min-h-11 min-w-11 place-items-center rounded-lg text-sm text-muted hover:bg-surface disabled:opacity-40">↑</button>
                     <button type="button" onClick={() => moveTopic(index, 1)} disabled={saving || index === outlineTopics.length - 1} aria-label="Move down" className="grid min-h-11 min-w-11 place-items-center rounded-lg text-sm text-muted hover:bg-surface disabled:opacity-40">↓</button>
@@ -196,14 +197,14 @@ function GuideGenerateForm({ value }: { value: StudyGuideGenerateValue }) {
         </label>)}
       </div>
       <div className="mt-4">
-        {scope.kind === 'NOTE' ? <select aria-label="Note" value={scope.noteId} onChange={(e) => setNoteId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+        {scope.kind === 'NOTE' ? <Select aria-label="Note" value={scope.noteId} onChange={(e) => setNoteId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
           <option value="">Choose a note…</option>
           {noteOptions.map((n) => <option key={n.id} value={n.id}>{n.title}</option>)}
-        </select>
-          : scope.kind === 'SPACE' ? <select aria-label="Space" value={scope.spaceId} onChange={(e) => setSpaceId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+        </Select>
+          : scope.kind === 'SPACE' ? <Select aria-label="Space" value={scope.spaceId} onChange={(e) => setSpaceId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="">Choose a Space…</option>
             {spaceOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          </Select>
           : scope.kind === 'SELECTED_SOURCES' ? <ul className="grid gap-1">
             {sourceOptions.map((s) => <li key={s.id}><label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface">
               <input type="checkbox" checked={scope.sourceIds.includes(s.id)} onChange={() => toggleSourceId(s.id)} className="size-5 shrink-0 accent-button" />
@@ -223,17 +224,17 @@ function GuideGenerateForm({ value }: { value: StudyGuideGenerateValue }) {
         <div className="sm:col-span-2"><label htmlFor="guide-purpose" className={labelClass}>Learning purpose (optional)</label>
           <input id="guide-purpose" type="text" value={preferences.purpose} onChange={(e) => setPreferences({ purpose: e.target.value })} placeholder="e.g. Prepare for Friday’s exam" className={inputClass} /></div>
         <div><label htmlFor="guide-template" className={labelClass}>Template</label>
-          <select id="guide-template" value={preferences.template} onChange={(e) => setPreferences({ template: e.target.value as GuideTemplate })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="guide-template" value={preferences.template} onChange={(e) => setPreferences({ template: e.target.value as GuideTemplate })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             {GUIDE_TEMPLATES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select></div>
+          </Select></div>
         <div><label htmlFor="guide-detail" className={labelClass}>Depth</label>
-          <select id="guide-detail" value={preferences.detail} onChange={(e) => setPreferences({ detail: e.target.value as GuideDetail })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="guide-detail" value={preferences.detail} onChange={(e) => setPreferences({ detail: e.target.value as GuideDetail })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             {GUIDE_DETAILS.map((d) => <option key={d.value} value={d.value}>{d.label} — {d.help}</option>)}
-          </select></div>
+          </Select></div>
         <div><label htmlFor="guide-difficulty" className={labelClass}>Difficulty</label>
-          <select id="guide-difficulty" value={preferences.difficulty} onChange={(e) => setPreferences({ difficulty: e.target.value as GuideDifficulty })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="guide-difficulty" value={preferences.difficulty} onChange={(e) => setPreferences({ difficulty: e.target.value as GuideDifficulty })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             {GUIDE_DIFFICULTIES.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
-          </select></div>
+          </Select></div>
       </div>
       {preferences.template === 'CUSTOM' ? <fieldset>
         <legend className={labelClass}>Custom blocks (Objectives & Explanations always included)</legend>

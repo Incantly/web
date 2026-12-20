@@ -19,6 +19,7 @@ import {
 import { citationCopy } from './quizModel'
 import { readText } from './quizModel'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 /** The deck screen: the new-deck form at `?deck=new`, otherwise the review queue. */
 export function DeckView({ deckId }: { deckId: string }) {
@@ -117,15 +118,15 @@ function GenerateForm({ value }: { value: DeckGenerateValue }) {
         </div>
         <div className="mt-4">
           {scope.kind === 'NOTE' ? (noteOptions.length ? <><label htmlFor="deck-note" className={labelClass}>Note</label>
-            <select id="deck-note" value={scope.noteId} onChange={(event) => setNoteId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+            <Select id="deck-note" value={scope.noteId} onChange={(event) => setNoteId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
               <option value="">Choose a note…</option>
               {noteOptions.map((note) => <option key={note.id} value={note.id}>{note.title}</option>)}
-            </select></> : <EmptyState icon="document" title="No notes yet" body="Write a note first, then make cards from it." />)
+            </Select></> : <EmptyState icon="document" title="No notes yet" body="Write a note first, then make cards from it." />)
             : scope.kind === 'SPACE' ? (spaceOptions.length ? <><label htmlFor="deck-space" className={labelClass}>Space</label>
-              <select id="deck-space" value={scope.spaceId} onChange={(event) => setSpaceId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+              <Select id="deck-space" value={scope.spaceId} onChange={(event) => setSpaceId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
                 <option value="">Choose a Space…</option>
                 {spaceOptions.map((space) => <option key={space.id} value={space.id}>{space.name}</option>)}
-              </select></> : <EmptyState icon="space" title="No active Spaces" body="Make a Space first, or cover everything instead." />)
+              </Select></> : <EmptyState icon="space" title="No active Spaces" body="Make a Space first, or cover everything instead." />)
             : scope.kind === 'SELECTED_SOURCES' ? (sourceOptions.length ? <fieldset>
               <legend className={labelClass}>Sources ({scope.sourceIds.length} picked)</legend>
               <ul className="mt-2 grid gap-1">
@@ -146,9 +147,9 @@ function GenerateForm({ value }: { value: DeckGenerateValue }) {
         <div><label htmlFor="deck-topic" className={labelClass}>Topic focus (optional)</label>
           <input id="deck-topic" type="text" value={preferences.topic} onChange={(event) => setPreferences({ topic: event.target.value })} placeholder="e.g. network protocols" className={inputClass} /></div>
         <div><label htmlFor="deck-difficulty" className={labelClass}>Difficulty</label>
-          <select id="deck-difficulty" value={preferences.difficulty} onChange={(event) => setPreferences({ difficulty: event.target.value as DeckGenerateValue['preferences']['difficulty'] })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="deck-difficulty" value={preferences.difficulty} onChange={(event) => setPreferences({ difficulty: event.target.value as DeckGenerateValue['preferences']['difficulty'] })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="MIXED">Mixed</option><option value="EASY">Easy</option><option value="MEDIUM">Medium</option><option value="HARD">Hard</option>
-          </select></div>
+          </Select></div>
         <div><label htmlFor="deck-count" className={labelClass}>Cards ({FLASHCARD_ITEM_COUNT_MIN}–{FLASHCARD_ITEM_COUNT_MAX})</label>
           <input id="deck-count" type="number" min={FLASHCARD_ITEM_COUNT_MIN} max={FLASHCARD_ITEM_COUNT_MAX} value={preferences.itemCount}
             onChange={(event) => setPreferences({ itemCount: Number(event.target.value) })} className={inputClass} /></div>

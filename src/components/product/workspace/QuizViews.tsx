@@ -24,6 +24,7 @@ import {
   type DraftAnswer,
 } from './quizModel'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 /** The quiz screen: attempt history, or the open attempt's taker/result. */
 export function QuizView({ quizId }: { quizId: string }) {
@@ -213,11 +214,11 @@ function QuestionInput({ value, question, answer }: { value: QuizAttemptValue; q
           const usedElsewhere = new Set(Object.entries(map).filter(([key]) => key !== option.id).map(([, rightId]) => rightId))
           return <div key={option.id} className="grid gap-1.5 sm:grid-cols-2 sm:items-center sm:gap-3">
             <p className="min-w-0 text-base text-foreground">{option.text}</p>
-            <select value={map[option.id] ?? ''} onChange={(event) => setAnswer(question.id, setMatch(answer, option.id, event.target.value === '' ? null : event.target.value))}
+            <Select value={map[option.id] ?? ''} onChange={(event) => setAnswer(question.id, setMatch(answer, option.id, event.target.value === '' ? null : event.target.value))}
               aria-label={`Match for ${option.text}`} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
               <option value="">Choose…</option>
               {right.map((item) => <option key={item.id} value={item.id} disabled={usedElsewhere.has(item.id)}>{item.text}</option>)}
-            </select>
+            </Select>
           </div>
         })}
       </div>

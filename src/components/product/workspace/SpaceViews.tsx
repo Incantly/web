@@ -31,6 +31,7 @@ function SortHeader({ label, active, dir, onClick }: { label: string; active: bo
   </button>
 }
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, SplitButton, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 export function updatedLabel(time: number) {
@@ -120,7 +121,11 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     <PageHeading eyebrow="Space" icon={<SpaceGlyph icon={space.icon} size="heading" />} title={space.name} subtitle={space.description ?? undefined}
       actions={<>
         {archived ? null : <SplitButton label="New note" icon="plus" onClick={() => onCreateNote(space.id)} menuLabel="More ways to add a note"
-          items={[{ label: 'Add existing note', icon: 'document', onSelect: () => { setTab('notes'); setPicking('note') } }]} />}
+          items={[
+            { label: 'Add existing note', icon: 'document', onSelect: () => { setTab('notes'); setPicking('note') } },
+            { label: 'Add new source', icon: 'upload', onSelect: () => { setTab('sources'); onAddSource() }, disabled: atLinkLimit },
+            { label: 'Link from Library', icon: 'link', onSelect: () => { setTab('sources'); setPicking('source') }, disabled: atLinkLimit },
+          ]} />}
         <ActionMenu label="Space actions" items={[
           ...(archived ? [] : [{ label: 'Edit details', icon: 'edit' as const, onSelect: () => setEditing(true) }]),
           archived ? { label: 'Restore Space', icon: 'restore', onSelect: () => actions.restore.mutate(space.id), disabled: busy } : { label: 'Archive Space', icon: 'archive', onSelect: () => actions.archive.mutate(space.id), disabled: busy },
@@ -165,11 +170,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         {spaceNotes.hasNextPage ? <div className="mt-4 flex justify-center"><button type="button" onClick={() => void spaceNotes.fetchNextPage()} disabled={spaceNotes.isFetchingNextPage} className={buttonSecondary}>{spaceNotes.isFetchingNextPage ? 'Loading…' : 'Load more notes'}</button></div> : null}
       </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Use New note at the top to write one here, or its arrow to move an existing note in.'} />}
     </section> : <section className="mt-5" aria-label="Sources linked to this Space">
-      {archived || spaceSources.isPending || spaceSources.isError || !links.length ? null : <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-        {atLinkLimit ? <span role="status" className="mr-auto text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</span> : null}
-        <button type="button" onClick={() => onAddSource()} disabled={atLinkLimit} className={buttonSecondary}><AppIcon name="upload" className="size-4" />Add new source</button>
-        <button type="button" onClick={() => setPicking('source')} disabled={atLinkLimit} className={buttonSecondary}><AppIcon name="link" className="size-4" />Link from Library</button>
-      </div>}
+      {!archived && atLinkLimit ? <p role="status" className="mb-3 text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</p> : null}
       {spaceSources.isPending ? <ListSkeleton rows={3} label="Loading sources" />
         : spaceSources.isError ? <ErrorState message={apiErrorMessage(spaceSources.error)} onRetry={() => void spaceSources.refetch()} />
         : links.length ? <ul className="divide-y divide-default border-y border-default">
@@ -177,7 +178,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
           onToggle={(enabledByDefault) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { enabledByDefault } })}
           onPriority={(priority) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { priority } })}
           onUnlink={() => actions.unlink.mutate({ spaceId: space.id, sourceId: link.sourceId })} />)}
-      </ul> : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." action={archived ? undefined : <><button type="button" onClick={() => onAddSource()} className={buttonPrimary}>Add new source</button><button type="button" onClick={() => setPicking('source')} className={buttonSecondary}>Link from Library</button></>} />}
+      </ul> : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." />}
     </section>}
 
     <SpaceFormDialog open={editing} onClose={() => setEditing(false)} initial={space} onSubmit={save} />
@@ -204,10 +205,10 @@ function LinkedSourceRow({ link, archived, onToggle, onPriority, onUnlink }: { l
       <input type="checkbox" disabled={archived} checked={link.enabledByDefault} onChange={(event) => onToggle(event.target.checked)} className="size-5 accent-[var(--ui-button)]" />Use by default
     </label>
     <label className="flex min-h-11 items-center gap-2 text-xs text-muted">Priority
-      <select disabled={archived} value={preset ? String(preset.value) : 'custom'} onChange={(event) => onPriority(Number(event.target.value))} className="min-h-11 rounded-lg border border-default bg-surface px-2 text-sm text-foreground" title={`Exact value ${link.priority} (−100 to 100)`}>
+      <Select disabled={archived} value={preset ? String(preset.value) : 'custom'} onChange={(event) => onPriority(Number(event.target.value))} className="min-h-11 rounded-lg border border-default bg-surface px-2 text-sm text-foreground" title={`Exact value ${link.priority} (−100 to 100)`}>
         {preset ? null : <option value="custom" disabled>{priorityLabel(link.priority)} ({link.priority})</option>}
         {priorityPresets.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
+      </Select>
     </label>
     {archived ? null : <button type="button" onClick={onUnlink} className={buttonQuiet} aria-label={`Unlink ${link.source.title}`}><AppIcon name="unlink" className="size-4" />Unlink</button>}
   </li>

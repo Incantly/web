@@ -11,6 +11,7 @@ import { sensitivities, sourceKinds } from './model'
 import { type AddSourceFields, type AddSourceInput, toInput, validateSource } from './sourceInput'
 import type { AddProgress } from './useLibrary'
 import { Dialog, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 const spaceIcons = ['📚', '🧪', '🧠', '💡', '🎓', '🌍', '📐', '🎨', '✍️', '🔬', '🧭', '🎵']
 
@@ -167,10 +168,10 @@ function AddSourceForm({ spaces, notes, defaultSpaceId, onCancel, onSubmit, busy
     </>; break
     case 'NOTE_REVISION': kindFields = <>
       <label className={labelClass}>Note
-        <select value={fields.noteId} onChange={(event) => set('noteId', event.target.value)} {...invalid('noteId')} className={inputClass}>
+        <Select value={fields.noteId} onChange={(event) => set('noteId', event.target.value)} {...invalid('noteId')} className={inputClass}>
           <option value="">Choose a note…</option>
           {notes.map((note) => <option key={note.id} value={note.id}>{note.title || 'Untitled note'}</option>)}
-        </select>
+        </Select>
       </label>
       {error('noteId')}
       <p className="text-xs leading-5 text-muted">Adds the note as it is now. Later edits don’t change this copy, so answers stay tied to what you added.</p>
@@ -186,9 +187,9 @@ function AddSourceForm({ spaces, notes, defaultSpaceId, onCancel, onSubmit, busy
     </label>
     {error('title')}
     <label className={labelClass}>Sensitivity
-      <select value={fields.sensitivity} onChange={(event) => set('sensitivity', event.target.value as AddSourceFields['sensitivity'])} className={inputClass}>
+      <Select value={fields.sensitivity} onChange={(event) => set('sensitivity', event.target.value as AddSourceFields['sensitivity'])} className={inputClass}>
         {sensitivities.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
+      </Select>
       <span className="mt-1.5 block text-xs font-normal leading-5 text-muted">{sensitivities.find((item) => item.value === fields.sensitivity)?.help}</span>
     </label>
     {activeSpaces.length ? <fieldset className="min-w-0">
