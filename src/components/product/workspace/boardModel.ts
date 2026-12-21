@@ -1,0 +1,111 @@
+import type { BoardKind, BoardSummaryDto } from '../../../lib/api/boards'
+import type { WorkKind } from './homeModel'
+
+/** A board as the workspace lists it. */
+export type BoardRecord = {
+  id: string
+  kind: WorkKind & ('notebook' | 'whiteboard')
+  title: string
+  spaceId: string | null
+  updatedAt: number
+  createdAt: number
+  revision: number
+  pageCount: number
+}
+
+export type TrashBoardRecord = BoardRecord & { trashedAt: number }
+
+export function toBoardRecord(board: BoardSummaryDto): BoardRecord {
+  return {
+    id: board.id,
+    kind: board.kind === 'NOTEBOOK' ? 'notebook' : 'whiteboard',
+    title: board.title,
+    spaceId: board.spaceId,
+    updatedAt: Date.parse(board.updatedAt) || 0,
+    createdAt: Date.parse(board.createdAt) || 0,
+    revision: board.revision,
+    pageCount: board.pageCount,
+  }
+}
+
+export function toTrashBoardRecord(board: BoardSummaryDto): TrashBoardRecord {
+  return { ...toBoardRecord(board), trashedAt: Date.parse(board.trashedAt ?? '') || 0 }
+}
+
+export const apiKind = (kind: BoardRecord['kind']): BoardKind => (kind === 'notebook' ? 'NOTEBOOK' : 'WHITEBOARD')
+
+export const DEFAULT_BOARD_TITLE: Record<BoardRecord['kind'], string> = { notebook: 'Untitled notebook', whiteboard: 'Untitled whiteboard' }
+
+export function boardLabel(title: string, kind: BoardRecord['kind']): string {
+  return title.trim() || DEFAULT_BOARD_TITLE[kind]
+}
+
+/** What differs between the two kinds: a notebook flips pages on lines paper; a whiteboard is one page of dots. */
+export function boardSettings(kind: BoardRecord['kind']) {
+  return kind === 'notebook' ? { pages: true, background: 'lines' as const } : { pages: false, background: 'dots' as const }
+}
+
+/** `BoardPage` just needs the fields it reads, so tests need no SDK. */
+export type PageLike = { id: string; background: string }
+
+/** A diff entry that is a new page still on the SDK's default paper (`none`), for a notebook to put on lines. */
+export function newPlainPageIds(added: readonly { id: string; background?: string }[]): string[] {
+  return added.filter((record) => record.id.startsWith('page:') && record.background === 'none').map((record) => record.id)
+}
+
+/** The theme variables for the board, from the app's semantic tokens (resolved by the browser). */
+export const BOARD_THEME_VARS: Readonly<Record<string, string>> = {
+  '--ib-bg': 'var(--ui-canvas)',
+  '--ib-fg': 'var(--ui-text-subtle)',
+  '--ib-panel': 'var(--ui-surface-raised)',
+  '--ib-border': 'var(--ui-border)',
+  '--ib-hover': 'var(--ui-surface)',
+  '--ib-muted': 'var(--ui-text-muted)',
+  '--ib-font': 'inherit',
+}
+
+export const AUTOSAVE_DELAY_MS = 1500
+
+/**
+ * Autosave state, one field plus a transition table.
+ * idle: nothing to save. dirty: edits waiting for the debounce. saving: a PUT is in flight (`queued`: more edits
+ * arrived meanwhile, so one more save follows). offline: the last save could not reach the server; edits stay local
+ * and the next change or online event retries. conflict: the server has another revision; saving stops until reload.
+ */
+export type AutosavePhase = 'idle' | 'dirty' | 'saving' | 'offline' | 'conflict'
+export type AutosaveState = { phase: AutosavePhase; queued: boolean }
+export type AutosaveEvent = 'CHANGE' | 'SAVE_START' | 'SAVE_OK' | 'SAVE_FAILED' | 'CONFLICT' | 'RETRY'
+
+export const AUTOSAVE_INITIAL: AutosaveState = { phase: 'idle', queued: false }
+
+const AUTOSAVE_MACHINE: Record<AutosavePhase, Partial<Record<AutosaveEvent, (state: AutosaveState) => AutosaveState>>> = {
+  idle: { CHANGE: () => ({ phase: 'dirty', queued: false }) },
+  dirty: { CHANGE: (s) => s, SAVE_START: () => ({ phase: 'saving', queued: false }) },
+  saving: {
+    CHANGE: () => ({ phase: 'saving', queued: true }),
+    SAVE_OK: (s) => (s.queued ? { phase: 'dirty', queued: false } : { phase: 'idle', queued: false }),
+    SAVE_FAILED: () => ({ phase: 'offline', queued: false }),
+    CONFLICT: () => ({ phase: 'conflict', queued: false }),
+  },
+  offline: { CHANGE: () => ({ phase: 'dirty', queued: false }), RETRY: () => ({ phase: 'dirty', queued: false }) },
+  conflict: {},
+}
+
+export function autosaveReducer(state: AutosaveState, event: AutosaveEvent): AutosaveState {
+  return AUTOSAVE_MACHINE[state.phase][event]?.(state) ?? state
+}
+
+export function saveStatusLabel(phase: AutosavePhase): string {
+  switch (phase) {
+    case 'idle': return 'Saved'
+    case 'dirty':
+    case 'saving': return 'Saving…'
+    case 'offline': return 'Offline, will save'
+    case 'conflict': return 'This board changed somewhere else'
+  }
+}
+
+/** Boards newest edited first, optionally only one Space's. */
+export function boardsInSpace(boards: readonly BoardRecord[], spaceId: string): BoardRecord[] {
+  return boards.filter((board) => board.spaceId === spaceId).sort((a, b) => b.updatedAt - a.updatedAt)
+}
