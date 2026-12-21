@@ -47,8 +47,19 @@ export function boardLabel(title: string, kind: BoardRecord['kind']): string {
 }
 
 /** What differs between the two kinds: a notebook flips pages on lines paper; a whiteboard is one page of dots. */
+/** A notebook is A4 sheets on lined paper; a whiteboard is one endless, plain white page. */
 export function boardSettings(kind: BoardRecord['kind']) {
-  return kind === 'notebook' ? { pages: true, background: 'lines' as const } : { pages: false, background: 'dots' as const }
+  return kind === 'notebook'
+    ? { pages: true, background: 'lines' as const, layout: 'a4' as const }
+    : { pages: false, background: 'none' as const, layout: 'infinite' as const }
+}
+
+/** The pages that are not on the kind's look yet: a whiteboard page with paper, or an endless notebook page. */
+export function pagesToFix(kind: BoardRecord['kind'], pages: readonly { id: string; background?: string; layout?: string }[]): { paper: string[]; layout: string[] } {
+  return {
+    paper: kind === 'whiteboard' ? pages.filter((page) => (page.background ?? 'none') !== 'none').map((page) => page.id) : [],
+    layout: kind === 'notebook' ? pages.filter((page) => (page.layout ?? 'infinite') === 'infinite').map((page) => page.id) : [],
+  }
 }
 
 /** `BoardPage` just needs the fields it reads, so tests need no SDK. */
@@ -57,6 +68,11 @@ export type PageLike = { id: string; background: string }
 /** A diff entry that is a new page still on the SDK's default paper (`none`), for a notebook to put on lines. */
 export function newPlainPageIds(added: readonly { id: string; background?: string }[]): string[] {
   return added.filter((record) => record.id.startsWith('page:') && record.background === 'none').map((record) => record.id)
+}
+
+/** A diff entry that is a new page still endless, for a notebook to put on A4 sheets. */
+export function newEndlessPageIds(added: readonly { id: string; layout?: string }[]): string[] {
+  return added.filter((record) => record.id.startsWith('page:') && (record.layout ?? 'infinite') === 'infinite').map((record) => record.id)
 }
 
 /** The theme variables for the board, from the app's semantic tokens (resolved by the browser). */

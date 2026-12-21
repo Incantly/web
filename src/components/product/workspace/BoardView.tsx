@@ -74,8 +74,9 @@ function settingsItems(controls: BoardControls, notebook: boolean, open: { renam
     { label: 'Duplicate page', icon: 'copy', onSelect: controls.duplicatePage },
     { label: 'Delete page…', icon: 'trash', destructive: true, disabled: controls.pages.length <= 1, onSelect: open.deletePage },
   )
-  items.push(...PAPERS.map((paper, at) => ({ section: at === 0 ? 'Paper' : undefined, label: paper.label, icon: 'paper' as const, checked: controls.paper === paper.id, onSelect: () => controls.setPaper(paper.id) })))
-  if (notebook) items.push(...PAGE_SIZES.map((size, at) => ({ section: at === 0 ? 'Page size' : undefined, label: size.label, glyph: glyph('page'), checked: controls.pageSize === size.id, onSelect: () => controls.setPageSize(size.id) })))
+  // A whiteboard is plain white: no paper or page-size choice. A notebook is always sheets: no endless size.
+  if (notebook) items.push(...PAPERS.map((paper, at) => ({ section: at === 0 ? 'Paper' : undefined, label: paper.label, icon: 'paper' as const, checked: controls.paper === paper.id, onSelect: () => controls.setPaper(paper.id) })))
+  if (notebook) items.push(...PAGE_SIZES.filter((size) => size.id !== 'infinite').map((size, at) => ({ section: at === 0 ? 'Page size' : undefined, label: size.label, glyph: glyph('page'), checked: controls.pageSize === size.id, onSelect: () => controls.setPageSize(size.id) })))
   // Sheets keep their own fit-to-width zoom, as on the SDK's own bar.
   items.push(...ZOOM_ACTIONS.map((zoom, at) => ({ section: at === 0 ? 'View' : undefined, label: zoom.label, glyph: glyph(zoom.id), hint: controls.keyOf(zoom.id), disabled: sheets, onSelect: () => controls.zoom(zoom.id) })))
   items.push(
