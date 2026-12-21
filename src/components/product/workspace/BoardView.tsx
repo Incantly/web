@@ -1,6 +1,6 @@
 'use client'
 
-import { useReducer, useRef, useState } from 'react'
+import { useReducer, useState } from 'react'
 import type { BoardControls } from '@/hooks/use-board-controls'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
@@ -8,14 +8,12 @@ import { useBoardControls } from '@/hooks/use-board-controls'
 import { useBoardEditor } from '@/hooks/use-board-editor'
 import { useBoardPagePictures } from '@/hooks/use-board-pages'
 import { useBoardStyle } from '@/hooks/use-board-style'
-import { useBoardStylePopover } from '@/hooks/use-board-style-popover'
 import { useBoards } from '@/hooks/use-boards'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
 import { BoardPageRail } from './BoardPageRail'
-import { BoardStylePopover } from './BoardStylePanel'
 import { BoardToolIcon } from './BoardToolIcon'
-import { BoardToolbar } from './BoardToolbar'
+import { BoardToolbarDock } from './BoardToolbar'
 import { PAGE_SIZES, PAPERS, ZOOM_ACTIONS } from './boardToolbarModel'
 import { railTiles } from './boardPageRailModel'
 import { boardBackTarget, boardLabel, boardSettings, KIND_NOUN, type BoardRecord } from './boardModel'
@@ -93,8 +91,6 @@ export function BoardRoute({ boardId }: { boardId: string }) {
   const { mountOn, ...editor } = useBoardEditor(boardId)
   const controls = useBoardControls(editor.instance)
   const style = useBoardStyle(editor.instance)
-  const toolbarRef = useRef<HTMLDivElement>(null)
-  const popover = useBoardStylePopover(editor.instance, controls.tool, style.target, [...controls.bar, ...(controls.picked ? [controls.picked] : [])].map((tool) => tool.id), controls.setTool, toolbarRef, null)
   const { boards, updateBoard, trashBoard } = useBoards()
   const { spaces } = useSpaces()
   const { navigate } = useNavigation()
@@ -154,11 +150,7 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {/* The board fills what is left of the content box; its toolbar floats over the top of it. The board sizes itself to the mount element. */}
     {board && !editor.loadError && !editor.mountError ? <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
-      {/* Over the board's layers (z-10) and under the top bar (z-20), whose menus open over this row. */}
-      {controls.ready ? <div ref={toolbarRef} className="pointer-events-none absolute inset-x-0 top-0 z-10 flex px-2 py-2 sm:px-3">
-        <BoardToolbar controls={controls} popover={popover} className="pointer-events-auto sm:mx-auto" />
-      </div> : null}
-      <BoardStylePopover style={style} popover={popover} />
+      {controls.ready ? <BoardToolbarDock key={board.kind} kind={board.kind} board={editor.instance} controls={controls} style={style} /> : null}
       {/* Bottom left: a notebook's pages, kept small and out of the way of the drawing. */}
       {controls.ready && notebook ? <div className="pointer-events-none absolute bottom-2 left-2 top-[4.25rem] z-10 flex items-end sm:bottom-3 sm:left-3">
         <BoardPageRail tiles={tiles} actions={{

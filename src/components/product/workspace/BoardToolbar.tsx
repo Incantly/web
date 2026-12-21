@@ -1,8 +1,12 @@
 'use client'
 
-import { useRef, type ReactNode, type Ref } from 'react'
+import { useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
+import type { Board } from '@incantly/board'
 import type { BoardControls } from '@/hooks/use-board-controls'
-import type { BoardStylePopover } from '@/hooks/use-board-style-popover'
+import type { BoardStyleControls } from '@/hooks/use-board-style'
+import { useBoardDock } from '@/hooks/use-board-dock'
+import { useBoardStylePopover, type BoardStylePopover } from '@/hooks/use-board-style-popover'
+import { BoardStylePopover as StylePopover } from './BoardStylePanel'
 import { SELECTION_ANCHOR } from './boardStylePopoverModel'
 import { BoardToolIcon } from './BoardToolIcon'
 import type { ToolLike } from './boardToolbarModel'
@@ -67,8 +71,8 @@ function MoreMenu({ controls, close }: { controls: BoardControls; close: () => v
  * The board's tools: the everyday tools (with the selection's style button while something is selected), undo and redo,
  * then "···" for the rest. `trailing` goes after the menu (the collapse button).
  */
-export function BoardToolbar({ controls, popover, barRef, trailing, className = '' }: { controls: BoardControls; popover: BoardStylePopover; barRef?: Ref<HTMLDivElement>; trailing?: ReactNode; className?: string }) {
-  return <div ref={barRef} role="toolbar" aria-label="Board tools" className={`gloss-panel flex min-w-0 items-center gap-1 rounded-2xl p-1 ${className}`}>
+export function BoardToolbar({ controls, popover, barRef, trailing, className = '', style, onKeyDown }: { controls: BoardControls; popover: BoardStylePopover; barRef?: Ref<HTMLDivElement>; trailing?: ReactNode; className?: string; style?: CSSProperties; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
+  return <div ref={barRef} style={style} onKeyDown={onKeyDown} role="toolbar" aria-label="Board tools" className={`gloss-panel flex min-w-0 items-center gap-1 rounded-2xl p-1 ${className}`}>
     <div className="-my-1 flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain px-0.5 py-1 [scrollbar-width:none]">
       {controls.bar.map((tool) => <ToolButton key={tool.id} tool={tool} controls={controls} popover={popover} />)}
       {controls.picked ? <ToolButton tool={controls.picked} controls={controls} popover={popover} /> : null}
@@ -81,4 +85,42 @@ export function BoardToolbar({ controls, popover, barRef, trailing, className = 
     <MoreMenu controls={controls} close={popover.close} />
     {trailing}
   </div>
+}
+
+/**
+ * The toolbar over the board with its dock: the toolbar (in its row at the top, or where it was opened from the box), the
+ * box it folds into, and the style popover under its tools. The layer covers the board but lets presses through to it.
+ */
+export function BoardToolbarDock({ kind, board, controls, style }: { kind: string; board: Board | null; controls: BoardControls; style: BoardStyleControls }) {
+  const layer = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const boxButton = useRef<HTMLButtonElement>(null)
+  const dock = useBoardDock(kind, layer, bar, boxButton)
+  const place = dock.place
+  const toolIds = [...controls.bar, ...(controls.picked ? [controls.picked] : [])].map((tool) => tool.id)
+  const popover = useBoardStylePopover(board, controls.tool, style.target, toolIds, controls.setTool, layer, place.kind === 'at' ? `${dock.phase}:${place.left},${place.top}` : dock.phase)
+  const collapse = (fromKey: boolean) => { popover.close(); dock.collapse(fromKey) }
+  const toolName = [...controls.bar, ...(controls.picked ? [controls.picked] : [])].find((tool) => tool.id === controls.tool)?.label ?? 'Board'
+  const trailing = <><Divider /><button type="button" aria-label="Collapse toolbar" title="Collapse toolbar (Esc)" onClick={(event) => collapse(event.detail === 0)} className={boardKey(false)}><BoardToolIcon id="collapse" className="size-5" /></button></>
+  const motion = dock.motion === 'grow' ? 'dock-grow' : dock.motion === 'shrink' ? 'dock-shrink' : ''
+  const onKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => { if (event.key === 'Escape' && popover.anchor) return; dock.onToolbarKeyDown(event) }
+
+  // Over the board's layers (z-10) and under the top bar (z-20), whose menus open over this row.
+  return <>
+    <div ref={layer} className="pointer-events-none absolute inset-0 z-10">
+      {dock.phase === 'closed' ? null : place.kind === 'top'
+        ? <div className="flex px-2 py-2 sm:px-3">
+          <BoardToolbar controls={controls} popover={popover} barRef={bar} trailing={trailing} onKeyDown={onKeyDown} className={`pointer-events-auto sm:mx-auto ${motion}`} />
+        </div>
+        : <BoardToolbar controls={controls} popover={popover} barRef={bar} trailing={trailing} onKeyDown={onKeyDown}
+          style={{ left: place.left, top: place.top, transformOrigin: `${place.origin.x}px ${place.origin.y}px` }}
+          className={`pointer-events-auto absolute max-w-[calc(100%-1rem)] ${motion}`} />}
+      {dock.box ? <button ref={boxButton} type="button" aria-label={`Open board tools (${toolName})`} title="Open the toolbar. Drag, or use the arrow keys, to move it"
+        style={{ left: dock.box.x, top: dock.box.y, color: style.color ?? undefined }} {...dock.boxHandlers}
+        className={`gloss-panel dock-grow pointer-events-auto absolute grid size-12 touch-none select-none place-items-center rounded-2xl ${style.color ? '' : 'text-foreground'} ${dock.dragging ? 'cursor-grabbing' : 'cursor-grab transition-[left,top] duration-200 ease-out motion-reduce:transition-none'}`}>
+        <BoardToolIcon id={controls.tool} className="size-6" />
+      </button> : null}
+    </div>
+    <StylePopover style={style} popover={popover} />
+  </>
 }
