@@ -6,6 +6,7 @@ import { CurrentUserProvider } from '../../product/SessionGate'
 import { Sidebar } from '../../product/workspace/Sidebar'
 import { SpaceGlyph } from '../../product/workspace/ui'
 import { demoNotes, demoScenes, demoSources, demoSpaces, demoUser } from './demoNotes'
+import { ShowcaseMascot } from './ShowcaseMascot'
 import { freshVisual, VizBlock, type VisualKind, type VisualState } from './VizBlock'
 
 /**
@@ -27,29 +28,11 @@ const press = (target: string, wait: number): Step[] => [{ wait, run: (tour) => 
 const next = (wait: number): Step => ({ wait, run: (tour) => tour.next() })
 
 const STEPS: Record<VisualKind, Step[]> = {
-  euler: [
-    { wait: 900, run: (tour) => { tour.move('formula'); tour.hover('formula') } },
-    { wait: 1500, run: (tour) => { tour.move('visualize'); tour.hover(null) } },
-    { wait: 1100, run: (tour) => tour.press('visualize') },
-    { wait: 4600, run: (tour) => tour.move('view-front') },
-    { wait: 1000, run: (tour) => tour.press('view-front') },
-    { wait: 2600, run: (tour) => tour.move('view-side') },
-    { wait: 1000, run: (tour) => tour.press('view-side') },
-    { wait: 2600, run: (tour) => tour.move('view-iso') },
-    { wait: 1000, run: (tour) => tour.press('view-iso') },
-    { wait: 4200, run: (tour) => tour.next() },
-  ],
-  doppler: [
-    { wait: 900, run: (tour) => { tour.move('formula'); tour.hover('formula') } },
-    { wait: 1800, run: (tour) => { tour.move('visualize'); tour.hover(null) } },
-    { wait: 1100, run: (tour) => tour.press('visualize') },
-    { wait: 5200, run: (tour) => tour.move('param-1.5') },
-    { wait: 1000, run: (tour) => tour.press('param-1.5') },
-    { wait: 7000, run: (tour) => tour.next() },
-  ],
-  kepler: [...generate, ...press('param-0.7', 3800), ...press('view-top', 3600), ...press('view-iso', 3600), next(2800)],
-  fourier: [...generate, ...press('param-9', 3600), ...press('param-25', 2800), ...press('view-side', 2600), next(3800)],
-  predator: [...generate, ...press('view-front', 4200), ...press('param-200', 3000), ...press('view-iso', 3200), next(3800)],
+  compound: [...generate, ...press('param-11', 3600), ...press('param-5', 3200), next(3200)],
+  kepler: [...generate, ...press('param-0.72', 3600), ...press('param-0', 3200), next(3000)],
+  memory: [...generate, ...press('param-90', 3400), ...press('param-25', 3000), next(3200)],
+  market: [...generate, ...press('param-12', 3600), ...press('param-7', 3200), next(3400)],
+  wave3d: [...generate, ...press('param-2.8', 3800), ...press('param-1.2', 3400), next(3600)],
 }
 const GENERATING_MS = 1400
 
@@ -60,7 +43,7 @@ function subscribeReducedMotion(callback: () => void) {
 }
 const useReducedMotion = () => useSyncExternalStore(subscribeReducedMotion, () => window.matchMedia('(prefers-reduced-motion: reduce)').matches, () => false)
 
-const tabClass = 'inline-flex min-h-11 items-center border-b-2 border-transparent px-1 py-2 text-[0.8125rem] font-semibold text-subtle hover:border-button hover:text-button focus-visible:border-button focus-visible:text-button aria-pressed:border-button aria-pressed:text-button'
+const tabClass = 'inline-flex min-h-9 items-center rounded-full px-3.5 py-1.5 text-[0.8125rem] font-medium text-muted transition-[background-color,color,box-shadow] duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 aria-pressed:bg-[#2B62D9] aria-pressed:text-white aria-pressed:shadow-[0_2px_10px_rgba(43,98,217,0.3)]'
 const iconButton = 'grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface hover:text-foreground'
 const noop = () => {}
 
@@ -72,7 +55,7 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
   const [step, setStep] = useState(0)
   const [touring, setTouring] = useState(true)
   const [inView, setInView] = useState(false)
-  const [visual, setVisual] = useState<VisualState>(() => freshVisual(demoScenes[0].kind, false, false))
+  const [visual, setVisual] = useState<VisualState>(() => freshVisual(demoScenes[0].kind, false))
   const [cursor, setCursor] = useState({ target: '', x: 0, y: 0, pressing: false })
   const [hot, setHot] = useState<string | null>(null)
   const generating = useRef(0)
@@ -131,7 +114,7 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
       next: () => {
         const following = (sceneIndex + 1) % demoScenes.length
         setSceneIndex(following)
-        setVisual((value) => freshVisual(demoScenes[following].kind, value.sound, false))
+        setVisual(freshVisual(demoScenes[following].kind, false))
         scroller.current?.scrollTo({ top: 0 })
         setStep(-1)
       },
@@ -158,11 +141,11 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
   const openScene = (index: number) => {
     setTouring(false)
     setSceneIndex(index)
-    setVisual((value) => freshVisual(demoScenes[index].kind, value.sound, true))
+    setVisual(freshVisual(demoScenes[index].kind, true))
     scroller.current?.scrollTo({ top: 0 })
   }
   const replay = () => {
-    setVisual((value) => freshVisual(scene.kind, value.sound, false))
+    setVisual(freshVisual(scene.kind, false))
     setStep(0)
     setHot(null)
     scroller.current?.scrollTo({ top: 0 })
@@ -170,33 +153,79 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
   }
 
   const space = demoSpaces.find((item) => item.id === scene.spaceId) ?? null
-  const sidebar = { view: `note:${scene.noteId}` as const, notes: demoNotes, spaces: demoSpaces, sources: demoSources, navigate: noop, onNew: noop, onOpenSource: noop, onOpenSettings: noop, onOpenSearch: noop }
+  const handleSidebarNavigate = (target: string) => {
+    if (target.startsWith('space:')) {
+      const spaceId = target.slice('space:'.length)
+      const match = demoScenes.findIndex((item) => item.spaceId === spaceId)
+      if (match >= 0) openScene(match)
+    }
+  }
+  const sidebar = {
+    view: `space:${scene.spaceId}` as const,
+    notes: demoNotes,
+    spaces: demoSpaces,
+    sources: demoSources,
+    navigate: handleSidebarNavigate,
+    onNew: noop,
+    onOpenSource: noop,
+    onOpenSettings: noop,
+    onOpenSearch: noop,
+    plan: { label: 'Pro' },
+  }
 
   return <>
-    <div className="mx-auto mt-11 flex max-w-[72rem] flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b border-default">
-      <div role="group" aria-label="Sample notes" className="flex flex-wrap justify-center gap-x-4">
-        {demoScenes.map((item, index) => <button key={item.noteId} type="button" aria-pressed={index === sceneIndex} onClick={() => openScene(index)} className={tabClass}>{item.tab}</button>)}
+    <div className="mx-auto mt-10 flex max-w-[78rem] flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label="Sample notes"
+          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-default/90 bg-surface/90 p-1 shadow-[0_2px_12px_rgba(35,72,127,0.06)] backdrop-blur"
+        >
+          {demoScenes.map((item, index) => (
+            <button key={item.noteId} type="button" aria-pressed={index === sceneIndex} onClick={() => openScene(index)} className={tabClass}>
+              {item.tab}
+            </button>
+          ))}
+        </div>
+        {!autoplay && !reduced ? (
+          <button
+            type="button"
+            onClick={replay}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-default bg-raised px-3.5 py-1.5 text-[0.8125rem] font-medium text-foreground shadow-xs transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
+          >
+            <AppIcon name="play" className="size-3.5 text-[#2B62D9]" />
+            Replay tour
+          </button>
+        ) : null}
       </div>
-      {!autoplay && !reduced ? <button type="button" onClick={replay} className={`${tabClass} gap-1.5`}><AppIcon name="play" className="size-3.5" />Replay the tour</button> : null}
+
+      <ShowcaseMascot inView={inView} sceneTab={scene.tab} phase={shownVisual.phase} touring={autoplay} />
     </div>
 
-    <div className="relative mx-auto mt-10 max-w-[78rem] overflow-hidden rounded-[1.25rem] border border-default bg-surface p-[clamp(0.5rem,3vw,2rem)]">
+    <div className="relative mx-auto mt-5 max-w-[78rem] overflow-hidden rounded-[1.25rem] border border-default bg-surface p-[clamp(0.5rem,3vw,2rem)]">
       {backdrop}
       <CurrentUserProvider user={demoUser}>
-        <div ref={root} role="region" aria-label="Incantly workspace preview" onClickCapture={takeOver} onKeyDownCapture={takeOver}
-          className="relative flex overflow-hidden rounded-xl border border-default bg-surface lg:h-[46rem]">
-          <div className="hidden w-[15.5rem] shrink-0 lg:block"><Sidebar {...sidebar} /></div>
+        <div
+          ref={root}
+          role="region"
+          aria-label="Incantly workspace preview"
+          onClickCapture={takeOver}
+          onKeyDownCapture={takeOver}
+          className="relative flex overflow-hidden rounded-xl border border-default bg-surface lg:h-[49rem]"
+        >
+          <div className="hidden h-full w-[15.5rem] shrink-0 lg:block"><Sidebar {...sidebar} /></div>
 
           <div className="min-w-0 flex-1 p-1.5 sm:p-2 lg:pl-0">
             <section ref={scroller} aria-label="Note" className="h-full rounded-[1.15rem] border border-default bg-raised lg:overflow-y-auto">
               <div className="flex min-h-12 items-center gap-1.5 px-2 pt-1 sm:px-4">
-                <span className={`${iconButton} lg:hidden`} aria-hidden="true"><AppIcon name="panel" className="size-5" /></span>
+                <span className={iconButton} aria-hidden="true"><AppIcon name="panel" className="size-5" /></span>
                 <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
                   {space ? <><span className="flex min-h-11 max-w-[40%] shrink items-center gap-1.5 px-1.5 text-muted"><SpaceGlyph icon={space.icon} size="sm" /><span className="truncate">{space.name}</span></span><span aria-hidden="true" className="text-subtle">/</span></> : null}
                   <span className="min-w-0 truncate font-display text-base text-foreground">{scene.title}</span>
                 </nav>
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
                   <span className="hidden items-center gap-1.5 px-2 text-xs text-muted sm:flex"><AppIcon name="check" className="size-3.5" />Saved</span>
+                  <span className={`${iconButton} hidden sm:grid`} aria-hidden="true"><AppIcon name="sparkles" className="size-5" /></span>
                   <span className={`${iconButton} hidden sm:grid`} aria-hidden="true"><AppIcon name="link" className="size-5" /></span>
                   <span className={iconButton} aria-hidden="true"><AppIcon name="more" className="size-5" /></span>
                 </div>

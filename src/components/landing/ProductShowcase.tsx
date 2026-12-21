@@ -47,7 +47,7 @@ function Surface() {
 
 function Caption() {
   return (
-    <div className="mx-auto mt-10 grid max-w-[72rem] gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,28rem)] sm:items-start sm:gap-8">
+    <div className="mx-auto mt-10 grid max-w-[78rem] gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,30rem)] sm:items-start sm:gap-8">
       <h3 className="m-0 font-display text-[clamp(1.75rem,4vw,2.75rem)] font-normal leading-none tracking-[-0.05em] text-foreground">Your thoughts, still together.</h3>
       <p className="m-0 max-w-[32rem] text-base leading-[1.6] text-muted">Ask questions and build on what you already wrote. Every answer, visual, and experiment stays connected to the note that started it.</p>
     </div>
