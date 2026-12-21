@@ -36,10 +36,51 @@ dialog.gloss-panel::backdrop {
 
 /* The board toolbar folding into its box and opening from it (origin set inline at the box). */
 .dock-grow { animation: dock-grow .2s cubic-bezier(.32, .72, 0, 1) both; }
-.dock-shrink { animation: dock-shrink .2s cubic-bezier(.32, .72, 0, 1) both; pointer-events: none; }
 @keyframes dock-grow { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
-@keyframes dock-shrink { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.2); } }
-@media (prefers-reduced-motion: reduce) { .dock-grow, .dock-shrink { animation: none; } }
+
+/* The fold: the bar narrows slowly from the side away from the box, down to the box's size, then fades. */
+.dock-fold { pointer-events: none; }
+.dock-fold--left { animation: dock-fold-left .7s cubic-bezier(.45, 0, .2, 1) both; }
+.dock-fold--right { animation: dock-fold-right .7s cubic-bezier(.45, 0, .2, 1) both; }
+@keyframes dock-fold-left {
+  0% { clip-path: inset(0 0 0 0 round 1rem); opacity: 1; }
+  80% { clip-path: inset(0 0 0 calc(100% - 3rem) round 1rem); opacity: 1; }
+  100% { clip-path: inset(0 0 0 calc(100% - 3rem) round 1rem); opacity: 0; }
+}
+@keyframes dock-fold-right {
+  0% { clip-path: inset(0 0 0 0 round 1rem); opacity: 1; }
+  80% { clip-path: inset(0 calc(100% - 3rem) 0 0 round 1rem); opacity: 1; }
+  100% { clip-path: inset(0 calc(100% - 3rem) 0 0 round 1rem); opacity: 0; }
+}
+
+/* The box lands: a little shake, then one turn. */
+.dock-land { animation: dock-land .75s cubic-bezier(.3, .7, .3, 1) both; }
+@keyframes dock-land {
+  0% { opacity: 0; transform: scale(.85); }
+  12% { opacity: 1; transform: scale(1.06); }
+  22% { transform: translateX(-4px) rotate(-8deg); }
+  32% { transform: translateX(4px) rotate(8deg); }
+  42% { transform: translateX(-3px) rotate(-5deg); }
+  52% { transform: translateX(0) rotate(0); }
+  100% { transform: rotate(360deg); }
+}
+
+/* The box is bold so it is easy to find: a bright colour ring and a soft glow. */
+.dock-box { isolation: isolate; box-shadow: 0 0 0 3px var(--ui-surface-raised), 0 10px 28px color-mix(in srgb, var(--ui-button) 35%, transparent); }
+.dock-box::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: calc(1rem + 3px);
+  background: conic-gradient(from 210deg, var(--ui-button), var(--ui-path-done), var(--ui-accent), var(--ui-danger), var(--ui-button));
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  padding: 3px;
+}
+.dock-box:hover { box-shadow: 0 0 0 3px var(--ui-surface-raised), 0 12px 32px color-mix(in srgb, var(--ui-button) 50%, transparent); }
+
+@media (prefers-reduced-motion: reduce) { .dock-grow, .dock-fold, .dock-land { animation: none; } }
 
 /* ---- lit buttons ------------------------------------------------------------ */
 /* Any filled button in the app gets the finish too, so no button is left on the old flat style. */
