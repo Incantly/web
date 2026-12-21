@@ -29,8 +29,9 @@ export type BoardControls = {
   setTool: (id: string, fromPointer?: boolean) => void
   runAction: (id: BoardActionId, mode?: string) => void
   insertImage: (file: File) => void
-  undo: () => void
-  redo: () => void
+  /** `fromPointer`: a mouse or touch press, so the keys go back to the board after it. */
+  undo: (fromPointer?: boolean) => void
+  redo: (fromPointer?: boolean) => void
   zoom: (action: ZoomAction) => void
   setPaper: (paper: PaperId) => void
   setPageSize: (size: PageSizeId) => void
@@ -109,8 +110,8 @@ export function useBoardControls(board: Board | null): BoardControls {
     void file.arrayBuffer().then((buffer) => report(view.insertImage(new Uint8Array(buffer)))).catch(() => setNotice('The image could not be read.'))
   }, [view, report])
 
-  const undo = useCallback(() => { core?.history.undo(); frame() }, [core, frame])
-  const redo = useCallback(() => { core?.history.redo(); frame() }, [core, frame])
+  const undo = useCallback((fromPointer = false) => { core?.history.undo(); frame(); if (fromPointer) focusBoard() }, [core, frame, focusBoard])
+  const redo = useCallback((fromPointer = false) => { core?.history.redo(); frame(); if (fromPointer) focusBoard() }, [core, frame, focusBoard])
 
   // The zoom steps live behind the board's key map (`host.setAction`); a key press is their public route.
   const zoom = useCallback((action: ZoomAction) => {

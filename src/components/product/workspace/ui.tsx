@@ -261,7 +261,7 @@ export function ActionMenu({ label, items, align = 'right', trigger, triggerClas
   return <details ref={ref} onToggle={onToggle} className="group relative">
     <summary aria-label={label} title={label} className={`${triggerClassName ?? iconButton} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{trigger ?? <AppIcon name="more" className="size-5" />}</summary>
     <ul style={shift ? { translate: `${shift}px 0` } : undefined} className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full z-30 mt-1 max-h-[min(70svh,36rem)] w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl gloss-panel gloss-pop p-1.5`}>
-      {items.map((item, at) => <li key={`${item.section ?? ''}:${item.label}`}>
+      {items.map((item, at) => <li key={`${at}:${item.label}`}>
         {item.section ? <p className={`px-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-subtle ${at > 0 ? 'mt-1.5 border-t border-default pt-2.5' : 'pt-1.5'}`}>{item.section}</p> : null}
         <button type="button" disabled={item.disabled} aria-current={item.checked ? 'true' : undefined} onClick={() => { if (ref.current) ref.current.open = false; item.onSelect() }}
           className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-sm transition-colors hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50 ${item.destructive ? 'text-danger' : 'text-foreground'}`}>
