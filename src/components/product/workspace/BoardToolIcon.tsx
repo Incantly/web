@@ -47,6 +47,7 @@ const paths: Record<string, ReactNode> = {
   'nib-pen': <path d="M4 17c3-5 5 2 8-3s5 1 8-4" />,
   'nib-marker': <path d="M4 17c3-5 5 2 8-3s5 1 8-4" strokeWidth="3.6" />,
   'nib-pencil': <path d="M4 17c3-5 5 2 8-3s5 1 8-4" strokeDasharray="1.4 1.6" />,
+  collapse: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
   rail: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M15 4v16" /></>,
 }
 

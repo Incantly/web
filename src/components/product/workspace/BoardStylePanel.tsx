@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { StyleValues } from '@incantly/board'
 import type { BoardStyleControls } from '@/hooks/use-board-style'
+import type { BoardStylePopover as BoardStylePopoverState } from '@/hooks/use-board-style-popover'
 import { BoardToolIcon } from './BoardToolIcon'
 import { colorInputValue, opacityOf, type Choice, type StyleSection } from './boardStyleModel'
 
@@ -95,22 +96,26 @@ function SectionBody({ section, style }: { section: StyleSection; style: BoardSt
 }
 
 /**
- * The board's style panel: a glossy card on the right of the board with the sections the chosen tool or selection has.
- * On narrow screens it folds into a round button that opens it.
+ * The board's style popover: a glossy card under the toolbar button it belongs to (the chosen tool, or the selection's
+ * style button), with a caret pointing at it and the sections the tool or selection has. A bottom sheet on phones.
  */
-export function BoardStylePanel({ style }: { style: BoardStyleControls }) {
-  const [open, setOpen] = useState(false)
-  const panelId = useId()
-  if (!style.visible) return null
-  return <div className="pointer-events-none flex max-h-full min-h-0 flex-col items-end gap-2 [&>*]:pointer-events-auto">
-    <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={open ? `Hide ${style.title.toLowerCase()}` : style.title} title={style.title}
-      onClick={() => setOpen((value) => !value)} className={`gloss-panel grid size-11 shrink-0 place-items-center rounded-full sm:hidden ${open ? 'text-button' : 'text-foreground'}`}>
-      <BoardToolIcon id="style" className="size-5" />
-    </button>
-    <section id={panelId} aria-label={style.title}
-      className={`${open ? 'flex' : 'hidden'} gloss-panel min-h-0 w-[12.5rem] max-w-[calc(100vw-5rem)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl p-3 [scrollbar-width:thin] sm:flex pointer-coarse:w-[15.5rem]`}>
-      {style.sections.map((section) => <Section key={section.field} label={section.label}><SectionBody section={section} style={style} /></Section>)}
-      {style.error ? <p role="alert" className="text-xs text-danger">{style.error}</p> : null}
-    </section>
-  </div>
+export function BoardStylePopover({ style, popover }: { style: BoardStyleControls; popover: BoardStylePopoverState }) {
+  const { anchor, placement: place, attach, close } = popover
+  if (!anchor || !style.visible) return null
+
+  const sheet = place?.sheet === true
+  const at = place && !place.sheet ? place : null
+  return <section ref={attach} role="dialog" aria-label={style.title} data-board-style-popover=""
+    style={at ? { left: at.left, top: at.top } : undefined}
+    className={`gloss-panel gloss-pop fixed z-30 flex flex-col gap-3 p-3 motion-reduce:animate-none ${sheet
+      ? 'inset-x-0 bottom-0 max-h-[60svh] overflow-y-auto overscroll-contain rounded-t-2xl pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+      : `w-[13.5rem] rounded-2xl pointer-coarse:w-[15.5rem] ${at ? '' : 'invisible left-0 top-0'}`}`}>
+    {at ? <span aria-hidden="true" style={{ left: at.arrowX }} data-side={at.side} className={`gloss-caret absolute size-3 -translate-x-1/2 rotate-45 ${at.side === 'below' ? '-top-1.5' : '-bottom-1.5'}`} /> : null}
+    {sheet ? <div className="flex items-center justify-between">
+      <h2 className="text-sm font-medium text-foreground">{style.title}</h2>
+      <button type="button" onClick={close} aria-label={`Close ${style.title.toLowerCase()}`} className="grid size-11 place-items-center rounded-lg text-muted hover:bg-foreground/[0.06]"><span aria-hidden="true" className="text-lg leading-none">×</span></button>
+    </div> : null}
+    {style.sections.map((section) => <Section key={section.field} label={section.label}><SectionBody section={section} style={style} /></Section>)}
+    {style.error ? <p role="alert" className="text-xs text-danger">{style.error}</p> : null}
+  </section>
 }

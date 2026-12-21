@@ -27,6 +27,20 @@ dialog.gloss-panel::backdrop {
 .gloss-pop { animation: gloss-pop .32s cubic-bezier(.34, 1.36, .5, 1) both; transform-origin: 50% 100%; }
 @keyframes gloss-pop { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
 
+/* The style popover's caret: the panel's lower tone, with the panel's hairline on its two outer sides. */
+.gloss-caret {
+  background: color-mix(in srgb, var(--ui-folder-glass) 94%, transparent);
+  box-shadow: -0.5px -0.5px 0 color-mix(in srgb, var(--ui-folder-key-low) 16%, transparent);
+}
+.gloss-caret[data-side="above"] { background: color-mix(in srgb, var(--ui-folder-menu) 97%, transparent); box-shadow: 0.5px 0.5px 0 color-mix(in srgb, var(--ui-folder-key-low) 16%, transparent); }
+
+/* The board toolbar folding into its box and opening from it (origin set inline at the box). */
+.dock-grow { animation: dock-grow .2s cubic-bezier(.32, .72, 0, 1) both; }
+.dock-shrink { animation: dock-shrink .2s cubic-bezier(.32, .72, 0, 1) both; pointer-events: none; }
+@keyframes dock-grow { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+@keyframes dock-shrink { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.2); } }
+@media (prefers-reduced-motion: reduce) { .dock-grow, .dock-shrink { animation: none; } }
+
 /* ---- lit buttons ------------------------------------------------------------ */
 /* Any filled button in the app gets the finish too, so no button is left on the old flat style. */
 .gloss-btn,

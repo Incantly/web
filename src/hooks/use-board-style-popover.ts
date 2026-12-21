@@ -18,9 +18,12 @@ export type BoardStylePopover = {
   close: () => void
   /** Where the popover is drawn, measured from its button; null until measured. */
   placement: Placement | null
-  /** On the popover element, so it can be measured and focused. */
-  popoverRef: RefObject<HTMLElement | null>
+  /** The popover element's ref callback, so it can be measured and focused. */
+  attach: (element: HTMLElement | null) => void
 }
+
+/** The toolbar button the popover hangs under. */
+const anchorIn = (toolbar: HTMLElement | null, id: string) => toolbar?.querySelector<HTMLElement>(`[data-style-anchor="${CSS.escape(id)}"]`) ?? null
 
 /**
  * The style popover under a toolbar tool: the second click on the chosen tool opens it under that button, the button
@@ -31,6 +34,9 @@ export function useBoardStylePopover(board: Board | null, tool: string, target: 
   const [chosen, setChosen] = useState<string | null>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const popoverRef = useRef<HTMLElement | null>(null)
+  // The element mounts a render after the anchor is set; this re-runs the measuring once it is there.
+  const [mounted, setMounted] = useState<HTMLElement | null>(null)
+  const setPopover = useCallback((element: HTMLElement | null) => { popoverRef.current = element; setMounted(element) }, [])
   // Opened from the keyboard: focus goes into the popover once, and back to its button when it closes.
   const byKey = useRef(false)
   const focusPending = useRef(false)
@@ -44,15 +50,14 @@ export function useBoardStylePopover(board: Board | null, tool: string, target: 
     return set
   }, [board, toolKey])
 
-  const anchorButton = useCallback((id: string) => toolbar.current?.querySelector<HTMLElement>(`[data-style-anchor="${CSS.escape(id)}"]`) ?? null, [toolbar])
 
   const close = useCallback(() => {
     setChosen((current) => {
-      if (current && byKey.current && popoverRef.current?.contains(document.activeElement)) anchorButton(current)?.focus()
+      if (current && byKey.current && popoverRef.current?.contains(document.activeElement)) anchorIn(toolbar.current, current)?.focus()
       return null
     })
     byKey.current = false
-  }, [anchorButton])
+  }, [toolbar])
 
   const clickTool = useCallback((id: string, fromPointer: boolean) => {
     const next = toolClick(tool, id, anchor, styled.has(id))
@@ -85,7 +90,7 @@ export function useBoardStylePopover(board: Board | null, tool: string, target: 
     const popover = popoverRef.current
     if (!anchor || !popover) { setPlacement(null); return }
     const place = () => {
-      const button = anchorButton(anchor)
+      const button = anchorIn(toolbar.current, anchor)
       if (!button) return
       const rect = button.getBoundingClientRect()
       setPlacement(placePopover(rect, { width: popover.offsetWidth, height: popover.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }))
@@ -95,7 +100,7 @@ export function useBoardStylePopover(board: Board | null, tool: string, target: 
     watch.observe(popover)
     window.addEventListener('resize', place)
     return () => { watch.disconnect(); window.removeEventListener('resize', place) }
-  }, [anchor, anchorButton, moved])
+  }, [anchor, toolbar, moved, mounted])
 
   // Opened from the keyboard: the first control takes focus.
   useEffect(() => {
@@ -104,5 +109,5 @@ export function useBoardStylePopover(board: Board | null, tool: string, target: 
     popoverRef.current?.querySelector<HTMLElement>('button, input, [tabindex]')?.focus({ preventScroll: true })
   }, [anchor, placement])
 
-  return { anchor, styled, selection: target === 'selection', clickTool, toggleSelection, close, placement, popoverRef }
+  return { anchor, styled, selection: target === 'selection', clickTool, toggleSelection, close, placement, attach: setPopover }
 }
