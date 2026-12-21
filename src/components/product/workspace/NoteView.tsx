@@ -17,7 +17,7 @@ import { loadDocument } from '../../../lib/notes/documentGate'
 import type { SyncState } from '../../../lib/notes/noteSync'
 import type { NoteSession } from './useNoteSession'
 import { SidePanel } from './sidePanel'
-import { DELETE_NOTE_COPY, deleteNoteTitle } from './trashModel'
+import { DELETE_NOTE_COPY, deleteNoteTitle, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle } from './trashModel'
 import { revisionsKey, useNotesCache, useRevisions } from './useNotes'
 import { useCurrentUser } from '../SessionGate'
 import { useAddSelectionToChat } from '@/hooks/use-assistant'
@@ -37,11 +37,16 @@ import { useNoteSuggestions } from '@/hooks/use-note-suggestions'
 import { useHeaderFooter } from '@/hooks/use-header-footer'
 import { usePageSetup } from '@/hooks/use-page-setup'
 import { useNoteExport } from '@/hooks/use-note-export'
+import { useMakeFlashcards } from '@/hooks/use-make-flashcards'
 import { ExportDialog } from './ExportDialog'
 import { useSharing } from '@/hooks/use-sharing'
+import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { DocumentAssetsProvider } from '../../../lib/document-editor/assetHost'
+import { DocumentFiguresProvider } from '../../../lib/document-editor/figureHost'
+import { NoteParamsProvider } from '../../../lib/document-editor/noteParams'
+import { useFigures } from '@/hooks/use-figures'
 import { useNoteSession } from './useNoteSession'
 import { libraryFollowUp, useServerAssetHost } from './useAssets'
 import { ConnectionBanner, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
@@ -103,8 +108,8 @@ function SyncIndicator({ state, cached, onResolve }: { state: SyncState | null; 
   </span>
 }
 
-/** The note title in the top bar; renames go through sync as a full save after a short pause. */
-function TitleInput({ title, disabled, onRename }: { title: string; disabled: boolean; onRename: (title: string) => void }) {
+/** The note (or board) title in the top bar; renames are sent after a short pause. */
+export function TitleInput({ title, disabled, onRename, label = 'Note title' }: { title: string; disabled: boolean; onRename: (title: string) => void; label?: string }) {
   const [value, setValue] = useState(title)
   const timer = useRef<number | undefined>(undefined)
   const editing = useRef(false)
@@ -122,7 +127,7 @@ function TitleInput({ title, disabled, onRename }: { title: string; disabled: bo
     onChange={(event) => { const next = event.target.value; dirty.current = true; setValue(next); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => { if (next.trim()) onRename(next) }, 800) }}
     onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
     // Edits in place like plain text: no ring or outline on focus; the caret shows where you type.
-    aria-label="Note title" className="-mx-1.5 min-h-11 min-w-0 flex-1 bg-transparent px-1.5 font-display text-base text-foreground outline-none focus-visible:outline-none disabled:opacity-70" />
+    aria-label={label} className="-mx-1.5 min-h-11 min-w-0 flex-1 bg-transparent px-1.5 font-display text-base text-foreground outline-none focus-visible:outline-none disabled:opacity-70" />
 }
 
 function HistoryDialog({ open, onClose, noteId, hasPending, onRestore, onAccessDenied }: { open: boolean; onClose: () => void; noteId: string; hasPending: boolean; onRestore: (revisionId: string) => Promise<void>; onAccessDenied: (error: unknown) => void }) {
@@ -284,13 +289,25 @@ function NoteSessionScope({ noteId, mode, onNoteIsLive }: { noteId: string; mode
     if (current.phase === 'ready' && !current.sync?.pending) void current.applyServerHead().catch(() => {})
   }), [registerNoteReloader, noteId])
   const assets = useServerAssetHost(user.id)
-  return <DocumentAssetsProvider host={assets}><NoteScreen noteId={noteId} session={session} pending={mode === 'pending'} /></DocumentAssetsProvider>
+  const { host: figures } = useFigures()
+  return (
+    <DocumentAssetsProvider host={assets}>
+      <DocumentFiguresProvider host={figures}>
+        <NoteParamsProvider key={noteId}>
+          <NoteScreen noteId={noteId} session={session} pending={mode === 'pending'} />
+        </NoteParamsProvider>
+      </DocumentFiguresProvider>
+    </DocumentAssetsProvider>
+  )
 }
 
 /** The note's top bar, editor, and side panels. Everything beyond the session comes from the feature contexts. */
 export function NoteScreen({ noteId, session, pending = false }: { noteId: string; session: NoteSession; pending?: boolean }) {
   const { navigate, focusBlock: requestedBlock, focusThread: requestedThread } = useNavigation()
   const { activeNote, deleteNote } = useNotes()
+  const { shared: sharedWithMe, leaveSharedNote } = useSharedNotes()
+  const sharedGrant = sharedWithMe.find((item) => item.note.id === noteId)
+  const flashcards = useMakeFlashcards()
   const { noteSpace: space } = useSpaces()
   const { openShareDialog } = useSharing()
   const { noteId: liveNoteId, room } = useLiveCollab()
@@ -311,7 +328,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   const onImport = (mode: 'file' | 'url') => openImport({ mode, intoNote: { id: noteId, title } })
   const onOpenSpace = (spaceId: string) => navigate(`space:${spaceId}`)
   // Delete failures surface as a toast from the mutation cache, so there is nothing to render here.
-  const onDelete = () => deleteNote(noteId).catch(() => {})
+  const onDelete = () => (sharedGrant ? leaveSharedNote(noteId, sharedGrant.id) : deleteNote(noteId)).catch(() => {})
   const onBack = () => navigate('notes')
   const [contextOpen, setContextOpen] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
@@ -384,12 +401,14 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           ...(shared ? [{ label: 'Comments', icon: 'comment' as const, onSelect: () => setCommentsOpen(true) }] : []),
           { label: 'Page setup', icon: 'paper', onSelect: () => setPageSetupOpen(true), disabled: !session.document },
           { label: 'Export…', icon: 'upload', onSelect: noteExport.show, disabled: !editor },
+          // Decks are made from the owner's own material, so a note shared with you has no Make flashcards.
+          ...(sharedGrant ? [] : [{ label: flashcards.making ? 'Making flashcards…' : 'Make flashcards', icon: 'card' as const, onSelect: () => flashcards.makeFlashcards({ kind: 'NOTE', noteId, name: shownTitle }), disabled: !flashcards.canMake || flashcards.making }]),
           { label: 'Version history', icon: 'history', onSelect: () => setDialog('history'), disabled: session.phase !== 'ready' },
           { label: 'Import file into note', icon: 'import', onSelect: () => onImport('file'), disabled: !editable },
           { label: 'Import web page into note', icon: 'globe', onSelect: () => onImport('url'), disabled: !editable },
           { label: 'Share…', icon: 'share', onSelect: () => openShareDialog(noteId) },
           { label: noteMuted(noteId) ? 'Unmute email for this note' : 'Mute email for this note', icon: 'bell', onSelect: () => toggleNoteMute(noteId), disabled: muting || prefsLoading },
-          { label: 'Delete note', icon: 'trash', destructive: true, onSelect: () => setDialog('delete') },
+          { label: sharedGrant ? 'Remove shared note' : 'Delete note', icon: 'trash', destructive: true, onSelect: () => setDialog('delete') },
         ]} />
         <TopBarTrailing />
       </div>
@@ -446,7 +465,10 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
     <ExportDialog state={noteExport} onOpenPageSetup={() => { noteExport.close(); setPageSetupOpen(true) }} />
     <HistoryDialog open={dialog === 'history'} onClose={() => setDialog(null)} noteId={noteId} hasPending={!session.live && (session.sync?.pending ?? 0) > 0} onRestore={session.restore} onAccessDenied={session.markAccessDenied} />
     {session.live ? null : <ConflictDialog open={dialog === 'conflict'} onClose={() => setDialog(null)} state={session.sync} onKeepMine={session.keepMine} onTakeServer={session.takeServer} onAccessDenied={session.markAccessDenied} />}
-    <ConfirmDialog open={dialog === 'delete'} onClose={() => setDialog(null)} destructive confirmLabel={DELETE_NOTE_COPY.confirmLabel} title={deleteNoteTitle(shownTitle)}
-      body={DELETE_NOTE_COPY.body} onConfirm={() => void onDelete()} />
+    <ConfirmDialog open={dialog === 'delete'} onClose={() => setDialog(null)} destructive
+      confirmLabel={sharedGrant ? LEAVE_SHARED_NOTE_COPY.confirmLabel : DELETE_NOTE_COPY.confirmLabel}
+      title={sharedGrant ? leaveSharedNoteTitle(shownTitle) : deleteNoteTitle(shownTitle)}
+      body={sharedGrant ? LEAVE_SHARED_NOTE_COPY.body : DELETE_NOTE_COPY.body}
+      onConfirm={() => void onDelete()} />
   </>
 }

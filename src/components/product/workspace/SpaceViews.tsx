@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { AppIcon } from '../AppIcon'
+import { useEffect, useState } from 'react'
+import { AppIcon, type IconName } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { SpaceSourceLinkDto } from '../../../lib/api/spaces'
 import type { SourceRecord, SourceStatus, SpaceRecord } from './model'
@@ -9,6 +9,7 @@ import { priorityLabel, priorityPresets, sourceKindMeta } from './model'
 import { PickerDialog, SpaceFormDialog, type SpaceDraft } from './dialogs'
 import { updateSpaceBody, useSpaceActions, useSpaceNotes, useSpaceSources } from './useSpaces'
 import { useCurrentUser } from '../SessionGate'
+import { displayName } from '../../../lib/identity'
 import { useLibrary } from '@/hooks/use-library'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useNoteIntent } from '@/hooks/use-note-prefetch'
@@ -16,7 +17,37 @@ import { useNotes } from '@/hooks/use-notes'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
-import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
+import { useMakeFlashcards } from '@/hooks/use-make-flashcards'
+import { useSpaceStudy, type SpaceStudyValue } from '@/hooks/use-space-study'
+import type { Artifact } from '../../../lib/api/artifacts'
+import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
+import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
+import { boardRows } from './boardModel'
+import { BoardPicture } from './GlassFile'
+import { boardThumbnailUrl } from '../../../lib/api/boards'
+import { useBoards } from '@/hooks/use-boards'
+import { KIND_ICON, KIND_LABEL, SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
+
+/** Sources table columns: name, type, use by default, priority, date linked, menu. */
+const SOURCE_COLUMNS = 'grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] md:grid-cols-[minmax(0,1fr)_7rem_9rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_7rem_8rem_9rem_9rem_2.75rem]'
+
+function nextSourceSort(current: { by: 'name' | 'created'; dir: SortDirection }, by: 'name' | 'created'): { by: 'name' | 'created'; dir: SortDirection } {
+  const next = nextSort({ by: current.by === 'created' ? 'created' : 'name', dir: current.dir }, by)
+  return { by, dir: next.dir }
+}
+
+/** A column title that sorts the list; the active one shows a round arrow badge for its direction. */
+function SortHeader({ label, active, dir, onClick }: { label: string; active: boolean; dir: SortDirection; onClick: () => void }) {
+  return <button type="button" role="columnheader" aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} onClick={onClick}
+    className={`group inline-flex min-h-11 items-center gap-1.5 rounded-lg text-left text-sm transition-colors ${active ? 'font-medium text-foreground' : 'text-muted hover:text-foreground'}`}>
+    {label}
+    <span className={`grid size-7 place-items-center rounded-full transition-colors ${active ? 'bg-button/15 text-button' : 'text-transparent group-hover:text-subtle'}`}>
+      <AppIcon name="arrowUp" className={`size-4 transition-transform ${active && dir === 'desc' ? 'rotate-180' : ''}`} />
+    </span>
+  </button>
+}
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, SplitButton, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
 export function updatedLabel(time: number) {
@@ -29,25 +60,21 @@ export function updatedLabel(time: number) {
 
 export function SpacesView() {
   const { spaces, status: listStatus } = useSpaces()
-  const { navigate } = useNavigation()
   const { openDialog } = useWorkspaceUI()
   const onNewSpace = () => openDialog('space')
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
   const listed = spaces.filter((space) => space.status === status)
   return <PageFrame wide>
-    <PageHeading title="Spaces" subtitle="Each Space gathers the notes and Library sources for one course, topic or project." actions={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
+    <PageHeading title="Spaces" subtitle="Each Space gathers the notes and Library sources for one course, topic or project." actions={<NewSpaceKey onClick={onNewSpace} />} />
     <div className="mt-8">
       <Tabs label="Space status" value={status} onChange={setStatus} tabs={[{ id: 'ACTIVE', label: 'Active', count: spaces.filter((s) => s.status === 'ACTIVE').length }, { id: 'ARCHIVED', label: 'Archived', count: spaces.filter((s) => s.status === 'ARCHIVED').length }]} />
     </div>
     <div className="mt-6">
       {listStatus.loading ? <ListSkeleton rows={3} label="Loading Spaces" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
-        : listed.length ? <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {listed.map((space) => <li key={space.id} className="min-w-0"><button type="button" onClick={() => navigate(`space:${space.id}`)} className="flex h-full min-h-[8.5rem] w-full min-w-0 flex-col gap-3 rounded-[1.15rem] border border-default bg-raised p-5 text-left transition-colors hover:border-strong">
-          <span className="flex min-w-0 items-center gap-3"><SpaceGlyph icon={space.icon} /><span className="min-w-0 truncate font-display text-xl text-foreground">{space.name}</span></span>
-          {space.description ? <span className="line-clamp-2 text-sm leading-6 text-muted">{space.description}</span> : null}
-          <span className="mt-auto text-xs text-subtle">Updated {updatedLabel(space.updatedAt)}</span>
-        </button></li>)}
+        : listed.length ? <ul className="grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {listed.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={Math.min(index, 5) * 140} /></li>)}
+        {status === 'ACTIVE' ? <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={onNewSpace} appearDelay={Math.min(listed.length, 5) * 140} /></li> : null}
       </ul> : status === 'ACTIVE'
         ? <EmptyState icon="space" title="No Spaces yet" body="Create a Space for a course, topic or project, then add notes and Library sources to it." action={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
         : <EmptyState icon="archive" title="No archived Spaces" body="Archived Spaces stay readable and can be restored any time." />}
@@ -58,29 +85,39 @@ export function SpacesView() {
 
 /** One Space's page. `space` is the Space being shown; everything else comes from the feature contexts. */
 export function SpaceView({ space }: { space: SpaceRecord }) {
-  const userId = useCurrentUser().id
+  const currentUser = useCurrentUser()
+  const userId = currentUser.id
   const { notes, createNote } = useNotes()
   const { sources } = useLibrary()
-  const { navigate, openNote: onOpenNote } = useNavigation()
+  const { navigate, openNote: onOpenNote, openBoard, studySpaceId, clearStudy } = useNavigation()
+  const { boards, createBoard, updateBoard, trashBoard } = useBoards()
   const noteIntent = useNoteIntent()
   const { openDialog } = useWorkspaceUI()
   const { linkSource } = useSpaces()
   const onCreateNote = (spaceId: string) => createNote({ spaceId })
   // The Add to Library dialog preselects the Space being shown.
   const onAddSource = () => openDialog('source')
-  const [tab, setTab] = useState<'notes' | 'sources'>('notes')
+  const [tab, setTab] = useState<'notes' | 'sources' | 'study'>(studySpaceId === space.id ? 'study' : 'notes')
+  useEffect(() => { clearStudy() }, [clearStudy])
   const [editing, setEditing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [picking, setPicking] = useState<'note' | 'source' | null>(null)
   const actions = useSpaceActions(userId)
   const spaceNotes = useSpaceNotes(space.id)
   const spaceSources = useSpaceSources(space.id)
+  const study = useSpaceStudy(space.id)
+  const flashcards = useMakeFlashcards()
   const archived = space.status === 'ARCHIVED'
   // A Library source dragged from the sidebar can be dropped anywhere on the page; then show it landing.
   const drop = useSpaceDropTarget(archived ? undefined : (sourceId) => linkSource(space.id, sourceId), { onLinked: () => setTab('sources'), spaceName: space.name })
   const busy = actions.archive.isPending || actions.restore.isPending || actions.remove.isPending
 
-  const listedNotes = spaceNotes.notes.slice().sort((a, b) => (a.id === space.homeNoteId ? -1 : b.id === space.homeNoteId ? 1 : Date.parse(b.updatedAt) - Date.parse(a.updatedAt)))
+  const [sort, setSort] = useState<{ by: SpaceNoteSort; dir: SortDirection }>({ by: 'updated', dir: 'desc' })
+  const [sourceSort, setSourceSort] = useState<{ by: 'name' | 'created'; dir: SortDirection }>({ by: 'created', dir: 'desc' })
+  const spaceBoards = boardRows(boards, space.id)
+  // Notes and boards in one table, sorted together; a board row carries its board.
+  const listedNotes = sortSpaceNotes<(typeof spaceNotes.notes)[number] & { board?: undefined } | (typeof spaceBoards)[number]>([...spaceNotes.notes, ...spaceBoards], space.homeNoteId, sort.by, sort.dir)
+  const ownerInitial = (displayName(currentUser).trim()[0] ?? 'M').toUpperCase()
   const links = spaceSources.data?.items ?? []
   const linkLimit = spaceSources.data?.limit ?? 200
   const atLinkLimit = links.length >= linkLimit
@@ -94,7 +131,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   }
   const restoreButton = <button type="button" disabled={busy} onClick={() => actions.restore.mutate(space.id)} className={buttonSecondary}><AppIcon name="restore" className="size-4" />Restore</button>
 
-  return <div {...drop.dropProps} className="relative min-h-full">
+  return <div {...drop.dropProps} className="relative flex-1">
     {drop.armed ? <div aria-hidden="true" className={`pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-2xl border-2 border-dashed transition-colors motion-reduce:transition-none ${drop.over ? 'border-button bg-raised/90' : 'border-strong bg-raised/60'}`}>
       <span className="flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm font-medium text-foreground shadow-sm"><AppIcon name="link" className="size-4" />{drop.over ? `Drop to add to ${space.name}` : `Drag here to add to ${space.name}`}</span>
     </div> : null}
@@ -106,7 +143,15 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     </div> : null}
     <PageHeading eyebrow="Space" icon={<SpaceGlyph icon={space.icon} size="heading" />} title={space.name} subtitle={space.description ?? undefined}
       actions={<>
-        {archived ? null : <button type="button" onClick={() => onCreateNote(space.id)} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New note</button>}
+        {archived ? null : <SplitButton label="New note" icon="plus" onClick={() => onCreateNote(space.id)} menuLabel="More ways to add a note"
+          items={[
+            { label: 'New notebook', icon: 'journal', onSelect: () => createBoard('notebook', { spaceId: space.id }) },
+            { label: 'New whiteboard', icon: 'board', onSelect: () => createBoard('whiteboard', { spaceId: space.id }) },
+            { label: 'Add existing note', icon: 'document', onSelect: () => { setTab('notes'); setPicking('note') } },
+            { label: 'Add new source', icon: 'upload', onSelect: () => { setTab('sources'); onAddSource() }, disabled: atLinkLimit },
+            { label: 'Link from Library', icon: 'link', onSelect: () => { setTab('sources'); setPicking('source') }, disabled: atLinkLimit },
+            { label: flashcards.making ? 'Making flashcards…' : 'Make flashcards', icon: 'card', onSelect: () => flashcards.makeFlashcards({ kind: 'SPACE', spaceId: space.id, name: space.name }), disabled: !flashcards.canMake || flashcards.making },
+          ]} />}
         <ActionMenu label="Space actions" items={[
           ...(archived ? [] : [{ label: 'Edit details', icon: 'edit' as const, onSelect: () => setEditing(true) }]),
           archived ? { label: 'Restore Space', icon: 'restore', onSelect: () => actions.restore.mutate(space.id), disabled: busy } : { label: 'Archive Space', icon: 'archive', onSelect: () => actions.archive.mutate(space.id), disabled: busy },
@@ -114,22 +159,52 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         ]} />
       </>} />
 
-    <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }]} /></div>
+    <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length + spaceBoards.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} /></div>
 
     {tab === 'notes' ? <section className="mt-5" aria-label="Notes in this Space">
-      {archived || spaceNotes.isPending || spaceNotes.isError || !listedNotes.length ? null : <div className="mb-3 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setPicking('note')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Add existing note</button></div>}
       {spaceNotes.isPending ? <ListSkeleton rows={3} label="Loading notes" />
         : spaceNotes.isError ? <ErrorState message={apiErrorMessage(spaceNotes.error)} onRetry={() => void spaceNotes.refetch()} />
-        : listedNotes.length ? <><ul className="divide-y divide-default border-y border-default">
+        : listedNotes.length ? <>
+        {/* Drive-style table: click a column to sort by it, click again to flip the arrow. */}
+        <div role="row" className="grid min-h-12 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 border-b border-default text-sm text-muted sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+          {SPACE_NOTE_SORTS.filter((column) => column.id === 'name').map((column) => <SortHeader key={column.id} label={column.label} active={sort.by === column.id} dir={sort.dir} onClick={() => setSort(nextSort(sort, column.id))} />)}
+          <span role="columnheader" className="hidden sm:block">Owner</span>
+          <span className="hidden sm:block"><SortHeader label="Last edited" active={sort.by === 'updated'} dir={sort.dir} onClick={() => setSort(nextSort(sort, 'updated'))} /></span>
+          <span className="hidden lg:block"><SortHeader label="Date created" active={sort.by === 'created'} dir={sort.dir} onClick={() => setSort(nextSort(sort, 'created'))} /></span>
+          <span aria-hidden="true" />
+        </div>
+        <ul className="divide-y divide-default border-b border-default">
         {listedNotes.map((note) => {
+          if (note.board) {
+            const board = note.board
+            return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+              <button type="button" onClick={() => openBoard(board.id)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+                {board.thumbnailRevision != null
+                  ? <BoardPicture src={boardThumbnailUrl(board.id, board.thumbnailRevision)} className="block h-8 w-[3.2rem] shrink-0 rounded-md bg-raised object-cover ring-1 ring-foreground/10"
+                    fallback={<span className="gf-tile-icon"><AppIcon name={KIND_ICON[board.kind]} className="size-3.5" /></span>} />
+                  : <span className="gf-tile-icon"><AppIcon name={KIND_ICON[board.kind]} className="size-3.5" /></span>}
+                <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title}</span><span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">{KIND_LABEL[board.kind]}</span></span>
+              </button>
+              <span className="hidden min-w-0 items-center gap-2 text-sm text-muted sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">{ownerInitial}</span>me</span>
+              <span className="hidden truncate text-sm text-muted sm:block">{shortDate(note.updatedAt)}</span>
+              <span className="hidden truncate text-sm text-muted lg:block">{shortDate(note.createdAt)}</span>
+              {archived ? <span aria-hidden="true" /> : <ActionMenu label={`Actions for ${note.title}`} items={[
+                { label: 'Remove from Space', icon: 'unlink', onSelect: () => void updateBoard(board.id, { spaceId: null }).catch(() => {}) },
+                { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(board.id).catch(() => {}) },
+              ]} />}
+            </li>
+          }
           const home = note.id === space.homeNoteId
           const noteArchived = note.status === 'ARCHIVED'
-          return <li key={note.id} className="flex items-center gap-2">
-            <button type="button" onClick={() => onOpenNote(note.id, space.id)} {...noteIntent(note.id)} className="flex min-h-[4.5rem] min-w-0 flex-1 items-center gap-3 py-3 text-left">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={home ? 'pin' : 'document'} className="size-4" /></span>
-              <span className="min-w-0 flex-1"><span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title || 'Untitled note'}</span>{home ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">Home</span> : null}{noteArchived ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-subtle">Archived</span> : null}</span><span className="mt-0.5 block truncate text-xs text-muted">Updated {updatedLabel(Date.parse(note.updatedAt) || 0)}</span></span>
+          return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+            <button type="button" onClick={() => onOpenNote(note.id, space.id)} {...noteIntent(note.id)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+              <span className="gf-tile-icon"><AppIcon name={home ? 'pin' : 'document'} className="size-3.5" /></span>
+              <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title || 'Untitled note'}</span>{home ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">Home</span> : null}{noteArchived ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-subtle">Archived</span> : null}</span>
             </button>
-            {archived ? null : <ActionMenu label={`Actions for ${note.title || 'note'}`} items={[
+            <span className="hidden min-w-0 items-center gap-2 text-sm text-muted sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">{ownerInitial}</span>me</span>
+            <span className="hidden truncate text-sm text-muted sm:block">{shortDate(note.updatedAt)}</span>
+            <span className="hidden truncate text-sm text-muted lg:block">{shortDate(note.createdAt)}</span>
+            {archived ? <span aria-hidden="true" /> : <ActionMenu label={`Actions for ${note.title || 'note'}`} items={[
               home ? { label: 'Clear home note', icon: 'pin', onSelect: () => actions.clearHome.mutate(space.id) }
                 : { label: 'Set as home note', icon: 'pin', onSelect: () => actions.setHome.mutate({ spaceId: space.id, noteId: note.id }), disabled: noteArchived, hint: noteArchived ? 'Archived' : undefined },
               { label: 'Remove from Space', icon: 'unlink', onSelect: () => actions.removeNote.mutate({ spaceId: space.id, noteId: note.id }) },
@@ -138,21 +213,28 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         })}
       </ul>
         {spaceNotes.hasNextPage ? <div className="mt-4 flex justify-center"><button type="button" onClick={() => void spaceNotes.fetchNextPage()} disabled={spaceNotes.isFetchingNextPage} className={buttonSecondary}>{spaceNotes.isFetchingNextPage ? 'Loading…' : 'Load more notes'}</button></div> : null}
-      </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Write a new note here, or move an existing note in.'} action={archived ? undefined : <><button type="button" onClick={() => onCreateNote(space.id)} className={buttonPrimary}>New note</button><button type="button" onClick={() => setPicking('note')} className={buttonSecondary}>Add existing note</button></>} />}
-    </section> : <section className="mt-5" aria-label="Sources linked to this Space">
-      {archived || spaceSources.isPending || spaceSources.isError || !links.length ? null : <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
-        {atLinkLimit ? <span role="status" className="mr-auto text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</span> : null}
-        <button type="button" onClick={() => onAddSource()} disabled={atLinkLimit} className={buttonSecondary}><AppIcon name="upload" className="size-4" />Add new source</button>
-        <button type="button" onClick={() => setPicking('source')} disabled={atLinkLimit} className={buttonSecondary}><AppIcon name="link" className="size-4" />Link from Library</button>
-      </div>}
+      </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Use New note at the top to write one here, or its arrow to move an existing note in.'} />}
+    </section> : tab === 'study' ? <StudySection study={study} archived={archived} />
+    : <section className="mt-5" aria-label="Sources linked to this Space">
+      {!archived && atLinkLimit ? <p role="status" className="mb-3 text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</p> : null}
       {spaceSources.isPending ? <ListSkeleton rows={3} label="Loading sources" />
         : spaceSources.isError ? <ErrorState message={apiErrorMessage(spaceSources.error)} onRetry={() => void spaceSources.refetch()} />
-        : links.length ? <ul className="divide-y divide-default border-y border-default">
-        {links.map((link) => <LinkedSourceRow key={link.sourceId} link={link} archived={archived}
+        : links.length ? <>
+        {/* Same table as Notes: one header row, the same row height and columns that sort. */}
+        <div role="row" className={`${SOURCE_COLUMNS} min-h-12 border-b border-default text-sm text-muted`}>
+          <SortHeader label="Name" active={sourceSort.by === 'name'} dir={sourceSort.dir} onClick={() => setSourceSort(nextSourceSort(sourceSort, 'name'))} />
+          <span role="columnheader" className="hidden sm:block">Type</span>
+          <span role="columnheader" className="hidden lg:block">Use by default</span>
+          <span role="columnheader" className="hidden md:block">Priority</span>
+          <span className="hidden sm:block"><SortHeader label="Date linked" active={sourceSort.by === 'created'} dir={sourceSort.dir} onClick={() => setSourceSort(nextSourceSort(sourceSort, 'created'))} /></span>
+          <span aria-hidden="true" />
+        </div>
+        <ul className="divide-y divide-default border-b border-default">
+        {sortSourceLinks(links, sourceSort.by, sourceSort.dir).map((link) => <LinkedSourceRow key={link.sourceId} link={link} archived={archived}
           onToggle={(enabledByDefault) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { enabledByDefault } })}
           onPriority={(priority) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { priority } })}
           onUnlink={() => actions.unlink.mutate({ spaceId: space.id, sourceId: link.sourceId })} />)}
-      </ul> : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." action={archived ? undefined : <><button type="button" onClick={() => onAddSource()} className={buttonPrimary}>Add new source</button><button type="button" onClick={() => setPicking('source')} className={buttonSecondary}>Link from Library</button></>} />}
+      </ul></> : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." />}
     </section>}
 
     <SpaceFormDialog open={editing} onClose={() => setEditing(false)} initial={space} onSubmit={save} />
@@ -172,18 +254,83 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
 function LinkedSourceRow({ link, archived, onToggle, onPriority, onUnlink }: { link: SpaceSourceLinkDto; archived: boolean; onToggle: (value: boolean) => void; onPriority: (value: number) => void; onUnlink: () => void }) {
   const meta = sourceKindMeta(link.source.kind as SourceRecord['kind'])
   const preset = priorityPresets.find((item) => item.value === link.priority)
-  return <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={meta.icon} className="size-4" /></span>
-    <span className="min-w-0 flex-1 basis-48"><span className="block truncate text-sm font-medium text-foreground">{link.source.title}</span><span className="mt-0.5 flex items-center gap-2 text-xs text-muted">{meta.label}<StatusChip status={link.source.status as SourceStatus} /></span></span>
-    <label className="flex min-h-11 items-center gap-2 text-xs text-muted">
-      <input type="checkbox" disabled={archived} checked={link.enabledByDefault} onChange={(event) => onToggle(event.target.checked)} className="size-5 accent-[var(--ui-button)]" />Use by default
+  return <li className={`${SOURCE_COLUMNS} min-h-14 transition-colors hover:bg-foreground/[0.03]`}>
+    <span className="flex min-w-0 items-center gap-3">
+      <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
+      <span className="truncate text-sm font-medium text-foreground">{link.source.title}</span>
+      <StatusChip status={link.source.status as SourceStatus} />
+    </span>
+    <span className="hidden truncate text-sm text-muted sm:block">{meta.label}</span>
+    <label className="hidden min-h-11 items-center gap-2 text-sm text-muted lg:flex">
+      <input type="checkbox" disabled={archived} checked={link.enabledByDefault} onChange={(event) => onToggle(event.target.checked)} className="size-5 accent-[var(--ui-button)]" aria-label={`Use ${link.source.title} by default`} />{link.enabledByDefault ? 'On' : 'Off'}
     </label>
-    <label className="flex min-h-11 items-center gap-2 text-xs text-muted">Priority
-      <select disabled={archived} value={preset ? String(preset.value) : 'custom'} onChange={(event) => onPriority(Number(event.target.value))} className="min-h-11 rounded-lg border border-default bg-surface px-2 text-sm text-foreground" title={`Exact value ${link.priority} (−100 to 100)`}>
+    <span className="hidden md:block">
+      <Select disabled={archived} value={preset ? String(preset.value) : 'custom'} onChange={(event) => onPriority(Number(event.target.value))} aria-label={`Priority of ${link.source.title}`} className="min-h-9 w-full rounded-lg px-2 text-sm text-foreground hover:bg-foreground/[0.05]" title={`Exact value ${link.priority} (−100 to 100)`}>
         {preset ? null : <option value="custom" disabled>{priorityLabel(link.priority)} ({link.priority})</option>}
         {priorityPresets.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </select>
-    </label>
-    {archived ? null : <button type="button" onClick={onUnlink} className={buttonQuiet} aria-label={`Unlink ${link.source.title}`}><AppIcon name="unlink" className="size-4" />Unlink</button>}
+      </Select>
+    </span>
+    <span className="hidden truncate text-sm text-muted sm:block">{shortDate(link.createdAt)}</span>
+    {archived ? <span aria-hidden="true" /> : <ActionMenu label={`Actions for ${link.source.title}`} items={[
+      { label: link.enabledByDefault ? 'Stop using by default' : 'Use by default', icon: 'check', onSelect: () => onToggle(!link.enabledByDefault) },
+      { label: 'Unlink from Space', icon: 'unlink', onSelect: onUnlink },
+    ]} />}
   </li>
+}
+
+const STUDY_TONE: Record<StudyStatus['tone'], { className: string; icon: IconName }> = {
+  ready: { className: 'bg-feature-research text-accent', icon: 'checkCircle' },
+  working: { className: 'bg-surface text-muted', icon: 'clock' },
+  attention: { className: 'bg-button/15 text-button', icon: 'comment' },
+  danger: { className: 'bg-danger-surface text-danger', icon: 'alert' },
+  muted: { className: 'bg-surface text-subtle', icon: 'archive' },
+}
+
+/** The Space's roadmaps, decks, quizzes, guides and lesson plans, in the same table as Notes and Sources. */
+function StudySection({ study, archived }: { study: SpaceStudyValue; archived: boolean }) {
+  const { items, status, sort, sortBy, open, moveTargets, moveTo, archive, busyId } = study
+  // Which item the Move to Space picker is open for; local, like the other pickers on this page.
+  const [moving, setMoving] = useState<Artifact | null>(null)
+  return <section className="mt-5" aria-label="Study materials in this Space">
+    {status.loading ? <ListSkeleton rows={3} label="Loading study materials" />
+      : status.error ? <ErrorState message={apiErrorMessage(status.error)} onRetry={status.retry} />
+      : items.length ? <>
+      <div role="row" className={`${STUDY_COLUMNS} min-h-12 border-b border-default text-sm text-muted`}>
+        <SortHeader label="Name" active={sort.by === 'name'} dir={sort.dir} onClick={() => sortBy('name')} />
+        <span role="columnheader" className="hidden sm:block">Type</span>
+        <span className="hidden sm:block"><SortHeader label="Last updated" active={sort.by === 'updated'} dir={sort.dir} onClick={() => sortBy('updated')} /></span>
+        <span role="columnheader" className="hidden lg:block">Status</span>
+        <span aria-hidden="true" />
+      </div>
+      <ul className="divide-y divide-default border-b border-default">
+        {items.map((item) => {
+          const meta = studyTypeMeta(item.type)
+          const state = studyStatus(item)
+          const tone = STUDY_TONE[state.tone]
+          const chip = <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tone.className}`}><AppIcon name={tone.icon} className="size-3.5" />{state.label}</span>
+          return <li key={item.id} className={`${STUDY_COLUMNS} transition-colors hover:bg-foreground/[0.03]`}>
+            <button type="button" onClick={() => open(item)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+              <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
+              <span className="truncate text-sm font-medium text-foreground">{item.title || 'Untitled'}</span>
+              <span className="lg:hidden">{chip}</span>
+            </button>
+            <span className="hidden truncate text-sm text-muted sm:block">{meta.label}</span>
+            <span className="hidden truncate text-sm text-muted sm:block">{shortDate(item.updatedAt)}</span>
+            <span className="hidden lg:block">{chip}</span>
+            <ActionMenu label={`Actions for ${item.title || 'study item'}`} items={[
+              { label: 'Open', icon: 'chevron', onSelect: () => open(item) },
+              ...(archived ? [] : [
+                { label: 'Move to Space', icon: 'space' as const, onSelect: () => setMoving(item), disabled: busyId === item.id || moveTargets.length === 0, hint: moveTargets.length === 0 ? 'No other Spaces' : undefined },
+                { label: 'Archive', icon: 'archive' as const, onSelect: () => archive(item.id), disabled: busyId === item.id },
+              ]),
+            ]} />
+          </li>
+        })}
+      </ul>
+      {status.hasMore ? <div className="mt-4 flex justify-center"><button type="button" onClick={status.loadMore} disabled={status.loadingMore} className={buttonSecondary}>{status.loadingMore ? 'Loading…' : 'Load more'}</button></div> : null}
+    </> : <EmptyState icon="sparkles" title="Nothing to study yet" body={archived ? 'This archived Space has no study materials.' : 'Use Make flashcards in the New note menu, or ask the assistant in a note for a roadmap. They show up here.'} />}
+    <PickerDialog open={moving !== null} onClose={() => setMoving(null)} title={`Move “${moving?.title || 'study item'}”`} description="It leaves this Space and shows up in the one you pick." items={moveTargets} empty="You have no other active Spaces."
+      render={(space) => <><SpaceGlyph icon={space.icon} size="sm" /><span className="min-w-0 flex-1 truncate text-sm text-foreground">{space.name}</span></>}
+      onPick={(space) => { if (moving) moveTo(moving.id, space.id) }} />
+  </section>
 }

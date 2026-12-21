@@ -1,4 +1,5 @@
-import type { AiCommand, AiJob, AiJobEvent, AiScope, AiWebScope, AnswerCitation, CitedPassage, ClarificationOption, ClarifyOptionId, GroundedAnswer, NoteAssistResult, NoteSelection, PendingApproval, PracticeQuestions, RunClarification, RunClarifyOption, WebPaper } from '../../../lib/api/ai'
+import type { CreatedArtifact } from './studyCardModel'
+import type { AiCommand, AiJob, AiJobEvent, AiScope, AiStudyTool, AiWebScope, AnswerCitation, CitedPassage, ClarificationOption, ClarifyOptionId, GroundedAnswer, NoteAssistResult, NoteSelection, PendingApproval, PracticeQuestions, RunClarification, RunClarifyOption, WebPaper } from '../../../lib/api/ai'
 
 export type ScopeKind = AiScope['kind']
 
@@ -36,7 +37,7 @@ export function modeRequest(mode: ChatMode): { command: AiCommand; webSearch?: b
 export type ScopeChoice = { kind: ScopeKind; scope: AiScope; label: string }
 
 /** `quote` is the selected note text shown above the message; only the selection's ranges are sent. */
-export type UserTurn = { id: string; role: 'user'; text: string; command?: AiCommand; quote?: string }
+export type UserTurn = { id: string; role: 'user'; text: string; command?: AiCommand; quote?: string; studyTool?: AiStudyTool }
 
 export type AssistantState = 'sending' | 'running' | 'done' | 'clarify' | 'failed' | 'canceled'
 
@@ -45,7 +46,7 @@ export type AssistantTurn = {
   role: 'assistant'
   state: AssistantState
   /** The request this turn answers, kept so "Try again" and clarification can resend it. */
-  request: { text: string; scope: ScopeChoice; command?: AiCommand; selection?: NoteSelection; webSearch?: boolean; webScope?: AiWebScope }
+  request: { text: string; scope: ScopeChoice; command?: AiCommand; selection?: NoteSelection; webSearch?: boolean; webScope?: AiWebScope; studyTool?: AiStudyTool }
   jobId?: string
   /** Progress copy from the latest job event. */
   progress?: string
@@ -77,6 +78,8 @@ export type AssistantTurn = {
   /** The last sent pick, kept so a failed send can be retried. */
   clarifyPick?: { option: ClarifyOptionId }
   clarifyError?: string
+  /** Roadmaps and flashcard decks the assistant started in this reply (ARTIFACT_CREATED), shown as cards. */
+  artifacts?: CreatedArtifact[]
 }
 
 export type Turn = UserTurn | AssistantTurn
@@ -99,6 +102,8 @@ const tools: Record<string, ToolCopy> = {
   paper_search: { running: 'Searching research papers', done: 'Searched research papers', failed: 'Couldn’t search research papers', detail: (data) => count(data.results, 'result', 'results') },
   read_web_page: { running: 'Reading a web page', done: 'Read a web page', failed: 'Couldn’t read the web page' },
   list_images: { running: 'Looking through your images', done: 'Looked through your images', failed: 'Couldn’t look through your images', detail: (data) => (data.images === 0 ? 'none found' : count(data.images, 'image', 'images')) },
+  create_roadmap: { running: 'Starting your roadmap', done: 'Started your roadmap', failed: 'Couldn’t start the roadmap' },
+  create_flashcards: { running: 'Starting your flashcards', done: 'Started your flashcards', failed: 'Couldn’t start the flashcards' },
   web_task: { running: 'Researching on the web', done: 'Researched on the web', failed: 'Couldn’t finish the web research', detail: (data) => count(data.sources, 'source', 'sources') },
 }
 /** Why a step didn't work, in plain words (TOOL_FINISHED `reason`). Unknown codes show no detail. */

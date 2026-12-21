@@ -51,7 +51,7 @@ export function UnsubscribeView({ token }: { token: string | null }) {
         type="button"
         onClick={() => void confirm()}
         disabled={phase.name === 'working'}
-        className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-button px-6 text-sm font-semibold text-inverse transition-colors hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60"
+        className="gloss-btn gloss-btn--fill mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-button px-6 text-sm font-semibold text-inverse transition-colors hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60"
       >{phase.name === 'working' ? 'Unsubscribing…' : phase.name === 'failed' ? 'Try again' : 'Yes, unsubscribe me'}</button>
     </>}
   </main>

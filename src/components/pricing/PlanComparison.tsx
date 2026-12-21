@@ -13,7 +13,7 @@ export function PlanComparison() {
         <p className={eyebrowClass}>Compare plans</p>
         <h2 id="compare-heading" className="mt-3 font-display text-[clamp(2rem,5vw,3rem)] font-normal leading-[1.05] tracking-[-0.04em] text-foreground">What each plan includes</h2>
       </div>
-      {canManageBilling ? <button type="button" disabled={busy} onClick={manageBilling} className="inline-flex min-h-11 items-center rounded-[0.625rem] border border-default bg-canvas px-4 text-sm font-medium text-foreground hover:border-strong hover:bg-surface disabled:opacity-60">Manage billing</button> : null}
+      {canManageBilling ? <button type="button" disabled={busy} onClick={manageBilling} className="gloss-btn gloss-btn--light inline-flex min-h-11 items-center rounded-[0.625rem] border border-default bg-canvas px-4 text-sm font-medium text-foreground hover:border-strong hover:bg-surface disabled:opacity-60">Manage billing</button> : null}
     </div>
 
     <div role="region" aria-label="Plan comparison" tabIndex={0} className="mt-8 overflow-x-auto rounded-[1.15rem] border border-default focus-visible:outline-2 focus-visible:outline-focus">

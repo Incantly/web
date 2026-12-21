@@ -7,8 +7,8 @@ import { ConfirmDialog } from '../product/workspace/ui'
 import { usePricing, type PricingCard } from '@/hooks/use-pricing'
 
 const base = 'inline-flex w-full items-center justify-center rounded-[0.625rem] px-5 text-[0.9375rem] font-medium no-underline transition-[background-color,color,border-color] duration-[180ms] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none'
-const primaryStyle = `${base} border border-button bg-button text-inverse hover:bg-button-hover focus-visible:bg-button-hover`
-const secondaryStyle = `${base} border border-default bg-canvas text-foreground hover:border-strong hover:bg-surface`
+const primaryStyle = `${base} gloss-btn gloss-btn--fill border border-button bg-button text-inverse hover:bg-button-hover focus-visible:bg-button-hover`
+const secondaryStyle = `${base} gloss-btn gloss-btn--light border border-default bg-canvas text-foreground hover:border-strong hover:bg-surface`
 const quietStyle = `${base} border border-default bg-surface text-muted`
 
 /** A plan card's one button: waitlist, sign-up, checkout, plan change, resume or downgrade. */

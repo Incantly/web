@@ -15,6 +15,7 @@ import { BillingMessage, CancelPlanButton, ManageBillingButton, MarketingEmailTo
 import { formatAiAllowanceStatus } from './entitlementsModel'
 import { CollaborationEmailToggle, NoteEmailToggle, ThreadEmailToggle } from './NotificationsSettings'
 import { iconButton } from './ui'
+import { TrashList } from './TrashViews'
 
 type Row = { id: string; label: string; description?: string; keywords?: string; control: ReactNode }
 type Section = { id: string; label: string; icon: IconName; rows: Row[]; lead?: ReactNode }
@@ -109,6 +110,9 @@ function useSections(): Section[] {
       ],
     },
     {
+      id: 'trash', label: 'Trash', icon: 'trash', lead: <TrashList />, rows: [],
+    },
+    {
       id: 'usage', label: 'Usage', icon: 'sparkles', rows: [
         ...billing.usage.rows.map((row) => ({ id: `usage-${row.key}`, label: row.label, keywords: 'limit quota plan', control: <UsageValue value={row.value} reset={row.reset} state={row.state} /> })),
         ...(entitlements.loading
@@ -147,10 +151,16 @@ function SettingRow({ row }: { row: Row }) {
  * Settings as a modal over the workspace: sections on the left (a row of tabs on small screens),
  * label-and-control rows on the right, and a search that filters rows across every section.
  */
-export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsDialog({ open, section = null, onClose }: { open: boolean; section?: string | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const [active, setActive] = useState('general')
+  const [active, setActive] = useState(section ?? 'general')
+  // Opening on a named section (e.g. Trash) switches to it; reopening without one keeps the last.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && section) setActive(section)
+  }
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const sections = useSections()
@@ -165,12 +175,12 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
 
   const term = query.trim().toLowerCase()
   const matches = term
-    ? sections.map((section) => ({ ...section, rows: section.rows.filter((row) => `${section.label} ${row.label} ${row.description ?? ''} ${row.keywords ?? ''}`.toLowerCase().includes(term)) })).filter((section) => section.rows.length)
+    ? sections.map((section) => ({ ...section, rows: section.rows.filter((row) => `${section.label} ${row.label} ${row.description ?? ''} ${row.keywords ?? ''}`.toLowerCase().includes(term)) })).filter((section) => section.rows.length || (section.lead && section.label.toLowerCase().includes(term)))
     : sections.filter((section) => section.id === active)
 
   return <dialog ref={ref} aria-labelledby={titleId} onClose={(event) => { if (event.target === event.currentTarget) onClose() }} onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
     onClick={(event) => { if (event.target === ref.current) onClose() }}
-    className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-default bg-raised p-0 text-foreground shadow-xl backdrop:bg-foreground/30 open:flex open:flex-col sm:m-auto sm:h-[min(42rem,calc(100dvh-2rem))] sm:w-[min(60rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border">
+    className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden gloss-panel p-0 text-foreground open:flex open:flex-col sm:m-auto sm:h-[min(42rem,calc(100dvh-2rem))] sm:w-[min(60rem,calc(100vw-2rem))] sm:rounded-[1.15rem] sm:border">
     {open ? <>
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-default pl-5 pr-2 pt-[env(safe-area-inset-top)] sm:pt-0">
         <h2 id={titleId} className="font-display text-xl text-foreground">Settings</h2>

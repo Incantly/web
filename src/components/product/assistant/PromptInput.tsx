@@ -60,6 +60,8 @@ type PromptInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
   leadingAction?: ReactNode
   /** Shown above the text, e.g. the active mode chip. */
   header?: ReactNode
+  /** Lets an empty box send (a chip in the header carries the request). */
+  allowEmpty?: boolean
   /** Why sending is blocked, announced and shown under the field. */
   hint?: ReactNode
   canSubmit?: boolean
@@ -68,7 +70,7 @@ type PromptInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
 
 const LINE = 24
 
-export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, ...textareaProps }: PromptInputProps) {
+export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, ...textareaProps }: PromptInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -82,7 +84,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
   const [mention, setMention] = useState<{ trigger: number; index: number; left: number; bottom: number | '100%' } | null>(null)
   const pendingCaret = useRef<number | null>(null)
   const current = value ?? internal
-  const canSubmit = Boolean(current.trim()) && allowed && !disabled && !loading
+  const canSubmit = (allowEmpty || Boolean(current.trim())) && allowed && !disabled && !loading
 
   // The caret to restore after the @-menu rewrites the text (it always consumes its trigger @).
   // Every strip verifies the @ is still at the trigger, so a stale menu can never eat typed text.
@@ -125,7 +127,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
     event?.preventDefault()
     setMention(null)
     const prompt = current.trim()
-    if (!prompt || !canSubmit) return
+    if (!canSubmit) return
     onSubmit?.(prompt)
     if (value === undefined) setInternal('')
     textarea.current?.focus({ preventScroll: true })
@@ -227,7 +229,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
         // The form draws the focus ring, so the field drops its own outline.
         className="block w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-base leading-6 text-foreground outline-none placeholder:text-subtle focus-visible:outline-none sm:text-[0.9375rem]" />
       {mention && mentions.length ? <div id={mentionId} role="listbox" aria-label="Search scope" style={{ left: mention.left, bottom: mention.bottom }}
-        className={`absolute z-30 w-64 max-w-[calc(100%-0.5rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl border border-default bg-raised p-1.5 shadow-lg motion-reduce:animate-none ${mention.bottom === '100%' ? 'mb-2' : ''}`}>
+        className={`absolute z-30 w-64 max-w-[calc(100%-0.5rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl gloss-panel p-1.5 motion-reduce:animate-none ${mention.bottom === '100%' ? 'mb-2' : ''}`}>
         {mentions.map((item, index) => <button key={item.value} type="button" role="option" tabIndex={-1} id={`${mentionId}-${index}`} aria-selected={index === mention.index}
           onMouseDown={(event) => { event.preventDefault(); pickMention(index) }}
           onMouseMove={() => { if (mention.index !== index) setMention({ ...mention, index }) }}
@@ -245,7 +247,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
           <AppIcon name="plus" className={`size-5 transition-transform duration-200 motion-reduce:transition-none ${menuOpen ? 'rotate-45' : ''}`} />
         </button>
         {menuOpen ? <div id={menuId} role="menu" aria-label="Options" onKeyDown={onMenuKey}
-          className="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-3rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl border border-default bg-raised p-1.5 shadow-lg motion-reduce:animate-none">
+          className="absolute bottom-full left-0 z-30 mb-2 w-64 max-w-[calc(100vw-3rem)] origin-bottom-left animate-[menu-in_160ms_ease-out] rounded-xl gloss-panel p-1.5 motion-reduce:animate-none">
           {actions.map((action) => <button key={action.value} type="button" role="menuitem" disabled={action.disabled} onClick={() => { onAction?.(action.value); setMenuOpen(false); textarea.current?.focus() }}
             className="flex min-h-11 w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-surface focus-visible:bg-surface disabled:pointer-events-none disabled:opacity-50">
             {action.icon ? <AppIcon name={action.icon} className="mt-0.5 size-4 shrink-0 text-muted" /> : null}

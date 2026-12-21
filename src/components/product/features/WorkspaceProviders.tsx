@@ -3,9 +3,11 @@
 import type { ReactNode } from 'react'
 import { ArtifactsProvider } from './artifacts/ArtifactsProvider'
 import { AssistantProvider } from './assistant/AssistantProvider'
+import { BoardsProvider } from './boards/BoardsProvider'
 import { BillingProvider } from './billing/BillingProvider'
 import { CommentsProvider } from './comments/CommentsProvider'
 import { EntitlementsProvider } from './entitlements/EntitlementsProvider'
+import { FiguresProvider } from './figures/FiguresProvider'
 import { FlashcardsProvider } from './flashcards/FlashcardsProvider'
 import { ImportsProvider } from './imports/ImportsProvider'
 import { LessonPlansProvider } from './lesson-plans/LessonPlansProvider'
@@ -26,7 +28,7 @@ import { WorkspaceUIProvider } from './workspace-ui/WorkspaceUIProvider'
 
 /**
  * Every workspace feature context, outermost first. Each one may use the ones above it:
- * UI → Navigation → Quiz → Flashcards → Artifacts → Spaces → Notes → Trash → SharedNotes → Sharing → LiveCollab → Comments → Notifications → Library → NoteBindings → Imports → Assistant → Billing.
+ * UI → Navigation → Quiz → Flashcards → Artifacts → Spaces → Notes → Boards → Trash → SharedNotes → Sharing → LiveCollab → Comments → Notifications → Library → NoteBindings → Imports → Assistant → Billing.
  * Each feature's logic lives in `src/hooks/use-<feature>.ts`; its provider runs it once and shares it.
  * A new API-backed feature adds its hook there and its provider here (see AGENTS.md, "Feature contexts").
  */
@@ -41,6 +43,7 @@ export function WorkspaceProviders({ children }: { children: ReactNode }) {
       <LessonPlansProvider>
       <SpacesProvider>
         <NotesProvider>
+          <BoardsProvider>
           <TrashProvider>
             <SharedNotesProvider>
               <SharingProvider>
@@ -50,11 +53,13 @@ export function WorkspaceProviders({ children }: { children: ReactNode }) {
                       <LibraryProvider>
                         <NoteBindingsProvider>
                           <ImportsProvider>
-                            <AssistantProvider>
-                              <BillingProvider>
-                                <EntitlementsProvider>{children}</EntitlementsProvider>
-                              </BillingProvider>
-                            </AssistantProvider>
+                            <FiguresProvider>
+                              <AssistantProvider>
+                                <BillingProvider>
+                                  <EntitlementsProvider>{children}</EntitlementsProvider>
+                                </BillingProvider>
+                              </AssistantProvider>
+                            </FiguresProvider>
                           </ImportsProvider>
                         </NoteBindingsProvider>
                       </LibraryProvider>
@@ -64,6 +69,7 @@ export function WorkspaceProviders({ children }: { children: ReactNode }) {
               </SharingProvider>
             </SharedNotesProvider>
           </TrashProvider>
+          </BoardsProvider>
         </NotesProvider>
       </SpacesProvider>
       </LessonPlansProvider>

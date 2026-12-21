@@ -2,7 +2,9 @@ import type { GenerationState } from '../../../lib/api/artifacts'
 import type {
   MilestoneStatus,
   RoadmapContent,
+  RoadmapLesson,
   RoadmapLevel,
+  RoadmapMilestone,
   RoadmapMilestoneProgress,
   RoadmapPreferencesInput,
 } from '../../../lib/api/roadmaps'
@@ -90,6 +92,123 @@ export function roadmapCompletionSummary(roadmap: RoadmapContent): { done: numbe
   const byId = milestoneProgressMap(roadmap)
   const done = roadmap.milestones.filter((m) => byId[m.id]?.status === 'DONE').length
   return { done, total, percent: Math.round((done / total) * 100) }
+}
+
+export const ROADMAP_LESSON_POLL_MS = 2500
+
+export type PathDot = 'done' | 'current' | 'todo'
+export type PathRow = { id: string; title: string; hours: number; dot: PathDot; toRead: number; selected: boolean }
+
+/** The first step not yet done, or null when every step is done (or there are none). */
+export function currentMilestoneId(roadmap: RoadmapContent): string | null {
+  const byId = milestoneProgressMap(roadmap)
+  return roadmap.milestones.find((m) => byId[m.id]?.status !== 'DONE')?.id ?? null
+}
+
+/** What the learner should read for a step: the lesson's readings once it is ready, else the step's checkpoints. */
+export function toReadItems(milestone: RoadmapMilestone, lesson: RoadmapLesson | null): string[] {
+  if (lesson?.status === 'READY') {
+    return lesson.readings.map((r) => (r.pages ? `${r.title} (${r.pages})` : r.title))
+  }
+  return milestone.checkpoints
+}
+
+export type PathSectionState = 'done' | 'current' | 'upcoming'
+export type PathNodeKind = 'lesson' | 'cards' | 'finish'
+/** One round button on the winding path. `shift` is its sideways place, in node widths (-1.4 … 1.4). */
+export type PathNode = { key: string; kind: PathNodeKind; label: string; hint: string; shift: number }
+/** One step of the roadmap drawn as a section: a banner, then its buttons. */
+export type PathSection = { id: string; number: number; title: string; hours: number; toRead: number; state: PathSectionState; nodes: PathNode[] }
+
+/** The sideways pattern the path winds through, repeating. */
+const PATH_WIND = [0, -0.9, -1.4, -0.9, 0, 0.9, 1.4, 0.9] as const
+
+export function pathShift(index: number): number {
+  return PATH_WIND[((index % PATH_WIND.length) + PATH_WIND.length) % PATH_WIND.length]
+}
+
+const NODE_COPY: Record<PathNodeKind, { label: string; hint: string }> = {
+  lesson: { label: 'Lesson', hint: 'Read the lesson for this step: the short version, key points and top 10 topics.' },
+  cards: { label: 'Flashcards', hint: 'Make cards for just this step and practise them.' },
+  finish: { label: 'Check off', hint: 'Mark this step done when you know it.' },
+}
+const NODE_KINDS: readonly PathNodeKind[] = ['lesson', 'cards', 'finish']
+
+/**
+ * The roadmap as a winding path: each step is a section with a lesson, a
+ * flashcards and a check-off button. Done steps come first, then the current
+ * one, then the rest. The wind runs on across sections so the path never jumps.
+ */
+export function pathSections(roadmap: RoadmapContent): PathSection[] {
+  const byId = milestoneProgressMap(roadmap)
+  const current = currentMilestoneId(roadmap)
+  let index = 0
+  return roadmap.milestones.map((m, i) => ({
+    id: m.id,
+    number: i + 1,
+    title: m.title,
+    hours: m.effortHours,
+    toRead: m.checkpoints.length,
+    state: byId[m.id]?.status === 'DONE' ? 'done' : m.id === current ? 'current' : 'upcoming',
+    nodes: NODE_KINDS.map((kind) => ({ key: `${m.id}:${kind}`, kind, ...NODE_COPY[kind], shift: pathShift(index++) })),
+  }))
+}
+
+/** The first step after the current one: shown as "Up next" with a Jump here button. */
+export function upNextSectionId(sections: readonly PathSection[]): string | null {
+  const at = sections.findIndex((s) => s.state === 'current')
+  if (at < 0) return null
+  return sections.slice(at + 1).find((s) => s.state === 'upcoming')?.id ?? null
+}
+
+export function sectionEyebrow(section: Pick<PathSection, 'number' | 'hours'>, total: number): string {
+  return `Step ${section.number} of ${total} · ${section.hours}h`
+}
+
+/** One row of the left-hand path, in roadmap order. `lessons` holds only the lessons already loaded. */
+export function buildPathRows(
+  roadmap: RoadmapContent,
+  selectedId: string | null,
+  lessons: Record<string, RoadmapLesson | null> = {},
+): PathRow[] {
+  const byId = milestoneProgressMap(roadmap)
+  const current = currentMilestoneId(roadmap)
+  return roadmap.milestones.map((m) => ({
+    id: m.id,
+    title: m.title,
+    hours: m.effortHours,
+    dot: byId[m.id]?.status === 'DONE' ? 'done' : m.id === current ? 'current' : 'todo',
+    toRead: toReadItems(m, lessons[m.id] ?? null).length,
+    selected: m.id === selectedId,
+  }))
+}
+
+/** The step open on first load: the current one, else the last. Falls back when `picked` no longer exists. */
+export function selectMilestoneId(roadmap: RoadmapContent, picked: string | null): string | null {
+  if (picked && roadmap.milestones.some((m) => m.id === picked)) return picked
+  return currentMilestoneId(roadmap) ?? roadmap.milestones.at(-1)?.id ?? null
+}
+
+export function roadmapProgressLabel(done: number, total: number): string {
+  return `${done} of ${total} done`
+}
+
+export function toReadLabel(count: number): string {
+  return `${count} to read`
+}
+
+export type LessonPhase = 'loading' | 'making' | 'ready' | 'failed'
+
+export function lessonPhase(lesson: RoadmapLesson | null): LessonPhase {
+  if (!lesson) return 'loading'
+  if (lesson.status === 'READY') return 'ready'
+  if (lesson.status === 'FAILED') return 'failed'
+  return 'making'
+}
+
+/** Poll while the lesson is being written (or not yet created); stop once it is ready or failed. */
+export function lessonPollInterval(lesson: RoadmapLesson | null | undefined): number | false {
+  return lessonPhase(lesson ?? null) === 'ready' || lessonPhase(lesson ?? null) === 'failed' ? false : ROADMAP_LESSON_POLL_MS
 }
 
 export function nextMilestoneStatus(current: MilestoneStatus): MilestoneStatus {

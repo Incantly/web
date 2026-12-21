@@ -22,6 +22,7 @@ import {
   assessmentKindLabel,
 } from './lessonPlanModel'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 export function LessonPlanView({ lessonPlanId }: { lessonPlanId: string }) {
   if (lessonPlanId === 'new') return <LessonPlanGenerateScreen />
@@ -57,7 +58,7 @@ function LessonPlanGenerateScreen() {
 
   return <PageFrame>
     <PageHeading title="New lesson plan" subtitle="Set your objectives, pacing, and activities to generate a structured curriculum."
-      actions={<button type="button" onClick={() => navigate('artifacts')} className={buttonSecondary}>All artifacts</button>} />
+      actions={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Back</button>} />
     {!online ? <div role="status" className="mt-6 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">You’re offline. Reconnect to generate a lesson plan.</div> : null}
     <LessonPlanGenerateForm value={value} />
   </PageFrame>
@@ -73,7 +74,7 @@ function LessonPlanProgressScreen({ value }: { value: LessonPlanGenerateValue })
     <PageHeading title="Building your lesson plan" subtitle="Outlining and generating each lesson with grounded activities."
       actions={<span className="flex flex-wrap gap-2">
         <button type="button" onClick={backToForm} className={buttonSecondary}>Back to options</button>
-        <button type="button" onClick={() => navigate('artifacts')} className={buttonQuiet}>All artifacts</button>
+        <button type="button" onClick={() => navigate('home')} className={buttonQuiet}>Back</button>
       </span>} />
     <div className="mt-8">
       {generationStatus.loading ? <ListSkeleton rows={2} label="Reading generation progress" />
@@ -122,14 +123,14 @@ function LessonPlanGenerateForm({ value }: { value: LessonPlanGenerateValue }) {
         </label>)}
       </div>
       <div className="mt-4">
-        {scope.kind === 'NOTE' ? <select aria-label="Note" value={scope.noteId} onChange={(e) => setNoteId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+        {scope.kind === 'NOTE' ? <Select aria-label="Note" value={scope.noteId} onChange={(e) => setNoteId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
           <option value="">Choose a note…</option>
           {noteOptions.map((n) => <option key={n.id} value={n.id}>{n.title}</option>)}
-        </select>
-          : scope.kind === 'SPACE' ? <select aria-label="Space" value={scope.spaceId} onChange={(e) => setSpaceId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+        </Select>
+          : scope.kind === 'SPACE' ? <Select aria-label="Space" value={scope.spaceId} onChange={(e) => setSpaceId(e.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="">Choose a Space…</option>
             {spaceOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          </Select>
           : scope.kind === 'SELECTED_SOURCES' ? <ul className="grid gap-1">
             {sourceOptions.map((s) => <li key={s.id}><label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-surface">
               <input type="checkbox" checked={scope.sourceIds.includes(s.id)} onChange={() => toggleSourceId(s.id)} className="size-5 shrink-0 accent-button" />
@@ -152,14 +153,14 @@ function LessonPlanGenerateForm({ value }: { value: LessonPlanGenerateValue }) {
         <div><label htmlFor="lp-title" className={labelClass}>Title (optional)</label>
           <input id="lp-title" type="text" value={preferences.title} onChange={(e) => setPreferences({ title: e.target.value })} placeholder="e.g. DNS Fundamentals" className={inputClass} /></div>
         <div><label htmlFor="lp-level" className={labelClass}>Learner level</label>
-          <select id="lp-level" value={preferences.learnerLevel} onChange={(e) => setPreferences({ learnerLevel: e.target.value as LearnerLevel })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="lp-level" value={preferences.learnerLevel} onChange={(e) => setPreferences({ learnerLevel: e.target.value as LearnerLevel })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             {LEARNER_LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-          </select></div>
+          </Select></div>
         <div><label htmlFor="lp-sizing" className={labelClass}>Size by</label>
-          <select id="lp-sizing" value={preferences.sizingMode} onChange={(e) => setPreferences({ sizingMode: e.target.value as 'lessons' | 'minutes' })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="lp-sizing" value={preferences.sizingMode} onChange={(e) => setPreferences({ sizingMode: e.target.value as 'lessons' | 'minutes' })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="lessons">Number of lessons</option>
             <option value="minutes">Total minutes</option>
-          </select></div>
+          </Select></div>
         {preferences.sizingMode === 'lessons' ? (
           <div><label htmlFor="lp-count" className={labelClass}>Lessons ({LESSON_COUNT_MIN}–{LESSON_COUNT_MAX})</label>
             <input id="lp-count" type="number" min={LESSON_COUNT_MIN} max={LESSON_COUNT_MAX} value={preferences.lessonCount}
@@ -211,13 +212,13 @@ function LessonPlanDetailScreen({ lessonPlanId }: { lessonPlanId: string }) {
 
   if (artifactStatus.loading || versionStatus.loading) {
     return <PageFrame>
-      <PageHeading title="Lesson plan" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title="Lesson plan" actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ListSkeleton rows={4} label="Loading lesson plan" /></div>
     </PageFrame>
   }
   if (artifactStatus.error || versionStatus.error || !lessonPlan) {
     return <PageFrame>
-      <PageHeading title={artifact?.title ?? 'Lesson plan'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>} />
+      <PageHeading title={artifact?.title ?? 'Lesson plan'} actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>} />
       <div className="mt-8"><ErrorState message={apiErrorMessage(artifactStatus.error ?? versionStatus.error)} onRetry={versionStatus.retry} /></div>
     </PageFrame>
   }
@@ -226,7 +227,7 @@ function LessonPlanDetailScreen({ lessonPlanId }: { lessonPlanId: string }) {
     <PageHeading
       title={lessonPlan.title}
       subtitle={`${lessonPlan.lessons.length} lessons · ${lessonPlan.totalMinutes} min total`}
-      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>All artifacts</button>}
+      actions={<button type="button" onClick={backToArtifacts} className={buttonSecondary}>Back</button>}
     />
     {lessonPlan.objectives.length > 0 ? <section aria-label="Learning objectives" className="mt-6 rounded-[1.15rem] border border-default bg-raised p-5">
       <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Objectives</h2>

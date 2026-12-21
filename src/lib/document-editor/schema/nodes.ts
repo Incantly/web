@@ -8,6 +8,7 @@ import { BlockMath as TiptapBlockMath, InlineMath } from '@tiptap/extension-math
 import { TableNode as TiptapTable } from '@/components/tiptap-node/table-node/extensions/table-node-extension'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { AudioAssetView, FileAssetView, ImageAssetView, PdfAssetView } from '../components/AssetNodeViews'
+import { SolutusFigureView } from '../components/SolutusFigureView'
 import { incantlyLowlight } from './codeHighlight'
 
 const nodeIdAttribute = {
@@ -263,6 +264,33 @@ const PdfEmbed = leaf('pdfEmbed', 'figure', {
 const CanvasEmbed = leaf('canvasEmbed', 'figure', {
   canvasId: { default: null }, previewAssetId: { default: null }, caption: { default: null }, display: { default: 'card' },
 })
+// Reference-only Solutus figure node, matching the backend Yjs room schema
+// (`incantly-backend/src/modules/collaboration/document/tiptap-schema.ts`).
+// Scripts and runtime state live behind `DocumentFigureHost`, never inside note JSON.
+const IncantlyFigure = Node.create({
+  name: 'incantlyFigure',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({
+    figureId: { default: null },
+    sdkVersion: { default: '0.1.0' },
+    concept: { default: null },
+    description: { default: null },
+    previewAssetId: { default: null },
+    display: { default: null },
+  }),
+  parseHTML: () => [{ tag: 'figure[data-incantly-figure]' }],
+  renderHTML: ({ HTMLAttributes }) => [
+    'figure',
+    mergeAttributes(HTMLAttributes, {
+      'data-incantly-figure': '',
+      'data-incantly-node': 'figure',
+      contenteditable: 'false',
+    }),
+  ],
+  addNodeView: () => ReactNodeViewRenderer(SolutusFigureView),
+})
 const PageBreak = leaf('pageBreak', 'div')
 
 /** Explicit v1 node schema. Container expressions intentionally mirror core's nesting rules. */
@@ -270,7 +298,7 @@ export const incantlyDocumentNodes: Extensions = [
   Document, Text, Paragraph, Heading, StockBlockquote, StockBulletList, StockOrderedList, StockListItem,
   Checklist, ChecklistItem, HorizontalRule, HighlightedCodeBlock, IncantlyDetails, DetailsSummary, DetailsContent, StockBlockMath, StockInlineMath, Table, TableRow,
   cell('tableHeaderCell', 'th'), cell('tableCell', 'td'), Image, FileAttachment,
-  Audio, VideoEmbed, PdfEmbed, CanvasEmbed, PageBreak,
+  Audio, VideoEmbed, PdfEmbed, CanvasEmbed, IncantlyFigure, PageBreak,
 ]
 
 /** ProseMirror table utilities require these schema roles; they are behavior, not persisted attributes. */
@@ -291,5 +319,5 @@ export const INCANTLY_NODE_ID_TYPES = new Set([
   'paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'listItem',
   'checklist', 'checklistItem', 'horizontalRule', 'details', 'codeBlock', 'blockMath', 'table',
   'tableRow', 'tableHeaderCell', 'tableCell', 'image', 'fileAttachment', 'audio',
-  'videoEmbed', 'pdfEmbed', 'canvasEmbed', 'pageBreak',
+  'videoEmbed', 'pdfEmbed', 'canvasEmbed', 'incantlyFigure', 'pageBreak',
 ])

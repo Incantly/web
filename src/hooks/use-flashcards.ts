@@ -3,9 +3,12 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
+import { artifactSpaceId } from '@/components/product/assistant/studyCardModel'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import type { ListStatus } from '@/components/product/workspace/views'
 import { useLibrary } from '@/hooks/use-library'
+import { artifactKey } from '@/hooks/use-artifacts'
+import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
 import { useOnlineStatus } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
@@ -23,6 +26,8 @@ import {
   generationProgressCopy,
   isCurrentReveal,
   reviewInput,
+  reviewKeyAction,
+  reviewProgress,
   scopeSelectionError,
   type DeckPreferencesForm,
   type DeckScopeKind,
@@ -34,12 +39,14 @@ import {
   flashcardsApi,
   type CardType,
   type DeckGeneration,
+  type DeckPreferencesInput,
   type DeckScope,
   type DueCard,
   type DueCards,
   type RevealedCard,
   type ReviewRating,
 } from '@/lib/api/flashcards'
+import { artifactsApi } from '@/lib/api/artifacts'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import { confirmActionMachine, useMachine } from '@/lib/state-machine'
 
@@ -47,8 +54,11 @@ export const flashcardsDueKey = (userId: string, deckId: string) => ['flashcards
 export const flashcardRevealKey = (userId: string, deckId: string, versionId: string, cardId: string) => ['flashcard-reveal', userId, deckId, versionId, cardId] as const
 export const flashcardGenerationKey = (userId: string, jobId: string) => ['flashcard-generation', userId, jobId] as const
 
+/** A new deck's request as posted, so "Try again" can resend it from any screen that started it. */
+export type DeckRequest = { scope: DeckScope; preferences: DeckPreferencesInput }
+
 /** A deck generation or card replacement being followed, so leaving the screen does not lose it. Memory only. */
-export type PendingGeneration = { jobId: string; deckId: string; mode: 'CREATE' | 'REGENERATE' }
+export type PendingGeneration = { jobId: string; deckId: string; mode: 'CREATE' | 'REGENERATE'; request?: DeckRequest }
 
 export type FlashcardsValue = {
   online: boolean
@@ -73,8 +83,25 @@ export function useFlashcards(): FlashcardsValue {
   return useFeatureContext(FlashcardsContext)
 }
 
+/**
+ * Posts a new deck and follows it as the pending CREATE generation, so the deck screen
+ * (`deck:new`) shows its progress. One idempotency key per press; the transport alone retries it.
+ */
+export function useStartDeck(): (request: DeckRequest) => Promise<DeckGeneration> {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const { trackGeneration } = useFlashcards()
+  return useCallback(async (request: DeckRequest) => {
+    const accepted = await flashcardsApi.generate(request.scope, request.preferences, newIdempotencyKey())
+    client.setQueryData(flashcardGenerationKey(user.id, accepted.generation.id), accepted.generation)
+    trackGeneration({ jobId: accepted.generation.id, deckId: accepted.generation.artifactId, mode: 'CREATE', request })
+    void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+    return accepted.generation
+  }, [user.id, client, trackGeneration])
+}
+
 /** The generation request as posted, kept so "Try again" resends the same body with a new key. */
-type PostedGeneration = { scope: DeckScope; preferences: ReturnType<typeof buildDeckPreferences> }
+type PostedGeneration = DeckRequest
 
 export type DeckGenerateValue = {
   online: boolean
@@ -118,7 +145,7 @@ export type DeckGenerateValue = {
 export function useDeckGenerate(): DeckGenerateValue {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
+  const { online, pending, clearGeneration } = useFlashcards()
   const { notes, status: notesStatus } = useNotes()
   const { spaces, status: spacesStatus } = useSpaces()
   const { sources, status: sourcesStatus } = useLibrary()
@@ -156,12 +183,8 @@ export function useDeckGenerate(): DeckGenerateValue {
     void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
   }, [readyDeckId, client, user.id])
 
-  const post = useCallback(async (scope: DeckScope, preferences: ReturnType<typeof buildDeckPreferences>) => {
-    // One key per Generate press, retried unchanged only by the transport itself.
-    const accepted = await flashcardsApi.generate(scope, preferences, newIdempotencyKey())
-    client.setQueryData(flashcardGenerationKey(user.id, accepted.generation.id), accepted.generation)
-    trackGeneration({ jobId: accepted.generation.id, deckId: accepted.generation.artifactId, mode: 'CREATE' })
-  }, [user.id, client, trackGeneration])
+  const startDeck = useStartDeck()
+  const post = useCallback((scope: DeckScope, preferences: DeckPreferencesInput) => startDeck({ scope, preferences }), [startDeck])
 
   const generate = useCallback(async () => {
     const selection: DeckScopeSelection = scopeKind === 'NOTE'
@@ -186,18 +209,20 @@ export function useDeckGenerate(): DeckGenerateValue {
     }
   }, [scopeKind, noteId, spaceId, sourceIds, preferences, generating, post])
 
+  // A deck started elsewhere (the Make flashcards button) carries its request on the pending generation.
+  const lastRequest = posted ?? (pending?.mode === 'CREATE' ? pending.request ?? null : null)
   const retryGenerate = useCallback(async () => {
-    if (!posted || generating) return
+    if (!lastRequest || generating) return
     setGenerating(true)
     setGenerateError(null)
     try {
-      await post(posted.scope, posted.preferences)
+      await post(lastRequest.scope, lastRequest.preferences)
     } catch (failure) {
       setGenerateError(failure)
     } finally {
       setGenerating(false)
     }
-  }, [posted, generating, post])
+  }, [lastRequest, generating, post])
 
   const setPreferences = useCallback((patch: Partial<DeckPreferencesForm>) => setPreferencesState((current) => ({ ...current, ...patch })), [])
   const toggleSourceId = useCallback((sourceId: string) => {
@@ -258,7 +283,17 @@ export type DeckReviewValue = {
   /** Every loaded due card, reviewed or not, in server order. */
   items: DueCard[]
   dueStatus: ListStatus
+  /** True while the deck's cards are still being written; the due query keeps checking. */
+  deckMaking: boolean
   reviewedCount: number
+  /** Bar width and the "3 of 20" label for this session. */
+  progress: { percent: number; label: string }
+  /** True once the answer is showing, so the card is turned over. */
+  flipped: boolean
+  /** True for the moment after a grade, while the card slides away. */
+  leaving: boolean
+  /** Back to the Space Study tab the deck lives in, or Home. */
+  leave: () => void
   /** The card under review, or null when the loaded queue is done. */
   card: DueCard | null
   cardVersionId: string | null
@@ -288,18 +323,33 @@ export type DeckReviewValue = {
  * grading. Scheduling stays server-side; this only sends ratings and renders
  * what comes back. Never auto-submits a second rating after a conflict.
  */
+const DECK_WAIT_MS = 2500
+const DECK_WAIT_TRIES = 150
+const CARD_EXIT_MS = 180
+
 export function useDeckReview(deckId: string): DeckReviewValue {
   const user = useCurrentUser()
   const client = useQueryClient()
   const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
+  const { openStudy } = useNavigation()
+  const artifactQuery = useQuery({
+    queryKey: artifactKey(user.id, deckId),
+    queryFn: ({ signal }) => artifactsApi.get(deckId, signal),
+    meta: { silentErrors: true },
+  })
+  const leave = useCallback(() => openStudy(artifactSpaceId(artifactQuery.data, null)), [openStudy, artifactQuery.data])
 
   const dueQuery = useInfiniteQuery({
     queryKey: flashcardsDueKey(user.id, deckId),
     queryFn: ({ signal, pageParam }) => flashcardsApi.due(deckId, { limit: FLASHCARD_DUE_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
     initialPageParam: '',
     getNextPageParam: (last) => dueNextCursor(last) ?? undefined,
+    // A deck opened while its cards are still being written: keep checking (about 6 minutes) instead of failing.
+    retry: (count, error) => isApiError(error, 'FLASHCARD_DECK_NOT_READY') ? count < DECK_WAIT_TRIES : count < 3,
+    retryDelay: (count, error) => isApiError(error, 'FLASHCARD_DECK_NOT_READY') ? DECK_WAIT_MS : Math.min(1000 * 2 ** count, 8000),
     meta: { silentErrors: true },
   })
+  const deckMaking = dueQuery.isPending && isApiError(dueQuery.failureReason, 'FLASHCARD_DECK_NOT_READY')
   const pages = useMemo(() => dueQuery.data?.pages ?? [], [dueQuery.data])
   const items = useMemo(() => pages.flatMap((page: DueCards) => page.items), [pages])
   // The cursor pins one version across pages: every item shares the first page's version.
@@ -326,6 +376,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const [grading, setGrading] = useState<ReviewRating | null>(null)
   const [gradeError, setGradeError] = useState<unknown>(null)
   const [gradeStale, setGradeStale] = useState(false)
+  const [leaving, setLeaving] = useState(false)
 
   const refreshDue = useCallback(() => {
     setReviewedIds([])
@@ -350,6 +401,11 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     try {
       // One key per grading press; a same-key retry replays the same review.
       await flashcardsApi.review(deckId, reviewInput(cardVersionId, card, rating, clampElapsedMs(shownAt.current || Date.now(), Date.now())), newIdempotencyKey())
+      // A short slide-out before the next card; skipped when the learner prefers reduced motion.
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setLeaving(true)
+        await new Promise((resolve) => setTimeout(resolve, CARD_EXIT_MS))
+      }
       setReviewedIds((current) => (current.includes(card.id) ? current : [...current, card.id]))
       setPickedId(null)
     } catch (failure) {
@@ -360,6 +416,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
       }
       setGradeError(failure)
     } finally {
+      setLeaving(false)
       setGrading(null)
     }
   }, [card, cardVersionId, grading, deckId, refreshDue])
@@ -373,6 +430,29 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     setPickedId(cardId)
   }, [grading])
   const reviewed = useCallback((cardId: string) => reviewedIds.includes(cardId), [reviewedIds])
+  const flipped = revealed !== null
+
+  // Keys: Space/Enter flip, 1-4 grade, Esc leaves. Ignored while a dialog is open or a control has focus.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      if (document.querySelector('dialog[open]')) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      const typing = target?.closest('input, textarea, select, [contenteditable="true"]') != null
+      const onControl = target?.closest('button, a, summary') != null
+      if (typing) return
+      const action = reviewKeyAction(event.key, flipped)
+      if (!action) return
+      if (action.kind === 'flip' && onControl) return
+      if (action.kind === 'leave' && document.querySelector('details[open]')) return
+      event.preventDefault()
+      if (action.kind === 'leave') leave()
+      else if (action.kind === 'flip') reveal()
+      else void grade(action.rating)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [flipped, leave, reveal, grade])
   const clearGradeError = useCallback(() => { setGradeError(null); setGradeStale(false) }, [])
 
   const regenMachine = useMachine(confirmActionMachine, { tag: 'idle', error: null })
@@ -422,6 +502,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
 
   return useMemo<DeckReviewValue>(() => ({
     online,
+    deckMaking,
     items,
     dueStatus: {
       loading: dueQuery.isPending,
@@ -432,6 +513,10 @@ export function useDeckReview(deckId: string): DeckReviewValue {
       loadingMore: dueQuery.isFetchingNextPage,
     },
     reviewedCount: reviewedIds.length,
+    progress: reviewProgress(reviewedIds.length, items.length),
+    flipped,
+    leaving,
+    leave,
     card,
     cardVersionId,
     jumpTo,
@@ -439,7 +524,9 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     reveal,
     revealed,
     revealStatus: {
-      loading: revealQuery.isPending,
+      // A reveal that was never asked for is a disabled query, which React Query reports as pending:
+      // only a requested reveal counts as loading, or "Show answer" never appears.
+      loading: revealRequested && revealQuery.isPending,
       error: revealQuery.isError ? revealQuery.error : null,
       retry: () => void revealQuery.refetch(),
     },
@@ -454,5 +541,5 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     confirmRegen,
     regenError: regenMachine.state.error ?? (regenQuery.isError ? regenQuery.error : null) ?? (regenOutcome === 'failed' && regenGeneration && generationFailureCode(regenGeneration) ? new ApiError(500, generationFailureCode(regenGeneration) as string, null, null) : null),
     regenProgress: regenPending && regenOutcome === 'pending' ? 'Writing replacement cards…' : null,
-  }), [online, items, dueQuery, reviewedIds, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
+  }), [online, items, dueQuery, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
 }

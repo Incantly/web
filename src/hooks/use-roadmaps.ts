@@ -1,5 +1,6 @@
 'use client'
 
+import { artifactSpaceId } from '@/components/product/assistant/studyCardModel'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
@@ -22,9 +23,11 @@ import {
   clarificationMachine,
   milestoneProgressMachine,
   milestoneProgressMap,
+  lessonPollInterval,
   nextMilestoneStatus,
   roadmapCompletionSummary,
   roadmapGenerationOutcome,
+  selectMilestoneId,
   type RoadmapPreferencesForm,
 } from '@/components/product/workspace/roadmapModel'
 import { isUsableSource, type SourceRecord } from '@/components/product/workspace/model'
@@ -46,6 +49,7 @@ import { newIdempotencyKey } from '@/lib/api/idempotency'
 import {
   roadmapsApi,
   type RoadmapContent,
+  type RoadmapLesson,
   type RoadmapMilestoneProgress,
   type RoadmapPreferencesInput,
 } from '@/lib/api/roadmaps'
@@ -72,6 +76,57 @@ export function useRoadmapsState(): RoadmapsValue {
 
 export function useRoadmaps(): RoadmapsValue {
   return useFeatureContext(RoadmapsContext)
+}
+
+export type RoadmapClarificationValue = {
+  answers: Record<string, string>
+  setAnswer: (questionId: string, answer: string) => void
+  /** Sends the answers; resolves true once the generation took them (its cache entry is updated). */
+  submit: () => Promise<boolean>
+  state: 'idle' | 'submitting' | 'submitted' | 'error'
+  error: unknown
+  reset: () => void
+}
+
+/**
+ * Answers one roadmap generation's clarification questions (`POST /v1/artifact-jobs/{id}/clarification`,
+ * CAS on `stateVersion`). Shared by the roadmap page and the chat's roadmap card.
+ */
+export function useRoadmapClarification(jobId: string | null, generation: ArtifactGeneration | null): RoadmapClarificationValue {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const machine = useMachine(clarificationMachine, { tag: 'idle', error: null })
+
+  const setAnswer = useCallback((questionId: string, answer: string) => {
+    setAnswers((cur) => ({ ...cur, [questionId]: answer }))
+  }, [])
+
+  const submit = useCallback(async () => {
+    if (!jobId || !generation || machine.state.tag === 'submitting') return false
+    const run = machine.beginEpoch()
+    machine.dispatch({ type: 'SUBMIT' })
+    try {
+      const updated = await artifactsApi.answerClarification(
+        jobId,
+        { expectedStateVersion: generation.stateVersion ?? 0, answers },
+        newIdempotencyKey(),
+      )
+      if (!run.isCurrent()) return false
+      client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), updated)
+      machine.dispatch({ type: 'SUCCEED' })
+      return true
+    } catch (failure) {
+      if (!run.isCurrent()) return false
+      machine.dispatch({ type: 'FAIL', error: failure })
+      return false
+    }
+  }, [jobId, generation, answers, machine, client, user.id])
+
+  const { dispatch } = machine
+  const reset = useCallback(() => dispatch({ type: 'RESET' }), [dispatch])
+
+  return useMemo(() => ({ answers, setAnswer, submit, state: machine.state.tag, error: machine.state.error, reset }), [answers, setAnswer, submit, machine.state, reset])
 }
 
 export type RoadmapGenerateValue = {
@@ -127,8 +182,6 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
   const [generating, setGenerating] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [generateError, setGenerateError] = useState<unknown>(null)
-  const [clarificationAnswers, setClarificationAnswers] = useState<Record<string, string>>({})
-  const clarMachine = useMachine(clarificationMachine, { tag: 'idle', error: null })
 
   const scope: ArtifactScopeSelection = useMemo<ArtifactScopeSelection>(() => scopeKind === 'NOTE'
     ? { kind: 'NOTE', noteId }
@@ -150,6 +203,7 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
   const generation = jobId ? genQuery.data ?? null : null
   const outcome = generation ? roadmapGenerationOutcome(generation.state) : null
   const readyRoadmapId = createPending && generation && outcome === 'ready' ? generation.artifactId : null
+  const clarification = useRoadmapClarification(jobId, generation)
 
   useEffect(() => {
     if (!readyRoadmapId) return
@@ -204,33 +258,13 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
     }
   }, [jobId, cancelling, user.id, client])
 
-  const setClarificationAnswer = useCallback((questionId: string, answer: string) => {
-    setClarificationAnswers((cur) => ({ ...cur, [questionId]: answer }))
-  }, [])
-
-  const submitClarification = useCallback(async () => {
-    if (!jobId || !generation || clarMachine.state.tag === 'submitting') return
-    const run = clarMachine.beginEpoch()
-    clarMachine.dispatch({ type: 'SUBMIT' })
-    try {
-      const updated = await artifactsApi.answerClarification(
-        jobId,
-        { expectedStateVersion: generation.stateVersion ?? 0, answers: clarificationAnswers },
-        newIdempotencyKey(),
-      )
-      if (!run.isCurrent()) return
-      client.setQueryData<ArtifactGeneration>(artifactGenerationKey(user.id, jobId), updated)
-      clarMachine.dispatch({ type: 'SUCCEED' })
-    } catch (failure) {
-      if (!run.isCurrent()) return
-      clarMachine.dispatch({ type: 'FAIL', error: failure })
-    }
-  }, [jobId, generation, clarificationAnswers, clarMachine, client, user.id])
+  const submitClarification = useCallback(async () => { await clarification.submit() }, [clarification])
 
   const setPreferences = useCallback((patch: Partial<RoadmapPreferencesForm>) => setPreferencesState((cur) => ({ ...cur, ...patch })), [])
   const toggleSourceId = useCallback((id: string) => setSourceIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id].slice(0, 50))), [])
   const clearGenerateError = useCallback(() => setGenerateError(null), [])
-  const backToForm = useCallback(() => { clearGeneration(); clarMachine.dispatch({ type: 'RESET' }); setGenerateError(null) }, [clearGeneration, clarMachine.dispatch])
+  const { reset: resetClarification } = clarification
+  const backToForm = useCallback(() => { clearGeneration(); resetClarification(); setGenerateError(null) }, [clearGeneration, resetClarification])
 
   return useMemo<RoadmapGenerateValue>(() => {
     const code = generation && outcome === 'failed' ? generationFailureCode(generation) : null
@@ -265,15 +299,15 @@ export function useRoadmapGenerate(): RoadmapGenerateValue {
       generationOutcome: outcome,
       generationProgress: generation && outcome === 'pending' ? generationProgressLine(generation) : null,
       generationFailure: code ? new ApiError(500, code, null, null) : null,
-      clarificationAnswers,
-      setClarificationAnswer,
+      clarificationAnswers: clarification.answers,
+      setClarificationAnswer: clarification.setAnswer,
       submitClarification,
-      clarificationState: clarMachine.state.tag,
-      clarificationError: clarMachine.state.error,
+      clarificationState: clarification.state,
+      clarificationError: clarification.error,
       readyRoadmapId,
       backToForm,
     }
-  }, [online, scopeKind, scope, preferences, setPreferences, toggleSourceId, notes, spaces, sources, notesStatus, spacesStatus, sourcesStatus, generate, generating, generateError, clearGenerateError, retryGenerate, cancelGeneration, cancelling, generation, genQuery, outcome, clarificationAnswers, setClarificationAnswer, submitClarification, clarMachine.state, readyRoadmapId, backToForm])
+  }, [online, scopeKind, scope, preferences, setPreferences, toggleSourceId, notes, spaces, sources, notesStatus, spacesStatus, sourcesStatus, generate, generating, generateError, clearGenerateError, retryGenerate, cancelGeneration, cancelling, generation, genQuery, outcome, clarification, submitClarification, readyRoadmapId, backToForm])
 }
 
 export type RoadmapDetailValue = {
@@ -303,13 +337,16 @@ export type RoadmapDetailValue = {
   confirmReplan: () => Promise<void>
   replanError: unknown
   replanProgress: string | null
-  backToArtifacts: () => void
+  /** The step shown in the lesson pane. */
+  selectedMilestoneId: string | null
+  selectMilestone: (milestoneId: string) => void
+  goBack: () => void
 }
 
 export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const { navigate } = useNavigation()
+  const { openStudy } = useNavigation()
   const { online, pending, trackGeneration, clearGeneration } = useRoadmaps()
 
   const artifactQuery = useQuery({
@@ -428,7 +465,10 @@ export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
   }, [selectedVersionId, replanMachine, replanHours, replanDeadline, roadmapId, retainedIds, client, user.id, trackGeneration])
 
   const clearProgressError = useCallback(() => progressMachine.dispatch({ type: 'CLEAR' }), [progressMachine.dispatch])
-  const backToArtifacts = useCallback(() => navigate('artifacts'), [navigate])
+  const [pickedMilestoneId, setPickedMilestoneId] = useState<string | null>(null)
+  const selectedMilestoneId = roadmap ? selectMilestoneId(roadmap, pickedMilestoneId) : null
+  const spaceId = artifactQuery.data?.spaceId ?? null
+  const goBack = useCallback(() => openStudy(spaceId), [openStudy, spaceId])
 
   return useMemo<RoadmapDetailValue>(() => ({
     online,
@@ -457,6 +497,87 @@ export function useRoadmapDetail(roadmapId: string): RoadmapDetailValue {
     confirmReplan,
     replanError: replanMachine.state.error ?? (replanQuery.isError ? replanQuery.error : null),
     replanProgress: replanPending && replanGen && replanOutcome === 'pending' ? generationProgressLine(replanGen) : null,
-    backToArtifacts,
-  }), [online, artifactQuery, versions, selectedVersionId, roadmap, versionQuery, progressById, completion, progressMachine.state, clearProgressError, toggleMilestone, retainedIds, toggleRetainedId, replanHours, replanDeadline, replanMachine.state, requestReplan, cancelReplan, confirmReplan, replanQuery, replanPending, replanGen, replanOutcome, backToArtifacts])
+    selectedMilestoneId,
+    selectMilestone: setPickedMilestoneId,
+    goBack,
+  }), [online, artifactQuery, versions, selectedVersionId, roadmap, versionQuery, progressById, completion, progressMachine.state, clearProgressError, toggleMilestone, retainedIds, toggleRetainedId, replanHours, replanDeadline, replanMachine.state, requestReplan, cancelReplan, confirmReplan, replanQuery, replanPending, replanGen, replanOutcome, selectedMilestoneId, goBack])
+}
+
+export const roadmapLessonKey = (userId: string, roadmapId: string, milestoneId: string) => ['roadmap-lesson', userId, roadmapId, milestoneId] as const
+
+export type RoadmapLessonValue = {
+  lesson: RoadmapLesson | null
+  status: ListStatus
+  /** Writes the lesson again after a failure. */
+  retry: () => Promise<void>
+  busy: 'note' | 'cards' | 'retry' | null
+  error: unknown
+  clearError: () => void
+  openAsNote: () => Promise<void>
+  makeFlashcards: () => Promise<void>
+}
+
+/** One step's lesson. Opening a step with no lesson starts writing it; the query polls until it is ready. */
+export function useRoadmapLesson(roadmapId: string, milestoneId: string | null): RoadmapLessonValue {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const { navigate } = useNavigation()
+  const [action, setAction] = useState<{ busy: RoadmapLessonValue['busy']; error: unknown }>({ busy: null, error: null })
+  const key = roadmapLessonKey(user.id, roadmapId, milestoneId ?? '')
+  const query = useQuery({
+    queryKey: key,
+    enabled: milestoneId !== null,
+    queryFn: async ({ signal }) => {
+      try {
+        return await roadmapsApi.lesson(roadmapId, milestoneId ?? '', signal)
+      } catch (failure) {
+        if (isApiError(failure, 'ROADMAP_LESSON_NOT_FOUND')) return roadmapsApi.startLesson(roadmapId, milestoneId ?? '')
+        throw failure
+      }
+    },
+    refetchInterval: (q) => (q.state.status === 'error' ? false : lessonPollInterval(q.state.data)),
+    meta: { silentErrors: true },
+  })
+
+  const run = useCallback(async (busy: 'note' | 'cards' | 'retry', work: () => Promise<void>) => {
+    setAction({ busy, error: null })
+    try {
+      await work()
+      setAction({ busy: null, error: null })
+    } catch (failure) {
+      setAction({ busy: null, error: failure })
+    }
+  }, [])
+
+  const retry = useCallback(() => run('retry', async () => {
+    if (!milestoneId) return
+    client.setQueryData<RoadmapLesson>(key, await roadmapsApi.startLesson(roadmapId, milestoneId))
+  }), [run, client, key, roadmapId, milestoneId])
+
+  const openAsNote = useCallback(() => run('note', async () => {
+    if (!milestoneId) return
+    const { noteId } = await roadmapsApi.lessonNote(roadmapId, milestoneId)
+    void client.invalidateQueries({ queryKey: key })
+    navigate(`note:${noteId}`)
+  }), [run, client, key, roadmapId, milestoneId, navigate])
+
+  const makeFlashcards = useCallback(() => run('cards', async () => {
+    if (!milestoneId) return
+    const { artifactId } = await roadmapsApi.stepFlashcards(roadmapId, milestoneId)
+    void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+    navigate(`deck:${artifactId}`)
+  }), [run, client, roadmapId, milestoneId, navigate, user.id])
+
+  const clearError = useCallback(() => setAction((cur) => ({ ...cur, error: null })), [])
+
+  return {
+    lesson: query.data ?? null,
+    status: { loading: query.isPending && milestoneId !== null, error: query.isError ? query.error : null, retry: () => void query.refetch() },
+    retry,
+    busy: action.busy,
+    error: action.error,
+    clearError,
+    openAsNote,
+    makeFlashcards,
+  }
 }

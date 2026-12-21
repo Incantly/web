@@ -1,0 +1,144 @@
+/*
+ * Roadmap path: a winding line of round, raised buttons (one section per
+ * step) under a coloured banner. Colours come only from --ui-path-* tokens.
+ * Each button sits on a darker "lip" that it presses into when clicked.
+ */
+
+.rp-section {
+  --rp-fill: var(--ui-path-todo);
+  --rp-ink: var(--ui-path-todo-ink);
+  --rp-on: var(--ui-path-todo-ink);
+}
+.rp-section[data-state='done'] {
+  --rp-fill: var(--ui-path-done);
+  --rp-ink: var(--ui-text-inverse);
+  --rp-on: var(--ui-text-inverse);
+}
+.rp-section[data-state='current'] {
+  --rp-fill: var(--ui-path-current);
+  --rp-ink: var(--ui-text-inverse);
+  --rp-on: var(--ui-text-inverse);
+}
+
+.rp-banner {
+  background: var(--rp-fill);
+  color: var(--rp-on);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--rp-fill) 72%, var(--ui-text));
+}
+.rp-banner-divider {
+  border-color: color-mix(in srgb, var(--rp-fill) 70%, var(--ui-text));
+}
+.rp-banner-button {
+  color: var(--rp-on);
+}
+.rp-banner-button:hover {
+  background: color-mix(in srgb, var(--rp-fill) 85%, var(--ui-text));
+}
+
+.rp-node {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.1rem;
+  border-radius: 9999px;
+  background: var(--rp-fill);
+  color: var(--rp-ink);
+  box-shadow:
+    inset 0 -0.35rem 0 color-mix(in srgb, var(--rp-fill) 78%, var(--ui-text)),
+    0 0.45rem 0 color-mix(in srgb, var(--rp-fill) 70%, var(--ui-text));
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.rp-node:hover {
+  filter: brightness(1.04);
+}
+.rp-node:active,
+.rp-node[aria-expanded='true'] {
+  transform: translateY(0.3rem);
+  box-shadow:
+    inset 0 -0.2rem 0 color-mix(in srgb, var(--rp-fill) 78%, var(--ui-text)),
+    0 0.15rem 0 color-mix(in srgb, var(--rp-fill) 70%, var(--ui-text));
+}
+.rp-node:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 6px;
+}
+.rp-section[data-state='upcoming'] .rp-node {
+  box-shadow:
+    inset 0 -0.35rem 0 color-mix(in srgb, var(--rp-fill) 88%, var(--ui-text)),
+    0 0.45rem 0 color-mix(in srgb, var(--rp-fill) 80%, var(--ui-text));
+}
+
+/* The ring that marks the button to start with. */
+.rp-ring {
+  position: absolute;
+  inset: -0.55rem;
+  border-radius: 9999px;
+  border: 0.3rem solid color-mix(in srgb, var(--rp-fill) 30%, transparent);
+  pointer-events: none;
+}
+
+/* "Start" bubble above the current button. */
+.rp-start {
+  background: var(--ui-surface-raised);
+  color: var(--rp-fill);
+  border: 2px solid var(--ui-border);
+  box-shadow: 0 3px 0 var(--ui-border);
+}
+.rp-start::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -0.45rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--ui-surface-raised);
+  border-right: 2px solid var(--ui-border);
+  border-bottom: 2px solid var(--ui-border);
+  transform: translateX(-50%) rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rp-start {
+    animation: rp-bob 1.6s ease-in-out infinite;
+  }
+}
+@keyframes rp-bob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -0.3rem); }
+}
+
+.rp-pop {
+  background: var(--rp-fill);
+  color: var(--rp-on);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--rp-fill) 72%, var(--ui-text));
+}
+.rp-section[data-state='upcoming'] .rp-pop {
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  border: 2px solid var(--ui-border);
+  box-shadow: 0 4px 0 var(--ui-border);
+}
+.rp-pop-arrow {
+  background: inherit;
+}
+.rp-pop-action {
+  background: var(--ui-surface-raised);
+  color: var(--rp-fill);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--ui-surface-raised) 80%, var(--ui-text));
+}
+.rp-section[data-state='upcoming'] .rp-pop-action {
+  background: var(--ui-path-current);
+  color: var(--ui-text-inverse);
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--ui-path-current) 70%, var(--ui-text));
+}
+.rp-pop-action:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ui-surface-raised) 80%, var(--ui-text));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-node,
+  .rp-pop-action {
+    transition: none;
+  }
+}

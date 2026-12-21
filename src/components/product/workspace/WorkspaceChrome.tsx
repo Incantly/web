@@ -110,7 +110,7 @@ export function WorkspaceDialogs() {
   const { tracker } = useImports()
   return <>
     <CommandSearch />
-    <SettingsDialog open={ui.settingsOpen} onClose={ui.closeSettings} />
+    <SettingsDialog open={ui.settingsOpen} section={ui.settingsSection} onClose={ui.closeSettings} />
     <PlansDialog />
     <ImportDialog open={Boolean(ui.importRequest)} mode={ui.importRequest?.mode ?? 'file'} intoNote={ui.importRequest?.intoNote} onClose={ui.closeImport} onStarted={tracker.track} />
     <ImportTray tracker={tracker} onOpenNote={(noteId) => openNote(noteId)} />

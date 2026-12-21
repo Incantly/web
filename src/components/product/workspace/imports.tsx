@@ -85,7 +85,7 @@ export function ImportTray({ tracker, onOpenNote }: { tracker: ImportTracker; on
         const status = gone ? 'This import no longer exists' : error ? 'Can’t check this import right now' : importStatusText(job, into)
         const cancelError = cancel.variables === item.id && cancel.error ? (isApiError(cancel.error, 'IMPORT_NOT_CANCELLABLE') ? 'It already started, so it can’t be cancelled.' : apiErrorMessage(cancel.error)) : null
         const done = gone || (job && importSettled(job.status))
-        return <li key={item.id} className="rounded-xl border border-default bg-raised p-3 shadow-lg">
+        return <li key={item.id} className="rounded-xl gloss-panel p-3">
           <div className="flex items-start gap-2">
             <AppIcon name={job?.status === 'failed' || gone ? 'alert' : done ? 'checkCircle' : 'import'} className={`mt-0.5 size-4 shrink-0 ${job?.status === 'failed' ? 'text-danger' : 'text-muted'}`} />
             <div className="min-w-0 flex-1">

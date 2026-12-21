@@ -100,6 +100,10 @@ export const artifactsApi = {
   async regenerate(artifactId: string, questionIds: string[], idempotencyKey: string) {
     return (await apiFetch<GenerationAccepted>(`/v1/artifacts/${id(artifactId)}/regenerations`, { method: 'POST', body: { questionIds }, idempotencyKey })).data
   },
+  /** Moves the artifact to one of the owner's ACTIVE Spaces, or out of any Space with `null`. Another user's artifact or Space is 404. */
+  async update(artifactId: string, body: Schema<'UpdateArtifactDto'>) {
+    return (await apiFetch<Artifact>(`/v1/artifacts/${id(artifactId)}`, { method: 'PATCH', body })).data
+  },
   /** Hides the artifact from the default list; it can still be read and taken. Idempotent. */
   async archive(artifactId: string) {
     return (await apiFetch<Artifact>(`/v1/artifacts/${id(artifactId)}/archive`, { method: 'POST', maxAttempts: 3 })).data
