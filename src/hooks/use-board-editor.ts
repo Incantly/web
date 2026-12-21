@@ -71,7 +71,10 @@ export function useBoardEditor(boardId: string): BoardEditor {
         tools: defaultTools.without('ask'),
         // The screen draws its own toolbar, page switcher and settings menu; the SDK keeps its style bar.
         toolbar: { position: 'none' },
-        ui: { pages: false, zoom: false, mainMenu: false },
+        // A whiteboard is one endless page: no page-size choice (Whiteboard / A4 / Letter) in the SDK's bars.
+        ui: { pages: false, zoom: false, mainMenu: false, layouts: settings.pages },
+        // In a notebook the endless page size is "Endless", not "Whiteboard".
+        strings: { 'layout.infinite': 'Endless' },
         theme: { base: 'light', vars: BOARD_THEME_VARS },
         onError: () => { /* bad options and render errors are the SDK's to show; the board keeps working */ },
       })
