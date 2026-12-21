@@ -9,6 +9,7 @@ import { useBoardStylePopover, type BoardStylePopover } from '@/hooks/use-board-
 import { BoardStylePopover as StylePopover } from './BoardStylePanel'
 import { SELECTION_ANCHOR } from './boardStylePopoverModel'
 import { BoardToolIcon } from './BoardToolIcon'
+import type { DockOrientation } from './boardDockModel'
 import type { ToolLike } from './boardToolbarModel'
 import { ActionMenu } from './ui'
 
@@ -42,7 +43,12 @@ function SelectionStyleButton({ popover }: { popover: BoardStylePopover }) {
   </button>
 }
 
-const Divider = () => <span aria-hidden="true" className="mx-0.5 h-6 w-px shrink-0 bg-foreground/10" />
+const Divider = ({ vertical = false }: { vertical?: boolean }) => (
+  <span
+    aria-hidden="true"
+    className={vertical ? 'my-0.5 h-px w-6 shrink-0 bg-foreground/10' : 'mx-0.5 h-6 w-px shrink-0 bg-foreground/10'}
+  />
+)
 
 /** Every other tool and action of the board, with icons and labels. Picking one runs it. */
 function MoreMenu({ controls, close }: { controls: BoardControls; close: () => void }) {
@@ -71,17 +77,20 @@ function MoreMenu({ controls, close }: { controls: BoardControls; close: () => v
  * The board's tools: the everyday tools (with the selection's style button while something is selected), undo and redo,
  * then "···" for the rest. `trailing` goes after the menu (the collapse button).
  */
-export function BoardToolbar({ controls, popover, barRef, trailing, className = '', style, onKeyDown }: { controls: BoardControls; popover: BoardStylePopover; barRef?: Ref<HTMLDivElement>; trailing?: ReactNode; className?: string; style?: CSSProperties; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
-  return <div ref={barRef} style={style} onKeyDown={onKeyDown} role="toolbar" aria-label="Board tools" className={`gloss-panel flex min-w-0 items-center gap-1 rounded-2xl p-1 ${className}`}>
-    <div className="-my-1 flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain px-0.5 py-1 [scrollbar-width:none]">
+export function BoardToolbar({ controls, popover, barRef, trailing, orientation = 'horizontal', className = '', style, onKeyDown }: { controls: BoardControls; popover: BoardStylePopover; barRef?: Ref<HTMLDivElement>; trailing?: ReactNode; orientation?: DockOrientation; className?: string; style?: CSSProperties; onKeyDown?: KeyboardEventHandler<HTMLDivElement> }) {
+  const vertical = orientation === 'vertical'
+  return <div ref={barRef} style={style} onKeyDown={onKeyDown} role="toolbar" aria-label="Board tools" aria-orientation={orientation} className={`gloss-panel flex min-w-0 items-center gap-1 rounded-2xl p-1 ${vertical ? 'flex-col min-h-0' : ''} ${className}`}>
+    <div className={vertical
+      ? '-mx-1 flex min-h-0 flex-col items-center gap-1 overflow-y-auto overscroll-y-contain px-1 py-0.5 [scrollbar-width:none]'
+      : '-my-1 flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain px-0.5 py-1 [scrollbar-width:none]'}>
       {controls.bar.map((tool) => <ToolButton key={tool.id} tool={tool} controls={controls} popover={popover} />)}
       {controls.picked ? <ToolButton tool={controls.picked} controls={controls} popover={popover} /> : null}
       {popover.selection ? <SelectionStyleButton popover={popover} /> : null}
-      <Divider />
+      <Divider vertical={vertical} />
       <button type="button" aria-label="Undo" title={controls.hint('undo', 'Undo')} disabled={!controls.canUndo} onClick={(event) => controls.undo(event.detail > 0)} className={boardKey(false)}><BoardToolIcon id="undo" className="size-5" /></button>
       <button type="button" aria-label="Redo" title={controls.hint('redo', 'Redo')} disabled={!controls.canRedo} onClick={(event) => controls.redo(event.detail > 0)} className={boardKey(false)}><BoardToolIcon id="redo" className="size-5" /></button>
     </div>
-    <Divider />
+    <Divider vertical={vertical} />
     <MoreMenu controls={controls} close={popover.close} />
     {trailing}
   </div>
@@ -101,21 +110,80 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
   const popover = useBoardStylePopover(board, controls.tool, style.target, toolIds, controls.setTool, layer, place.kind === 'at' ? `${dock.phase}:${place.left},${place.top}` : dock.phase)
   const collapse = (fromKey: boolean) => { popover.close(); dock.collapse(fromKey) }
   const toolName = [...controls.bar, ...(controls.picked ? [controls.picked] : [])].find((tool) => tool.id === controls.tool)?.label ?? 'Board'
-  const trailing = <><Divider /><button type="button" aria-label="Collapse toolbar" title="Collapse toolbar (Esc)" onClick={(event) => collapse(event.detail === 0)} className={boardKey(false)}><BoardToolIcon id="collapse" className="size-5" /></button></>
-  // The fold narrows the bar from the side away from the box, so it looks like it slides into the box.
-  const motion = dock.motion === 'grow' ? 'dock-grow' : dock.motion === 'shrink' ? `dock-fold dock-fold--${dock.foldSide}` : ''
+  const vertical = dock.orientation === 'vertical'
+  const trailing = <><Divider vertical={vertical} /><button type="button" aria-label="Collapse toolbar" title="Collapse toolbar (Esc)" onClick={(event) => collapse(event.detail === 0)} className={boardKey(false)}><BoardToolIcon id="collapse" className="size-5" /></button></>
+  // The fold compresses the bar along its main axis toward the box.
+  const motion =
+    dock.motion === 'grow'
+      ? 'dock-grow'
+      : dock.motion === 'shrink'
+        ? vertical
+          ? `dock-fold-v dock-fold--${dock.foldSide}`
+          : `dock-fold dock-fold--${dock.foldSide}`
+        : ''
   const onKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => { if (event.key === 'Escape' && popover.anchor) return; dock.onToolbarKeyDown(event) }
 
-  // Over the board's layers (z-10) and under the top bar (z-20), whose menus open over this row.
+  const isShrinking = dock.motion === 'shrink'
+  const foldFromLeft = isShrinking && !vertical && dock.foldSide === 'left'
+  const foldFromTop = isShrinking && vertical && dock.foldSide === 'top'
+  // Keep a single BoardToolbar element across `top` and `at` so collapsing never remounts or glitches.
+  const barStyle: CSSProperties | undefined =
+    place.kind === 'at'
+      ? {
+          ...(foldFromLeft && place.right !== undefined
+            ? { right: place.right }
+            : { left: place.left }),
+          ...(foldFromTop && place.bottom !== undefined
+            ? { bottom: place.bottom }
+            : { top: place.top }),
+          ...(vertical
+            ? place.width
+              ? { width: place.width }
+              : {}
+            : place.height
+              ? { height: place.height }
+              : {}),
+          ...(isShrinking && !vertical && place.width
+            ? ({
+                '--dock-w': `${place.width}px`,
+                '--dock-mid': `${Math.round(48 + (place.width - 48) * 0.58)}px`,
+              } as CSSProperties)
+            : {}),
+          ...(isShrinking && vertical && place.height
+            ? ({
+                '--dock-h': `${place.height}px`,
+                '--dock-mid-h': `${Math.round(48 + (place.height - 48) * 0.58)}px`,
+              } as CSSProperties)
+            : {}),
+          transformOrigin: `${place.origin.x}px ${place.origin.y}px`,
+        }
+      : undefined
+  const barPosition =
+    place.kind === 'top'
+      ? 'left-2 top-2 max-w-[calc(100%-1rem)] sm:left-1/2 sm:-translate-x-1/2'
+      : vertical
+        ? foldFromTop
+          ? 'justify-end max-h-[calc(100%-1rem)]'
+          : 'max-h-[calc(100%-1rem)]'
+        : foldFromLeft
+          ? 'justify-end max-w-[calc(100%-1rem)]'
+          : 'max-w-[calc(100%-1rem)]'
+
+  // Over the board's layers and bottom-left pages rail (z-10), under the top bar (z-20).
   return <>
-    <div ref={layer} className="pointer-events-none absolute inset-0 z-10">
-      {dock.phase === 'closed' ? null : place.kind === 'top'
-        ? <div className="flex px-2 py-2 sm:px-3">
-          <BoardToolbar controls={controls} popover={popover} barRef={bar} trailing={trailing} onKeyDown={onKeyDown} className={`pointer-events-auto sm:mx-auto ${motion}`} />
-        </div>
-        : <BoardToolbar controls={controls} popover={popover} barRef={bar} trailing={trailing} onKeyDown={onKeyDown}
-          style={{ left: place.left, top: place.top, transformOrigin: `${place.origin.x}px ${place.origin.y}px` }}
-          className={`pointer-events-auto absolute max-w-[calc(100%-1rem)] ${motion}`} />}
+    <div ref={layer} className="pointer-events-none absolute inset-0 z-[15]">
+      {dock.phase === 'closed' ? null : (
+        <BoardToolbar
+          controls={controls}
+          popover={popover}
+          barRef={bar}
+          trailing={trailing}
+          orientation={dock.orientation}
+          onKeyDown={onKeyDown}
+          style={barStyle}
+          className={`pointer-events-auto absolute ${barPosition} ${motion}`}
+        />
+      )}
       {dock.box ? <button ref={boxButton} type="button" aria-label={`Open board tools (${toolName})`} title="Open the toolbar. Drag, or use the arrow keys, to move it"
         style={{ left: dock.box.x, top: dock.box.y, color: style.color ?? undefined }} {...dock.boxHandlers}
         className={`gloss-panel dock-box dock-land pointer-events-auto absolute grid size-12 touch-none select-none place-items-center rounded-2xl ${style.color ? '' : 'text-foreground'} ${dock.dragging ? 'cursor-grabbing' : 'cursor-grab transition-[left,top] duration-200 ease-out motion-reduce:transition-none'}`}>

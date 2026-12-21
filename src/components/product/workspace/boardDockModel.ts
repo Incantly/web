@@ -6,6 +6,7 @@
 
 export type DockPhase = 'open' | 'closing' | 'closed'
 export type DockEvent = 'COLLAPSE' | 'SETTLE' | 'EXPAND'
+export type DockOrientation = 'horizontal' | 'vertical'
 /** Where the box sits: 0 is the left (top) edge of the free space, 1 the right (bottom). */
 export type DockSpot = { fx: number; fy: number }
 /** `spot` is null until the toolbar is first folded: until then it sits at the top, centred. */
@@ -27,12 +28,23 @@ export const KEY_STEP = 24
 export const DRAG_SLOP = 4
 /** The grow animation. */
 export const DOCK_MS = 200
-/** The fold: the bar narrows toward the box from the far side, then the box lands (shake, turn). */
-export const FOLD_MS = 700
+/** The fold: starts immediately on click, glides slowly, accelerates into the hit, then rotates. */
+export const FOLD_MS = 750
 
-/** Which side of the bar the fold starts from: the side away from the box. */
+/** Leaning against the left or right wall opens vertically; top, bottom, and default open horizontally. */
+export function orientationFor(spot: DockSpot | null): DockOrientation {
+  if (!spot) return 'horizontal'
+  return spot.fx <= 0.05 || spot.fx >= 0.95 ? 'vertical' : 'horizontal'
+}
+
+/** Which side of a horizontal bar the fold starts from: the side away from the box. */
 export function foldFrom(boxCenterX: number, barWidth: number): 'left' | 'right' {
   return boxCenterX >= barWidth / 2 ? 'left' : 'right'
+}
+
+/** Which end of a vertical bar the fold starts from: the end away from the box. */
+export function foldVerticalFrom(boxCenterY: number, barHeight: number): 'top' | 'bottom' {
+  return boxCenterY >= barHeight / 2 ? 'top' : 'bottom'
 }
 
 const DOCK_MACHINE: Record<DockPhase, Partial<Record<DockEvent, DockPhase>>> = {

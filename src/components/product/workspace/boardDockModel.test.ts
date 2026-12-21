@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOX_SIZE, DOCK_INITIAL, foldFrom, dockKey, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition } from './boardDockModel'
+import { BOX_SIZE, DOCK_INITIAL, foldFrom, foldVerticalFrom, dockKey, orientationFor, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition } from './boardDockModel'
 
 const area = { width: 1000, height: 600 }
 
@@ -82,5 +82,17 @@ describe('saved copy', () => {
   it('folds from the side away from the box', () => {
     expect(foldFrom(500, 560)).toBe('left')
     expect(foldFrom(30, 560)).toBe('right')
+    expect(foldVerticalFrom(500, 560)).toBe('top')
+    expect(foldVerticalFrom(30, 560)).toBe('bottom')
+  })
+
+  it('orients vertically when leaning on the left or right wall, horizontally otherwise', () => {
+    expect(orientationFor(null)).toBe('horizontal')
+    expect(orientationFor({ fx: 0.5, fy: 0 })).toBe('horizontal')
+    expect(orientationFor({ fx: 0.5, fy: 1 })).toBe('horizontal')
+    expect(orientationFor({ fx: 0, fy: 0.5 })).toBe('vertical')
+    expect(orientationFor({ fx: 1, fy: 0.5 })).toBe('vertical')
+    expect(orientationFor({ fx: 0, fy: 0 })).toBe('vertical')
+    expect(orientationFor({ fx: 1, fy: 1 })).toBe('vertical')
   })
 })

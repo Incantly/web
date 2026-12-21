@@ -1,19 +1,23 @@
 'use client'
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import { BOX_SIZE, DRAG_SLOP, FOLD_MS, foldFrom, dockKey, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition, type DockEvent, type DockSpot, type DockState, type Point, type Size } from '@/components/product/workspace/boardDockModel'
+import { BOX_SIZE, DRAG_SLOP, FOLD_MS, foldFrom, foldVerticalFrom, dockKey, orientationFor, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition, type DockEvent, type DockOrientation, type DockSpot, type DockState, type Point, type Size } from '@/components/product/workspace/boardDockModel'
 
 /** Where the toolbar is drawn: `top` is the usual row at the top, centred; `at` is a place over the board, from the box. */
-export type ToolbarPlace = { kind: 'top' } | { kind: 'at'; left: number; top: number; origin: Point }
+export type ToolbarPlace =
+  | { kind: 'top' }
+  | { kind: 'at'; left: number; top: number; origin: Point; width?: number; height?: number; right?: number; bottom?: number }
 
 export type BoardDock = {
   phase: DockState['phase']
+  /** Vertical when leaning on the left or right wall; horizontal along top/bottom or default. */
+  orientation: DockOrientation
   /** Where the toolbar goes while it is open or shrinking. */
   place: ToolbarPlace
   /** The toolbar's animation: growing out of the box, shrinking into it, or none. */
   motion: 'grow' | 'shrink' | null
-  /** Which side the fold starts from. */
-  foldSide: 'left' | 'right'
+  /** Which side or end the fold starts from. */
+  foldSide: 'left' | 'right' | 'top' | 'bottom'
   /** The box's top-left over the board while folded; null while the toolbar is open. */
   box: Point | null
   /** True while the box is being dragged (no easing then). */
@@ -49,8 +53,8 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
   const [area, setArea] = useState<Size>({ width: 0, height: 0 })
   const [barSize, setBarSize] = useState<Size>({ width: 0, height: 0 })
   const [motion, setMotion] = useState<'grow' | 'shrink' | null>(null)
-  // The side the fold starts from: away from the box.
-  const [foldSide, setFoldSide] = useState<'left' | 'right'>('left')
+  // The side or end the fold starts from: away from the box.
+  const [foldSide, setFoldSide] = useState<'left' | 'right' | 'top' | 'bottom'>('left')
   // The toolbar's place while it shrinks, fixed when the collapse starts.
   const [frozen, setFrozen] = useState<ToolbarPlace | null>(null)
   const [dragAt, setDragAt] = useState<Point | null>(null)
@@ -86,8 +90,18 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
     try { window.localStorage.setItem(dockKey(kind), serializeDock(next)) } catch { /* not remembered on this device */ }
   }
 
+  const orientation = orientationFor(dock.spot)
+  const fallbackSize: Size =
+    orientation === 'vertical'
+      ? { width: 52, height: Math.min(Math.max(48, area.height - 16), 540) }
+      : { width: Math.min(Math.max(48, area.width - 16), 560), height: 52 }
+  const measuredMatches =
+    barSize.width > 0 &&
+    barSize.height > 0 &&
+    (orientation === 'vertical' ? barSize.height >= barSize.width : barSize.width >= barSize.height)
+
   const place: ToolbarPlace = dock.phase === 'closing' && frozen ? frozen
-    : dock.spot && area.width > 0 ? { kind: 'at', ...placeToolbar(dock.spot, barSize.width ? barSize : { width: Math.min(area.width - 16, 560), height: 52 }, area) }
+    : dock.spot && area.width > 0 ? { kind: 'at', ...placeToolbar(dock.spot, measuredMatches ? barSize : fallbackSize, area) }
     : { kind: 'top' }
 
   const collapse = (fromKey: boolean) => {
@@ -97,13 +111,26 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
     const box = surface.getBoundingClientRect()
     const rect = toolbar.getBoundingClientRect()
     const size = sizeOf(surface)
-    // The first fold puts the box at the toolbar's end, where the collapse button is.
-    const spot = dock.spot ?? pointToSpot({ x: rect.right - box.left - BOX_SIZE - 4, y: rect.top - box.top + (rect.height - BOX_SIZE) / 2 }, size)
+    // The first fold puts the box at the toolbar's left end so the bar compacts smoothly from the right into it.
+    const spot = dock.spot ?? pointToSpot({ x: rect.left - box.left, y: rect.top - box.top + (rect.height - BOX_SIZE) / 2 }, size)
     const at = spotToPoint(spot, size)
     const left = rect.left - box.left
     const top = rect.top - box.top
-    setFrozen({ kind: 'at', left, top, origin: { x: at.x + BOX_SIZE / 2 - left, y: at.y + BOX_SIZE / 2 - top } })
-    setFoldSide(foldFrom(at.x + BOX_SIZE / 2 - left, rect.width))
+    setFrozen({
+      kind: 'at',
+      left,
+      top,
+      right: Math.max(0, size.width - (left + rect.width)),
+      bottom: Math.max(0, size.height - (top + rect.height)),
+      width: rect.width,
+      height: rect.height,
+      origin: { x: at.x + BOX_SIZE / 2 - left, y: at.y + BOX_SIZE / 2 - top },
+    })
+    setFoldSide(
+      orientation === 'vertical'
+        ? foldVerticalFrom(at.y + BOX_SIZE / 2 - top, rect.height)
+        : foldFrom(at.x + BOX_SIZE / 2 - left, rect.width),
+    )
     const settle = () => {
       setMotion(null)
       setDock((current) => {
@@ -179,5 +206,5 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
   }
 
   const box = dock.phase === 'closed' && dock.spot && area.width > 0 ? dragAt ?? spotToPoint(dock.spot, area) : null
-  return { phase: dock.phase, place, motion, foldSide, box, dragging: dragAt !== null, collapse, onToolbarKeyDown, boxHandlers }
+  return { phase: dock.phase, orientation, place, motion, foldSide, box, dragging: dragAt !== null, collapse, onToolbarKeyDown, boxHandlers }
 }
