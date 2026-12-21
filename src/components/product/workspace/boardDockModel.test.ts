@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOX_SIZE, DOCK_INITIAL, dockKey, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition } from './boardDockModel'
+import { BOX_SIZE, DOCK_INITIAL, foldFrom, dockKey, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition } from './boardDockModel'
 
 const area = { width: 1000, height: 600 }
 
@@ -77,5 +77,10 @@ describe('saved copy', () => {
     expect(parseDock('{bad')).toEqual(DOCK_INITIAL)
     expect(parseDock('{"collapsed":true}')).toEqual(DOCK_INITIAL)
     expect(parseDock('{"collapsed":true,"spot":{"fx":5,"fy":-1}}')).toEqual({ phase: 'closed', spot: { fx: 1, fy: 0 } })
+  })
+
+  it('folds from the side away from the box', () => {
+    expect(foldFrom(500, 560)).toBe('left')
+    expect(foldFrom(30, 560)).toBe('right')
   })
 })

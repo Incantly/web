@@ -25,8 +25,15 @@ export const CORNER_SNAP = 96
 export const KEY_STEP = 24
 /** A press that moves less than this is a click, not a drag. */
 export const DRAG_SLOP = 4
-/** The shrink and grow animation. */
+/** The grow animation. */
 export const DOCK_MS = 200
+/** The fold: the bar narrows toward the box from the far side, then the box lands (shake, turn). */
+export const FOLD_MS = 700
+
+/** Which side of the bar the fold starts from: the side away from the box. */
+export function foldFrom(boxCenterX: number, barWidth: number): 'left' | 'right' {
+  return boxCenterX >= barWidth / 2 ? 'left' : 'right'
+}
 
 const DOCK_MACHINE: Record<DockPhase, Partial<Record<DockEvent, DockPhase>>> = {
   open: { COLLAPSE: 'closing' },

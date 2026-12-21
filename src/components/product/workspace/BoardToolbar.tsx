@@ -102,7 +102,8 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
   const collapse = (fromKey: boolean) => { popover.close(); dock.collapse(fromKey) }
   const toolName = [...controls.bar, ...(controls.picked ? [controls.picked] : [])].find((tool) => tool.id === controls.tool)?.label ?? 'Board'
   const trailing = <><Divider /><button type="button" aria-label="Collapse toolbar" title="Collapse toolbar (Esc)" onClick={(event) => collapse(event.detail === 0)} className={boardKey(false)}><BoardToolIcon id="collapse" className="size-5" /></button></>
-  const motion = dock.motion === 'grow' ? 'dock-grow' : dock.motion === 'shrink' ? 'dock-shrink' : ''
+  // The fold narrows the bar from the side away from the box, so it looks like it slides into the box.
+  const motion = dock.motion === 'grow' ? 'dock-grow' : dock.motion === 'shrink' ? `dock-fold dock-fold--${dock.foldSide}` : ''
   const onKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => { if (event.key === 'Escape' && popover.anchor) return; dock.onToolbarKeyDown(event) }
 
   // Over the board's layers (z-10) and under the top bar (z-20), whose menus open over this row.
@@ -117,7 +118,7 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
           className={`pointer-events-auto absolute max-w-[calc(100%-1rem)] ${motion}`} />}
       {dock.box ? <button ref={boxButton} type="button" aria-label={`Open board tools (${toolName})`} title="Open the toolbar. Drag, or use the arrow keys, to move it"
         style={{ left: dock.box.x, top: dock.box.y, color: style.color ?? undefined }} {...dock.boxHandlers}
-        className={`gloss-panel dock-grow pointer-events-auto absolute grid size-12 touch-none select-none place-items-center rounded-2xl ${style.color ? '' : 'text-foreground'} ${dock.dragging ? 'cursor-grabbing' : 'cursor-grab transition-[left,top] duration-200 ease-out motion-reduce:transition-none'}`}>
+        className={`gloss-panel dock-box dock-land pointer-events-auto absolute grid size-12 touch-none select-none place-items-center rounded-2xl ${style.color ? '' : 'text-foreground'} ${dock.dragging ? 'cursor-grabbing' : 'cursor-grab transition-[left,top] duration-200 ease-out motion-reduce:transition-none'}`}>
         <BoardToolIcon id={controls.tool} className="size-6" />
       </button> : null}
     </div>
