@@ -36,6 +36,9 @@ export const apiKind = (kind: BoardRecord['kind']): BoardKind => (kind === 'note
 
 export const DEFAULT_BOARD_TITLE: Record<BoardRecord['kind'], string> = { notebook: 'Untitled notebook', whiteboard: 'Untitled whiteboard' }
 
+/** The kind as a noun in copy ("this notebook"). */
+export const KIND_NOUN: Record<BoardRecord['kind'], string> = { notebook: 'notebook', whiteboard: 'whiteboard' }
+
 export function boardLabel(title: string, kind: BoardRecord['kind']): string {
   return title.trim() || DEFAULT_BOARD_TITLE[kind]
 }
@@ -74,7 +77,7 @@ export const AUTOSAVE_DELAY_MS = 1500
  */
 export type AutosavePhase = 'idle' | 'dirty' | 'saving' | 'offline' | 'conflict'
 export type AutosaveState = { phase: AutosavePhase; queued: boolean }
-export type AutosaveEvent = 'CHANGE' | 'SAVE_START' | 'SAVE_OK' | 'SAVE_FAILED' | 'CONFLICT' | 'RETRY'
+export type AutosaveEvent = 'CHANGE' | 'SAVE_START' | 'SAVE_OK' | 'SAVE_FAILED' | 'CONFLICT' | 'RETRY' | 'RELOAD'
 
 export const AUTOSAVE_INITIAL: AutosaveState = { phase: 'idle', queued: false }
 
@@ -92,6 +95,8 @@ const AUTOSAVE_MACHINE: Record<AutosavePhase, Partial<Record<AutosaveEvent, (sta
 }
 
 export function autosaveReducer(state: AutosaveState, event: AutosaveEvent): AutosaveState {
+  // A reload drops local edits for the server's copy, from any state.
+  if (event === 'RELOAD') return AUTOSAVE_INITIAL
   return AUTOSAVE_MACHINE[state.phase][event]?.(state) ?? state
 }
 

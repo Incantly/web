@@ -108,8 +108,8 @@ function SyncIndicator({ state, cached, onResolve }: { state: SyncState | null; 
   </span>
 }
 
-/** The note title in the top bar; renames go through sync as a full save after a short pause. */
-function TitleInput({ title, disabled, onRename }: { title: string; disabled: boolean; onRename: (title: string) => void }) {
+/** The note (or board) title in the top bar; renames are sent after a short pause. */
+export function TitleInput({ title, disabled, onRename, label = 'Note title' }: { title: string; disabled: boolean; onRename: (title: string) => void; label?: string }) {
   const [value, setValue] = useState(title)
   const timer = useRef<number | undefined>(undefined)
   const editing = useRef(false)
@@ -127,7 +127,7 @@ function TitleInput({ title, disabled, onRename }: { title: string; disabled: bo
     onChange={(event) => { const next = event.target.value; dirty.current = true; setValue(next); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => { if (next.trim()) onRename(next) }, 800) }}
     onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
     // Edits in place like plain text: no ring or outline on focus; the caret shows where you type.
-    aria-label="Note title" className="-mx-1.5 min-h-11 min-w-0 flex-1 bg-transparent px-1.5 font-display text-base text-foreground outline-none focus-visible:outline-none disabled:opacity-70" />
+    aria-label={label} className="-mx-1.5 min-h-11 min-w-0 flex-1 bg-transparent px-1.5 font-display text-base text-foreground outline-none focus-visible:outline-none disabled:opacity-70" />
 }
 
 function HistoryDialog({ open, onClose, noteId, hasPending, onRestore, onAccessDenied }: { open: boolean; onClose: () => void; noteId: string; hasPending: boolean; onRestore: (revisionId: string) => Promise<void>; onAccessDenied: (error: unknown) => void }) {

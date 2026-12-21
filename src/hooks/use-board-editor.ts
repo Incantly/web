@@ -1,0 +1,167 @@
+'use client'
+
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import type { Board } from '@incantly/board'
+import { useCurrentUser } from '@/components/product/SessionGate'
+import { AUTOSAVE_DELAY_MS, AUTOSAVE_INITIAL, BOARD_THEME_VARS, autosaveReducer, boardSettings, newPlainPageIds, saveStatusLabel, toBoardRecord, type AutosavePhase, type BoardRecord } from '@/components/product/workspace/boardModel'
+import { upsertBoardSummary } from '@/hooks/use-boards'
+import { boardsApi, type BoardDetailDto } from '@/lib/api/boards'
+import { apiErrorMessage, isApiError, NETWORK_ERROR } from '@/lib/api/errors'
+
+export const boardKey = (boardId: string) => ['board', boardId] as const
+
+export type BoardEditor = {
+  /** The board's metadata once loaded. */
+  board: BoardRecord | null
+  loading: boolean
+  /** The load failure, if any (`BOARD_NOT_FOUND` included). */
+  loadError: unknown
+  notFound: boolean
+  retryLoad: () => void
+  /** Callback ref: the element the board fills. */
+  mountOn: (element: HTMLDivElement | null) => void
+  /** The board could not be shown (bad file or no drawing context). */
+  mountError: string | null
+  savePhase: AutosavePhase
+  saveLabel: string
+  /** A save the server refused for a reason other than a conflict or the network (too large, invalid). */
+  saveError: string | null
+  /** After a conflict: drop local edits and load the server's copy. */
+  reload: () => void
+}
+
+/**
+ * One board's screen: load (`GET /v1/boards/:id`), mount the SDK board in the content box, and autosave
+ * (`PUT /v1/boards/:id/content`, 1.5 s after the last change, one more queued if edits land during a save).
+ * A 409 stops saving until the user reloads. No shared state, so no provider.
+ */
+export function useBoardEditor(boardId: string): BoardEditor {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const detail = useQuery({ queryKey: boardKey(boardId), queryFn: ({ signal }) => boardsApi.get(boardId, signal), staleTime: Infinity, gcTime: 0, retry: false, meta: { silentErrors: true } })
+  const [container, setContainer] = useState<HTMLDivElement | null>(null)
+  const [mountError, setMountError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [autosave, dispatch] = useReducer(autosaveReducer, AUTOSAVE_INITIAL)
+  const boardRef = useRef<Board | null>(null)
+  const revisionRef = useRef(0)
+  const phaseRef = useRef<AutosavePhase>('idle')
+  useEffect(() => { phaseRef.current = autosave.phase }, [autosave.phase])
+
+  const loaded: BoardDetailDto | undefined = detail.data
+
+  // Mount once per loaded copy (a reload fetches a new copy and mounts again). The SDK is imported here, on the client only.
+  useEffect(() => {
+    if (!container || !loaded) return
+    let disposed = false
+    let stop: (() => void) | undefined
+    revisionRef.current = loaded.revision
+    const kind = toBoardRecord(loaded).kind
+    const settings = boardSettings(kind)
+    void import('@incantly/board').then(({ createBoard, defaultTools }) => {
+      if (disposed) return
+      const made = createBoard({
+        container,
+        ...(loaded.content ? { document: loaded.content } : {}),
+        // The board's agent is not wired in yet: no Ask tool.
+        tools: defaultTools.without('ask'),
+        ui: { pages: settings.pages },
+        theme: { base: 'light', vars: BOARD_THEME_VARS },
+        onError: () => { /* bad options and render errors are the SDK's to show; the board keeps working */ },
+      })
+      if (!made.ok) { setMountError(made.message); return }
+      const board = made.value
+      boardRef.current = board
+      const { core } = board
+      // A new board starts on the kind's paper; on a notebook, every page added later does too.
+      if (!loaded.content) for (const page of core.pages.list()) core.pages.setBackground(page.id, settings.background, 'host')
+      stop = core.store.on((diff) => {
+        if (diff.origin === 'remote') return
+        if (kind === 'notebook') {
+          const plain = newPlainPageIds(diff.added as readonly { id: string; background?: string }[])
+          // Changed after this transaction ends, never inside the listener.
+          if (plain.length) queueMicrotask(() => { for (const id of plain) core.pages.setBackground(id, settings.background, 'host') })
+        }
+        // Camera, selection and pictures are not undo steps, and not worth a save of their own.
+        if (diff.history) dispatch('CHANGE')
+      })
+      // A new board is saved once, so its paper is kept even with no strokes yet.
+      if (!loaded.content) dispatch('CHANGE')
+    }).catch(() => { if (!disposed) setMountError('The board could not be shown.') })
+    return () => {
+      disposed = true
+      stop?.()
+      // Leaving with unsent edits: one best-effort save before the board goes.
+      const board = boardRef.current
+      if (board && (phaseRef.current === 'dirty' || phaseRef.current === 'offline')) {
+        const file = board.save()
+        if (file.ok) void boardsApi.saveContent(boardId, revisionRef.current, file.value, true).catch(() => {})
+      }
+      board?.dispose()
+      boardRef.current = null
+    }
+  }, [container, loaded, boardId])
+
+  const save = useCallback(async (keepalive = false) => {
+    const board = boardRef.current
+    if (!board) return
+    const file = board.save()
+    if (!file.ok) { setSaveError(file.message); return }
+    dispatch('SAVE_START')
+    try {
+      const summary = await boardsApi.saveContent(boardId, revisionRef.current, file.value, keepalive)
+      revisionRef.current = summary.revision
+      upsertBoardSummary(client, user.id, summary)
+      setSaveError(null)
+      dispatch('SAVE_OK')
+    } catch (failure) {
+      if (isApiError(failure, 'BOARD_REVISION_CONFLICT')) { dispatch('CONFLICT'); return }
+      if (!isApiError(failure, NETWORK_ERROR) && isApiError(failure)) setSaveError(apiErrorMessage(failure))
+      dispatch('SAVE_FAILED')
+    }
+  }, [boardId, client, user.id])
+
+  // Debounce: 1.5 s after the board becomes dirty (again after a queued save), send it.
+  useEffect(() => {
+    if (autosave.phase !== 'dirty') return
+    const timer = window.setTimeout(() => void save(), AUTOSAVE_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [autosave.phase, autosave.queued, save])
+
+  // Offline: retry when the connection returns. Leaving the page: best-effort save of unsent edits.
+  useEffect(() => {
+    const online = () => { if (phaseRef.current === 'offline') dispatch('RETRY') }
+    const leave = () => { if (phaseRef.current === 'dirty' || phaseRef.current === 'offline') void save(true) }
+    window.addEventListener('online', online)
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('online', online)
+      window.removeEventListener('pagehide', leave)
+    }
+  }, [save])
+
+  const reload = useCallback(() => {
+    setMountError(null)
+    setSaveError(null)
+    dispatch('RELOAD')
+    void detail.refetch()
+  }, [detail])
+
+  const mountOn = useCallback((element: HTMLDivElement | null) => setContainer(element), [])
+  const listed = loaded ? toBoardRecord(loaded) : null
+
+  return {
+    board: listed,
+    loading: detail.isPending,
+    loadError: detail.isError ? detail.error : null,
+    notFound: isApiError(detail.error, 'BOARD_NOT_FOUND'),
+    retryLoad: () => void detail.refetch(),
+    mountOn,
+    mountError,
+    savePhase: autosave.phase,
+    saveLabel: saveStatusLabel(autosave.phase),
+    saveError,
+    reload,
+  }
+}

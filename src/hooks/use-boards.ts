@@ -111,13 +111,15 @@ export function useBoardsState(): BoardsValue {
   const boards = useMemo(() => (active.data ?? []).map(toBoardRecord), [active.data])
   const trashed = useMemo(() => (trash.data ?? []).map(toTrashBoardRecord).sort((a, b) => b.trashedAt - a.trashedAt), [trash.data])
 
+  const { isPending: activePending, isError: activeIsError, error: activeError, refetch: refetchActive } = active
+  const { isPending: trashPending, isError: trashIsError, error: trashError, refetch: refetchTrash } = trash
   return useMemo<BoardsValue>(() => ({
     boards,
-    status: { loading: active.isPending, error: active.isError ? active.error : null, retry: () => void active.refetch() },
+    status: { loading: activePending, error: activeIsError ? activeError : null, retry: () => void refetchActive() },
     trashed,
-    trashStatus: { loading: trash.isPending, error: trash.isError ? trash.error : null, retry: () => void trash.refetch() },
+    trashStatus: { loading: trashPending, error: trashIsError ? trashError : null, retry: () => void refetchTrash() },
     createBoard, updateBoard, trashBoard, restoreBoard, deleteBoardForever, busyId, actionError, clearActionError,
-  }), [boards, trashed, active.isPending, active.isError, active.error, active.refetch, trash.isPending, trash.isError, trash.error, trash.refetch, createBoard, updateBoard, trashBoard, restoreBoard, deleteBoardForever, busyId, actionError, clearActionError])
+  }), [boards, trashed, activePending, activeIsError, activeError, refetchActive, trashPending, trashIsError, trashError, refetchTrash, createBoard, updateBoard, trashBoard, restoreBoard, deleteBoardForever, busyId, actionError, clearActionError])
 }
 
 /** `/v1/boards`: notebooks and whiteboards, their Trash and the actions on them. Must be used inside `WorkspaceProviders`. */

@@ -42,9 +42,9 @@ export const boardsApi = {
   async get(boardId: string, signal?: AbortSignal) {
     return (await apiFetch<BoardDetailDto>(`/v1/boards/${id(boardId)}`, { signal })).data
   },
-  /** Saves the whole file. A stale `baseRevision` fails with 409 `BOARD_REVISION_CONFLICT`. */
-  async saveContent(boardId: string, baseRevision: number, content: string, signal?: AbortSignal) {
-    return (await apiFetch<BoardSummaryDto>(`/v1/boards/${id(boardId)}/content`, { method: 'PUT', body: { baseRevision, content }, signal })).data
+  /** Saves the whole file (`keepalive` for a save while the page closes). A stale `baseRevision` fails with 409 `BOARD_REVISION_CONFLICT`. */
+  async saveContent(boardId: string, baseRevision: number, content: string, keepalive = false) {
+    return (await apiFetch<BoardSummaryDto>(`/v1/boards/${id(boardId)}/content`, { method: 'PUT', body: { baseRevision, content }, keepalive, maxAttempts: keepalive ? 1 : undefined })).data
   },
   async update(boardId: string, body: { title?: string; spaceId?: string | null }) {
     return (await apiFetch<BoardSummaryDto>(`/v1/boards/${id(boardId)}`, { method: 'PATCH', body })).data

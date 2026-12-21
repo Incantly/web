@@ -46,6 +46,7 @@ describe('autosave machine', () => {
   it('stops for good on a conflict', () => {
     const conflict = run(['CHANGE', 'SAVE_START', 'CONFLICT'])
     expect(run(['CHANGE', 'RETRY', 'SAVE_START'], conflict).phase).toBe('conflict')
+    expect(autosaveReducer(conflict, 'RELOAD')).toEqual(AUTOSAVE_INITIAL)
     expect(saveStatusLabel('conflict')).toBe('This board changed somewhere else')
   })
 })
