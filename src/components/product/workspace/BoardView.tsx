@@ -1,18 +1,23 @@
 'use client'
 
 import { useReducer, useState } from 'react'
+import type { BoardControls } from '@/hooks/use-board-controls'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
+import { useBoardControls } from '@/hooks/use-board-controls'
 import { useBoardEditor } from '@/hooks/use-board-editor'
 import { useBoards } from '@/hooks/use-boards'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
-import { boardLabel, KIND_NOUN, type BoardRecord } from './boardModel'
+import { BoardToolIcon } from './BoardToolIcon'
+import { BoardToolbar } from './BoardToolbar'
+import { PAGE_SIZES, PAPERS, ZOOM_ACTIONS } from './boardToolbarModel'
+import { boardLabel, boardSettings, KIND_NOUN, type BoardRecord } from './boardModel'
 import { TitleInput } from './NoteView'
 import { confirmTargetReducer } from './trashModel'
 import { Select } from './Select'
 import { ConnectionBanner, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
-import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, PageFrame, SpaceGlyph, TopBar, buttonPrimary, buttonSecondary, labelClass } from './ui'
+import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, PageFrame, SpaceGlyph, TopBar, buttonPrimary, buttonSecondary, inputClass, labelClass, type ActionMenuItem } from './ui'
 
 /** Moves a board into a Space, or out of every Space. */
 function MoveDialog({ open, onClose, board }: { open: boolean; onClose: () => void; board: BoardRecord }) {
@@ -37,19 +42,59 @@ function MoveDialog({ open, onClose, board }: { open: boolean; onClose: () => vo
   </Dialog>
 }
 
+/** Renames the notebook's current page. */
+function RenamePageDialog({ open, onClose, name, onRename }: { open: boolean; onClose: () => void; name: string; onRename: (name: string) => void }) {
+  const [draft, setDraft] = useState(name)
+  const submit = () => { if (draft.trim()) { onRename(draft); onClose() } }
+  return <Dialog open={open} onClose={onClose} title="Rename page"
+    footer={<><button type="button" onClick={onClose} className={buttonSecondary}>Cancel</button><button type="button" onClick={submit} disabled={!draft.trim()} className={buttonPrimary}>Rename</button></>}>
+    <label className={labelClass} htmlFor="board-page-name">Page name</label>
+    <input id="board-page-name" value={draft} maxLength={120} autoFocus onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') submit() }} className={inputClass} />
+  </Dialog>
+}
+
+const glyph = (id: string) => <BoardToolIcon id={id} className="size-4 shrink-0" />
+
+/** The board's settings in the top bar's ··· menu: the page (notebook), its paper and size, zoom, then the board itself. */
+function settingsItems(controls: BoardControls, notebook: boolean, open: { rename: () => void; deletePage: () => void; move: () => void; trash: () => void; download: () => void }): ActionMenuItem[] {
+  const sheets = controls.pageSize !== 'infinite'
+  const items: ActionMenuItem[] = []
+  if (notebook) items.push(
+    { section: 'Page', label: 'Add page', icon: 'plus', onSelect: controls.addPage },
+    ...(sheets ? [{ label: 'Add sheet', glyph: glyph('page'), onSelect: controls.addSheet }] : []),
+    { label: 'Rename page…', icon: 'edit', onSelect: open.rename },
+    { label: 'Duplicate page', icon: 'copy', onSelect: controls.duplicatePage },
+    { label: 'Delete page…', icon: 'trash', destructive: true, disabled: controls.pages.length <= 1, onSelect: open.deletePage },
+  )
+  items.push(...PAPERS.map((paper, at) => ({ section: at === 0 ? 'Paper' : undefined, label: paper.label, icon: 'paper' as const, checked: controls.paper === paper.id, onSelect: () => controls.setPaper(paper.id) })))
+  if (notebook) items.push(...PAGE_SIZES.map((size, at) => ({ section: at === 0 ? 'Page size' : undefined, label: size.label, glyph: glyph('page'), checked: controls.pageSize === size.id, onSelect: () => controls.setPageSize(size.id) })))
+  // Sheets keep their own fit-to-width zoom, as on the SDK's own bar.
+  items.push(...ZOOM_ACTIONS.map((zoom, at) => ({ section: at === 0 ? 'View' : undefined, label: zoom.label, glyph: glyph(zoom.id), hint: controls.keyOf(zoom.id), disabled: sheets, onSelect: () => controls.zoom(zoom.id) })))
+  items.push(
+    { section: notebook ? 'Notebook' : 'Whiteboard', label: 'Download board file', glyph: glyph('download'), onSelect: open.download },
+    { label: 'Move to Space…', icon: 'space', onSelect: open.move },
+    { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: open.trash },
+  )
+  return items
+}
+
 /** A notebook or whiteboard: its own top bar (title, Space, save state, actions) over the board. */
 export function BoardRoute({ boardId }: { boardId: string }) {
   const { mountOn, ...editor } = useBoardEditor(boardId)
+  const controls = useBoardControls(editor.instance)
   const { boards, updateBoard, trashBoard } = useBoards()
   const { spaces } = useSpaces()
   const { navigate } = useNavigation()
   const [moveOpen, setMoveOpen] = useState(false)
   const [trashState, dispatchTrash] = useReducer(confirmTargetReducer<string>, { phase: 'idle' })
+  const [pageDelete, dispatchPageDelete] = useReducer(confirmTargetReducer<string>, { phase: 'idle' })
+  const [renameOpen, setRenameOpen] = useState(false)
   // The list copy follows renames and moves at once; the loaded copy covers a board not in the list yet.
   const board = boards.find((item) => item.id === boardId) ?? editor.board
   const space = board?.spaceId ? spaces.find((item) => item.id === board.spaceId) : undefined
   const title = board ? boardLabel(board.title, board.kind) : ''
   const conflict = editor.savePhase === 'conflict'
+  const notebook = board ? boardSettings(board.kind).pages : false
 
   return <>
     <TopBar banner={<ConnectionBanner />}>
@@ -63,10 +108,18 @@ export function BoardRoute({ boardId }: { boardId: string }) {
           ? <button type="button" onClick={editor.reload} className="flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-danger hover:bg-surface"><AppIcon name="alert" className="size-4" /><span className="hidden sm:inline">{editor.saveLabel}.</span> Reload</button>
           : <span role="status" className="flex min-h-11 items-center gap-1.5 px-2 text-xs text-muted"><AppIcon name={editor.savePhase === 'offline' ? 'alert' : 'checkCircle'} className="size-4" /><span className="hidden sm:inline">{editor.saveLabel}</span></span>
           : null}
-        {board ? <ActionMenu label={board.kind === 'notebook' ? 'Notebook actions' : 'Whiteboard actions'} items={[
-          { label: 'Move to Space…', icon: 'space', onSelect: () => setMoveOpen(true) },
-          { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => dispatchTrash({ type: 'OPEN', target: boardId }) },
-        ]} /> : null}
+        {board ? <ActionMenu label={board.kind === 'notebook' ? 'Notebook actions' : 'Whiteboard actions'} items={controls.ready
+          ? settingsItems(controls, notebook, {
+            rename: () => setRenameOpen(true),
+            deletePage: () => dispatchPageDelete({ type: 'OPEN', target: controls.page.name }),
+            move: () => setMoveOpen(true),
+            trash: () => dispatchTrash({ type: 'OPEN', target: boardId }),
+            download: () => controls.download(title),
+          })
+          : [
+            { label: 'Move to Space…', icon: 'space', onSelect: () => setMoveOpen(true) },
+            { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => dispatchTrash({ type: 'OPEN', target: boardId }) },
+          ]} /> : null}
         <TopBarTrailing />
       </div>
     </TopBar>
@@ -76,10 +129,18 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {editor.notFound ? <PageFrame><EmptyState icon="board" title="Board not found" body="It may have been moved to Trash, or it belongs to another account." action={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Home</button>} /></PageFrame>
       : editor.loadError ? <PageFrame><ErrorState message={apiErrorMessage(editor.loadError)} onRetry={editor.retryLoad} /></PageFrame> : null}
     {editor.mountError ? <PageFrame><ErrorState message={editor.mountError} onRetry={editor.reload} /></PageFrame> : null}
-    {/* The board fills what is left of the content box; it sizes itself to this element. */}
-    {board && !editor.loadError && !editor.mountError ? <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" /> : null}
+    {controls.notice ? <p role="status" className="mx-auto mt-2 w-fit max-w-full rounded-2xl bg-surface px-3 py-1 text-xs text-muted">{controls.notice}</p> : null}
+    {/* The board fills what is left of the content box, under its toolbar; it sizes itself to this element. */}
+    {board && !editor.loadError && !editor.mountError ? <>
+      <BoardToolbar controls={controls} pages={notebook} />
+      <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-8.75rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
+    </> : null}
 
     {board ? <MoveDialog key={`${moveOpen}-${board.spaceId}`} open={moveOpen} onClose={() => setMoveOpen(false)} board={board} /> : null}
+    <RenamePageDialog key={`${renameOpen}-${controls.page.name}`} open={renameOpen} onClose={() => setRenameOpen(false)} name={controls.page.name} onRename={controls.renamePage} />
+    <ConfirmDialog open={pageDelete.phase !== 'idle'} onClose={() => dispatchPageDelete({ type: 'CANCEL' })} destructive confirmLabel="Delete page"
+      title={`Delete “${pageDelete.phase === 'idle' ? '' : pageDelete.target}”?`} body="Everything on this page is removed with it."
+      onConfirm={() => { dispatchPageDelete({ type: 'SUBMIT' }); controls.deletePage(); dispatchPageDelete({ type: 'DONE' }) }} />
     <ConfirmDialog open={trashState.phase !== 'idle'} onClose={() => dispatchTrash({ type: 'CANCEL' })} destructive confirmLabel="Move to Trash"
       title={`Move “${title}” to Trash?`} body="You can restore it from Trash in Settings."
       onConfirm={() => { dispatchTrash({ type: 'SUBMIT' }); void trashBoard(boardId).catch(() => {}).finally(() => dispatchTrash({ type: 'DONE' })) }} />

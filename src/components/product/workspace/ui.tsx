@@ -228,7 +228,17 @@ export function SplitButton({ label, icon, onClick, menuLabel, items }: { label:
 }
 
 /** A simple dropdown menu of actions anchored to a trigger. */
-export function ActionMenu({ label, items, align = 'right' }: { label: string; items: { label: string; icon?: IconName; onSelect: () => void; destructive?: boolean; disabled?: boolean; hint?: string }[]; align?: 'left' | 'right' }) {
+/** One row of an `ActionMenu`. A `section` starts a headed group; `checked` marks the current choice of a group. */
+export type ActionMenuItem = { label: string; icon?: IconName; glyph?: ReactNode; onSelect: () => void; destructive?: boolean; disabled?: boolean; hint?: string; section?: string; checked?: boolean }
+
+export function ActionMenu({ label, items, align = 'right', trigger, triggerClassName }: {
+  label: string
+  items: ActionMenuItem[]
+  align?: 'left' | 'right'
+  /** What the button shows; the ··· icon by default. */
+  trigger?: ReactNode
+  triggerClassName?: string
+}) {
   const ref = useRef<HTMLDetailsElement>(null)
   // Prefer the requested side, then nudge the open menu so it stays 8px inside the screen.
   const [shift, setShift] = useState(0)
@@ -249,14 +259,16 @@ export function ActionMenu({ label, items, align = 'right' }: { label: string; i
     return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
   }, [])
   return <details ref={ref} onToggle={onToggle} className="group relative">
-    <summary aria-label={label} className={`${iconButton} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}><AppIcon name="more" className="size-5" /></summary>
-    <ul style={shift ? { translate: `${shift}px 0` } : undefined} className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full z-30 mt-1 w-56 max-w-[calc(100vw-1rem)] rounded-2xl gloss-panel gloss-pop p-1.5`}>
-      {items.map((item) => <li key={item.label}>
-        <button type="button" disabled={item.disabled} onClick={() => { if (ref.current) ref.current.open = false; item.onSelect() }}
+    <summary aria-label={label} title={label} className={`${triggerClassName ?? iconButton} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{trigger ?? <AppIcon name="more" className="size-5" />}</summary>
+    <ul style={shift ? { translate: `${shift}px 0` } : undefined} className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full z-30 mt-1 max-h-[min(70svh,36rem)] w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl gloss-panel gloss-pop p-1.5`}>
+      {items.map((item, at) => <li key={`${at}:${item.label}`}>
+        {item.section ? <p className={`px-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-subtle ${at > 0 ? 'mt-1.5 border-t border-default pt-2.5' : 'pt-1.5'}`}>{item.section}</p> : null}
+        <button type="button" disabled={item.disabled} aria-current={item.checked ? 'true' : undefined} onClick={() => { if (ref.current) ref.current.open = false; item.onSelect() }}
           className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-sm transition-colors hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50 ${item.destructive ? 'text-danger' : 'text-foreground'}`}>
-          {item.icon ? <AppIcon name={item.icon} className="size-4 shrink-0" /> : null}
+          {item.glyph ?? (item.icon ? <AppIcon name={item.icon} className="size-4 shrink-0" /> : null)}
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
           {item.hint ? <span className="shrink-0 text-xs text-subtle">{item.hint}</span> : null}
+          {item.checked ? <AppIcon name="check" className="size-4 shrink-0 text-button" /> : null}
         </button>
       </li>)}
     </ul>
