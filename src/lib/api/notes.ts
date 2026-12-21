@@ -5,6 +5,8 @@ import type { Page, Schema } from './types'
 
 export type NoteDto = Schema<'NoteDto'>
 export type TrashNoteDto = Schema<'TrashNoteDto'>
+export type PurgeTrashInput = { noteIds: string[] } | { all: true }
+export type PurgeTrashResult = { purgedCount: number }
 export type SharedWithMeItemDto = Schema<'SharedWithMeItemDto'>
 export type NoteRevisionDto = Schema<'NoteRevisionDto'>
 export type NoteTransactionAck = Schema<'NoteTransactionAckDto'>
@@ -98,6 +100,20 @@ export const notesApi = {
    */
   async restoreTrash(noteId: string) {
     return (await apiFetch<NoteDto>(`/v1/notes/${id(noteId)}/restore`, { method: 'POST' })).data
+  },
+  /**
+   * Permanently deletes one trashed note asynchronously (`DELETE /v1/notes/trash/{id}`).
+   * The note vanishes from Trash immediately while physical cleanup runs in the background.
+   */
+  async purgeTrashNote(noteId: string) {
+    return (await apiFetch<PurgeTrashResult>(`/v1/notes/trash/${id(noteId)}`, { method: 'DELETE' })).data
+  },
+  /**
+   * Permanently deletes selected trashed notes (`{ noteIds }`) or empties Trash (`{ all: true }`)
+   * asynchronously (`POST /v1/notes/trash/purge`).
+   */
+  async purgeTrash(body: PurgeTrashInput) {
+    return (await apiFetch<PurgeTrashResult>('/v1/notes/trash/purge', { method: 'POST', body })).data
   },
   /** Notes others shared with the caller, newest first (`GET /v1/notes/shared-with-me`). */
   async sharedWithMe(params: { cursor?: string | null; limit?: number } = {}, signal?: AbortSignal) {
