@@ -36,6 +36,18 @@ const paths: Record<string, ReactNode> = {
   zoomSelection: <><circle cx="12" cy="12" r="3" /><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></>,
   page: <><path d="M7 3h8l4 4v14H7z" /><path d="M15 3v4h4" /></>,
   download: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M4 16v4h16v-4" /></>,
+  // The style panel's choices.
+  style: <><path d="M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 005-5c0-4-4-7.2-9-7.2z" /><circle cx="7.5" cy="11" r="1" /><circle cx="10.5" cy="7" r="1" /><circle cx="15" cy="8" r="1" /></>,
+  'fill-solid': <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none" />,
+  'fill-hatch': <><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M5 13l8-8M5 19L19 5M11 19l8-8" /></>,
+  'fill-crosshatch': <><rect x="5" y="5" width="14" height="14" rx="2" /><path d="M5 13l8-8M5 19L19 5M11 19l8-8M11 5l8 8M5 5l14 14M5 11l8 8" /></>,
+  'dash-solid': <path d="M4 12h16" />,
+  'dash-dashed': <path d="M4 12h4M10 12h4M16 12h4" />,
+  'dash-dotted': <path d="M4 12h.01M8 12h.01M12 12h.01M16 12h.01M20 12h.01" strokeWidth="2.6" />,
+  'nib-pen': <path d="M4 17c3-5 5 2 8-3s5 1 8-4" />,
+  'nib-marker': <path d="M4 17c3-5 5 2 8-3s5 1 8-4" strokeWidth="3.6" />,
+  'nib-pencil': <path d="M4 17c3-5 5 2 8-3s5 1 8-4" strokeDasharray="1.4 1.6" />,
+  rail: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M15 4v16" /></>,
 }
 
 /** A tool or action icon by its SDK id; nothing for an id it does not know (a host's own tool). */

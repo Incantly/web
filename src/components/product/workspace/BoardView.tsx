@@ -6,9 +6,11 @@ import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import { useBoardControls } from '@/hooks/use-board-controls'
 import { useBoardEditor } from '@/hooks/use-board-editor'
+import { useBoardStyle } from '@/hooks/use-board-style'
 import { useBoards } from '@/hooks/use-boards'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
+import { BoardStylePanel } from './BoardStylePanel'
 import { BoardToolIcon } from './BoardToolIcon'
 import { BoardToolbar } from './BoardToolbar'
 import { PAGE_SIZES, PAPERS, ZOOM_ACTIONS } from './boardToolbarModel'
@@ -82,6 +84,7 @@ function settingsItems(controls: BoardControls, notebook: boolean, open: { renam
 export function BoardRoute({ boardId }: { boardId: string }) {
   const { mountOn, ...editor } = useBoardEditor(boardId)
   const controls = useBoardControls(editor.instance)
+  const style = useBoardStyle(editor.instance)
   const { boards, updateBoard, trashBoard } = useBoards()
   const { spaces } = useSpaces()
   const { navigate } = useNavigation()
@@ -134,6 +137,8 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {board && !editor.loadError && !editor.mountError ? <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 [&>*]:pointer-events-none [&>*>*]:pointer-events-auto"><BoardToolbar controls={controls} pages={notebook} /></div>
+      {/* The right side, under the toolbar: the style panel. */}
+      {controls.ready ? <div className="pointer-events-none absolute bottom-2 right-2 top-[4.25rem] z-10 flex items-start gap-2 sm:right-3"><BoardStylePanel style={style} /></div> : null}
     </div> : null}
 
     {board ? <MoveDialog key={`${moveOpen}-${board.spaceId}`} open={moveOpen} onClose={() => setMoveOpen(false)} board={board} /> : null}
