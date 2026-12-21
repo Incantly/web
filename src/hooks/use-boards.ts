@@ -1,6 +1,6 @@
 'use client'
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
@@ -39,6 +39,15 @@ export const BoardsContext = createFeatureContext<BoardsValue>('Boards')
 
 const byUpdated = (a: BoardSummaryDto, b: BoardSummaryDto) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
 
+/** Puts a changed or new board into the cached active list, newest edited first. */
+export function upsertBoardSummary(client: QueryClient, userId: string, board: BoardSummaryDto) {
+  client.setQueryData<BoardSummaryDto[]>(boardsKey(userId, 'ACTIVE'), (items) => {
+    if (!items) return items
+    const next = items.some((item) => item.id === board.id) ? items.map((item) => (item.id === board.id ? board : item)) : [board, ...items]
+    return next.sort(byUpdated)
+  })
+}
+
 /** `/v1/boards`: the boards list, the Trash list and the actions on them. Runs once, in `BoardsProvider`. */
 export function useBoardsState(): BoardsValue {
   const user = useCurrentUser()
@@ -63,14 +72,7 @@ export function useBoardsState(): BoardsValue {
     client.invalidateQueries({ queryKey: ['spaces', user.id] }),
   ]), [client, user.id])
 
-  /** Puts a changed board in the active list right away, so the title or Space shows before the refetch. */
-  const upsert = useCallback((board: BoardSummaryDto) => {
-    client.setQueryData<BoardSummaryDto[]>(boardsKey(user.id, 'ACTIVE'), (items) => {
-      if (!items) return items
-      const next = items.some((item) => item.id === board.id) ? items.map((item) => (item.id === board.id ? board : item)) : [board, ...items]
-      return next.sort(byUpdated)
-    })
-  }, [client, user.id])
+  const upsert = useCallback((board: BoardSummaryDto) => upsertBoardSummary(client, user.id, board), [client, user.id])
 
   const create = useMutation({
     mutationFn: ({ kind, spaceId, key }: { kind: BoardRecord['kind']; spaceId: string | null; key: string }) => boardsApi.create({ kind: apiKind(kind), spaceId }, key),
