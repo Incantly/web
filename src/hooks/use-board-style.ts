@@ -7,6 +7,10 @@ import { styleSections, styleTitle, styleVisible, type StyleSection } from '@/co
 export type BoardStyleControls = {
   /** True when the chosen tool or the selection has a style to change. */
   visible: boolean
+  /** What the style is for: `pen`, `highlighter`, `shape`, `selection` or `none`. */
+  target: string
+  /** The stroke colour in use, when there is one (the folded toolbar tints its icon with it). */
+  color: string | null
   /** The collapsed button's label ("Pen style", "Selection style"). */
   title: string
   sections: StyleSection[]
@@ -40,6 +44,8 @@ export function useBoardStyle(board: Board | null): BoardStyleControls {
   const sections = useMemo(() => (board && style ? styleSections(style, board.palette) : []), [board, style])
   return {
     visible: styleVisible(style),
+    target: style?.target ?? 'none',
+    color: style && !style.mixed.includes('color') ? style.values.color ?? null : null,
     title: style ? styleTitle(style) : 'Style',
     sections,
     defaultColor: board?.palette.stroke[0] ?? '',

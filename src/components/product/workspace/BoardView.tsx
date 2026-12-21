@@ -12,16 +12,15 @@ import { useBoards } from '@/hooks/use-boards'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
 import { BoardPageRail } from './BoardPageRail'
-import { BoardStylePanel } from './BoardStylePanel'
 import { BoardToolIcon } from './BoardToolIcon'
-import { BoardToolbar } from './BoardToolbar'
+import { BoardToolbarDock } from './BoardToolbar'
 import { PAGE_SIZES, PAPERS, ZOOM_ACTIONS } from './boardToolbarModel'
 import { railTiles } from './boardPageRailModel'
-import { boardLabel, boardSettings, KIND_NOUN, type BoardRecord } from './boardModel'
+import { boardBackTarget, boardLabel, boardSettings, KIND_NOUN, type BoardRecord } from './boardModel'
 import { TitleInput } from './NoteView'
 import { confirmTargetReducer } from './trashModel'
 import { Select } from './Select'
-import { ConnectionBanner, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
+import { ConnectionBanner, TopBarTrailing } from './WorkspaceChrome'
 import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, PageFrame, SpaceGlyph, TopBar, buttonPrimary, buttonSecondary, inputClass, labelClass, type ActionMenuItem } from './ui'
 
 /** Moves a board into a Space, or out of every Space. */
@@ -112,7 +111,11 @@ export function BoardRoute({ boardId }: { boardId: string }) {
 
   return <>
     <TopBar banner={<ConnectionBanner />}>
-      <TopBarLeading />
+      {/* Focus mode hides the sidebar; this is the way out: the board's Space, else Home. */}
+      <button type="button" onClick={() => navigate(boardBackTarget(board?.spaceId))} aria-label={space ? `Back to ${space.name}` : 'Back to Home'} title={space ? `Back to ${space.name}` : 'Back to Home'}
+        className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-foreground hover:bg-surface">
+        <AppIcon name="chevron" className="size-5 rotate-180" /><span className="hidden sm:inline">{space ? 'Back' : 'Home'}</span>
+      </button>
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5">
         {space ? <><button type="button" onClick={() => navigate(`space:${space.id}`)} className="flex min-h-11 max-w-[40%] shrink items-center gap-1.5 rounded-lg px-1.5 text-sm text-muted hover:bg-surface hover:text-foreground"><SpaceGlyph icon={space.icon} size="sm" /><span className="truncate">{space.name}</span></button><span aria-hidden="true" className="text-subtle">/</span></> : null}
         {board ? <TitleInput key={boardId} title={title} disabled={false} label={`${board.kind === 'notebook' ? 'Notebook' : 'Whiteboard'} title`} onRename={(next) => void updateBoard(boardId, { title: next.trim() }).catch(() => {})} /> : null}
@@ -147,11 +150,7 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {/* The board fills what is left of the content box; its toolbar floats over the top of it. The board sizes itself to the mount element. */}
     {board && !editor.loadError && !editor.mountError ? <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 [&>*]:pointer-events-none [&>*>*]:pointer-events-auto"><BoardToolbar controls={controls} /></div>
-      {/* The right side, under the toolbar: the style panel. */}
-      {controls.ready ? <div className="pointer-events-none absolute bottom-2 right-2 top-[4.25rem] z-10 flex items-start gap-2 sm:right-3">
-        <BoardStylePanel style={style} />
-      </div> : null}
+      {controls.ready ? <BoardToolbarDock key={board.kind} kind={board.kind} board={editor.instance} controls={controls} style={style} /> : null}
       {/* Bottom left: a notebook's pages, kept small and out of the way of the drawing. */}
       {controls.ready && notebook ? <div className="pointer-events-none absolute bottom-2 left-2 top-[4.25rem] z-10 flex items-end sm:bottom-3 sm:left-3">
         <BoardPageRail tiles={tiles} actions={{

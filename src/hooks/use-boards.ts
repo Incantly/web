@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useCallback, useMemo, useState } from 'react'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
-import { apiKind, toBoardRecord, toTrashBoardRecord, type BoardRecord, type TrashBoardRecord } from '@/components/product/workspace/boardModel'
+import { apiKind, boardBackTarget, toBoardRecord, toTrashBoardRecord, type BoardRecord, type TrashBoardRecord } from '@/components/product/workspace/boardModel'
 import { readAllPages } from '@/components/product/workspace/useSpaces'
 import type { ListStatus } from '@/components/product/workspace/views'
 import { useNavigation } from '@/hooks/use-navigation'
@@ -101,7 +101,7 @@ export function useBoardsState(): BoardsValue {
     await boardsApi.trash(boardId)
     client.setQueryData<BoardSummaryDto[]>(boardsKey(user.id, 'ACTIVE'), (items) => items?.filter((item) => item.id !== boardId))
     void refresh()
-    if (activeBoardId === boardId) navigate(spaceId ? `space:${spaceId}` : 'home')
+    if (activeBoardId === boardId) navigate(boardBackTarget(spaceId))
   }, [active.data, client, user.id, refresh, activeBoardId, navigate])
 
   const act = useCallback(async (boardId: string, run: () => Promise<unknown>) => {
