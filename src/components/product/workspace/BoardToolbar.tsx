@@ -7,15 +7,18 @@ import type { ToolLike } from './boardToolbarModel'
 import { AppIcon } from '../AppIcon'
 import { ActionMenu } from './ui'
 
-/** One glossy key: lit glass at rest, the dark ink key while it is the chosen tool. */
+/** One flat key on the glossy bar: just the icon at rest, a soft tinted square while it is the chosen tool. */
 export const boardKey = (pressed: boolean, display = 'grid') =>
-  `gloss-btn ${pressed ? 'gloss-btn--ink' : 'gloss-btn--light text-foreground'} ${display} size-11 shrink-0 place-items-center rounded-xl disabled:cursor-not-allowed disabled:opacity-45`
+  `relative ${display} size-11 shrink-0 place-items-center rounded-lg transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-40 ${pressed ? 'bg-button/15 text-button' : 'text-foreground hover:bg-foreground/[0.06]'}`
 
 function ToolButton({ tool, controls }: { tool: ToolLike; controls: BoardControls }) {
   const pressed = controls.tool === tool.id
+  // The one-letter shortcut, shown small in the corner (a plain letter only; mod keys stay in the tooltip).
+  const key = /^[a-z]$/i.test(controls.keyOf(tool.id) ?? '') ? controls.keyOf(tool.id) : null
   return <button type="button" aria-pressed={pressed} aria-label={tool.label} title={controls.hint(tool.id, tool.label)}
     onClick={(event) => controls.setTool(tool.id, event.detail > 0)} className={boardKey(pressed)}>
     <BoardToolIcon id={tool.id} className="size-5" />
+    {key ? <span aria-hidden="true" className="absolute bottom-0.5 right-1 text-[0.6rem] font-medium uppercase leading-none text-subtle">{key}</span> : null}
   </button>
 }
 
