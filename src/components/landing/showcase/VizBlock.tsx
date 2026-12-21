@@ -67,7 +67,7 @@ export function VizBlock({ kind, state, update, onVisualize, prompt }: { kind: V
   if (state.phase === 'idle') {
     return <div className="mt-6 flex flex-col gap-3 rounded-xl border border-dashed border-default bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
       <p className="m-0 flex items-start gap-2 text-sm text-muted"><AppIcon name="sparkles" className="mt-0.5 size-4 shrink-0 text-foreground" />{prompt}</p>
-      <button type="button" onClick={onVisualize} data-demo="visualize" className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-button px-4 text-sm font-medium text-inverse hover:bg-button-hover">
+      <button type="button" onClick={onVisualize} data-demo="visualize" className="gloss-btn gloss-btn--fill inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-button px-4 text-sm font-medium text-inverse hover:bg-button-hover">
         <AppIcon name="sparkles" className="size-4" />Visualize
       </button>
     </div>

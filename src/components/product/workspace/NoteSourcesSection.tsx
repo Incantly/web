@@ -9,6 +9,7 @@ import { PickerDialog } from './dialogs'
 import { sourceKindMeta, type SourceRecord } from './model'
 import { StatusChip, buttonQuiet, buttonSecondary, iconButton } from './ui'
 import { useNoteBindings, useNoteSourceChoices } from '@/hooks/use-note-bindings'
+import { Select } from '@/components/product/workspace/Select'
 
 const selectClass = 'mt-1 min-h-11 w-full rounded-lg border border-default bg-surface px-2 text-sm text-foreground disabled:cursor-not-allowed disabled:opacity-60'
 
@@ -73,14 +74,14 @@ function BindingRow({ binding, saving, onChange, onRemove }: { binding: ContextB
     </div>
     {generated ? <p className="text-xs text-muted">This note was made from this source.</p> : <div className="grid grid-cols-2 gap-2">
       <label className="min-w-0 text-xs text-muted">Use
-        <select value={binding.type} disabled={saving} onChange={(event) => onChange({ type: event.target.value as BindingUsage })} className={selectClass}>
+        <Select value={binding.type} disabled={saving} onChange={(event) => onChange({ type: event.target.value as BindingUsage })} className={selectClass}>
           {bindingUsages.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </Select>
       </label>
       <label className="min-w-0 text-xs text-muted">Version
-        <select value={binding.revisionPolicy} disabled={saving} onChange={(event) => onChange({ revisionPolicy: event.target.value as RevisionPolicy })} className={selectClass}>
+        <Select value={binding.revisionPolicy} disabled={saving} onChange={(event) => onChange({ revisionPolicy: event.target.value as RevisionPolicy })} className={selectClass}>
           {revisionPolicies.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </Select>
       </label>
     </div>}
     {notice ? <p className={`flex flex-wrap items-center gap-x-2 text-xs ${notice.tone === 'warning' ? 'text-danger' : 'text-muted'}`}>

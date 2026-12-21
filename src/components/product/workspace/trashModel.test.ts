@@ -39,3 +39,26 @@ describe('delete confirmation copy', () => {
     expect(deleteNoteTitle('')).toBe('Delete “this note”?')
   })
 })
+
+import { confirmTargetReducer, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle } from './trashModel'
+
+describe('leaveSharedNoteTitle and confirmTargetReducer', () => {
+  it('formats shared-note removal confirmation copy', () => {
+    expect(leaveSharedNoteTitle('Lab 2')).toBe('Remove “Lab 2”?')
+    expect(leaveSharedNoteTitle('')).toBe('Remove “this note”?')
+    expect(LEAVE_SHARED_NOTE_COPY.confirmLabel).toBe('Remove note')
+  })
+
+  it('guards in-flight submissions against CANCEL', () => {
+    const opened = confirmTargetReducer<string>({ phase: 'idle' }, { type: 'OPEN', target: 'note_1' })
+    expect(opened).toEqual({ phase: 'confirming', target: 'note_1' })
+
+    const cancelled = confirmTargetReducer(opened, { type: 'CANCEL' })
+    expect(cancelled).toEqual({ phase: 'idle' })
+
+    const submitting = confirmTargetReducer(opened, { type: 'SUBMIT' })
+    expect(submitting).toEqual({ phase: 'submitting', target: 'note_1' })
+    expect(confirmTargetReducer(submitting, { type: 'CANCEL' })).toEqual(submitting)
+    expect(confirmTargetReducer(submitting, { type: 'DONE' })).toEqual({ phase: 'idle' })
+  })
+})

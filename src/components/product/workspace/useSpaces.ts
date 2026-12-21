@@ -1,6 +1,7 @@
 'use client'
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { SpaceCover } from './glassArtModel'
 import { useMemo } from 'react'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { spacesApi, type CreateSpace, type SpaceDto, type UpdateSpace, type UpdateSpaceSource } from '../../../lib/api/spaces'
@@ -112,18 +113,20 @@ export function useSpaceActions(userId: string) {
 }
 
 /** One key per "Create Space" attempt; a retry of the same request reuses it inside apiFetch. */
-export function createSpaceVariables(draft: { name: string; description: string; icon: string }) {
+export function createSpaceVariables(draft: { name: string; description: string; icon: string; cover?: SpaceCover }) {
   const body: CreateSpace = { name: draft.name.trim() }
   if (draft.description.trim()) body.description = draft.description.trim()
   if (draft.icon.trim()) body.icon = draft.icon.trim()
+  if (draft.cover) body.cover = draft.cover
   return { body, key: newIdempotencyKey() }
 }
 
 /** PATCH body: unchanged fields are left out; a cleared description or icon is sent as '' to clear it. */
-export function updateSpaceBody(initial: { name: string; description: string | null; icon: string | null }, draft: { name: string; description: string; icon: string }): UpdateSpace {
+export function updateSpaceBody(initial: { name: string; description: string | null; icon: string | null; cover?: SpaceCover | null }, draft: { name: string; description: string; icon: string; cover?: SpaceCover }): UpdateSpace {
   const body: UpdateSpace = {}
   if (draft.name.trim() !== initial.name) body.name = draft.name.trim()
   if (draft.description.trim() !== (initial.description ?? '')) body.description = draft.description.trim()
   if (draft.icon.trim() !== (initial.icon ?? '')) body.icon = draft.icon.trim()
+  if (draft.cover && draft.cover !== initial.cover) body.cover = draft.cover
   return body
 }

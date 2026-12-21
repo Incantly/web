@@ -8,7 +8,7 @@ import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceShortcuts } from '@/hooks/use-workspace-shortcuts'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
-import { ArtifactView, ArtifactsView } from './workspace/ArtifactViews'
+import { ArtifactView } from './workspace/ArtifactViews'
 import { DeckView } from './workspace/FlashcardViews'
 import { LessonPlanView } from './workspace/LessonPlanViews'
 import { RoadmapView } from './workspace/RoadmapViews'
@@ -20,7 +20,7 @@ import { QuizView } from './workspace/QuizViews'
 import { SharedLinkRoute } from './workspace/SharedLinkView'
 import { showsSharedLink } from './workspace/sharedLinkModel'
 import { SpaceView, SpacesView } from './workspace/SpaceViews'
-import { SharedWithMeView, TrashView } from './workspace/TrashViews'
+import { SharedWithMeView, TrashRedirect } from './workspace/TrashViews'
 import { useAbandonedUploadCleanup } from './workspace/useAssets'
 import { EmptyState, PageFrame, TopBar, buttonSecondary } from './workspace/ui'
 import { HomeView, NotesView } from './workspace/views'
@@ -64,7 +64,7 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
     <div className="min-w-0 flex-1 p-2 lg:pl-0">
       {/* overflow-clip (not hidden) on small screens keeps the rounded corners without making this a
           scroll container, so the top bar can stick while the page scrolls. */}
-      <section className="relative min-h-[calc(100svh-1rem)] overflow-clip overscroll-none rounded-[1.15rem] border border-default bg-raised lg:h-[calc(100svh-1rem)] lg:min-h-0 lg:overflow-y-auto" aria-label="Workspace content">
+      <section className="relative flex min-h-[calc(100svh-1rem)] flex-col overflow-clip overscroll-none rounded-[1.15rem] border border-default bg-raised lg:h-[calc(100svh-1rem)] lg:min-h-0 lg:overflow-y-auto" aria-label="Workspace content">
         {/* A note draws its own top bar (title, sync state, note actions). A share link
             renders the same way: the normal workspace around a read-only note. */}
         {activeNoteId ? <NoteRoute key={activeNoteId} noteId={activeNoteId} /> : linkView ? <SharedLinkRoute key={sharedToken} token={sharedToken} /> : <><PageTopBar /><Page /></>}
@@ -86,7 +86,7 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
 function PageTopBar() {
   const { view } = useNavigation()
   const { activeSpace } = useSpaces()
-  const label = view === 'spaces' ? 'Spaces' : view === 'library' ? 'Library' : view === 'notes' ? 'Notes' : view === 'shared' ? 'Shared with me' : view === 'invitations' ? 'Invitations' : view === 'trash' ? 'Trash' : view === 'artifacts' ? 'Study artifacts' : view.startsWith('quiz:') ? 'Quiz' : view.startsWith('deck:') ? 'Flashcards' : view.startsWith('guide:') ? 'Study guide' : view.startsWith('roadmap:') ? 'Roadmap' : view.startsWith('lesson:') ? 'Lesson plan' : view.startsWith('artifact:') ? 'Study artifacts' : activeSpace ? activeSpace.name : null
+  const label = view === 'spaces' ? 'Spaces' : view === 'library' ? 'Library' : view === 'notes' ? 'Notes' : view === 'shared' ? 'Shared with me' : view === 'invitations' ? 'Invitations' : view === 'trash' ? 'Trash' : view.startsWith('quiz:') ? 'Quiz' : view.startsWith('deck:') ? 'Flashcards' : view.startsWith('guide:') ? 'Study guide' : view.startsWith('roadmap:') ? 'Roadmap' : view.startsWith('lesson:') ? 'Lesson plan' : view.startsWith('artifact:') ? 'Study artifacts' : activeSpace ? activeSpace.name : null
   return <TopBar banner={<ConnectionBanner />}>
     <TopBarLeading />
     {label ? <span className="min-w-0 truncate px-1 text-sm text-muted">{label}</span> : null}
@@ -104,8 +104,7 @@ function Page() {
   if (view === 'invitations') return <InvitationsView />
   if (view === 'spaces') return <SpacesView />
   if (view === 'library') return <LibraryView />
-  if (view === 'trash') return <TrashView />
-  if (view === 'artifacts') return <ArtifactsView />
+  if (view === 'trash') return <TrashRedirect />
   if (view.startsWith('quiz:')) return <QuizView key={view} quizId={view.slice(5)} />
   if (view.startsWith('deck:')) return <DeckView key={view} deckId={view.slice(5)} />
   if (view.startsWith('guide:')) return <StudyGuideView key={view} guideId={view.slice(6)} />

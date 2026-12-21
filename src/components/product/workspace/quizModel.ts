@@ -1,4 +1,5 @@
 import type { AttemptDto, AttemptResultDto, AttemptSummaryDto, QuizAnswerInput, QuizOptionDto, QuizQuestionDto, ResultCitationDto, ResultQuestionDto } from '../../../lib/api/quiz'
+import type { ChipCitation } from './sourceChipModel'
 
 /** How long the taker waits after the last keystroke before saving answers. */
 export const QUIZ_SAVE_DEBOUNCE_MS = 1500
@@ -269,4 +270,77 @@ export function timeLeftCopy(deadlineAt: string | null, now: number): string | n
   if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m left`
   if (minutes >= 1) return `${minutes}m ${String(seconds).padStart(2, '0')}s left`
   return `${seconds}s left`
+}
+
+/** The A/B/C… badge for an option position. */
+export function optionLetter(index: number): string {
+  return String.fromCharCode(65 + (index % 26))
+}
+
+export type SegmentState = 'answered' | 'current' | 'open'
+
+/** One progress segment: the current question wins over answered, so you can see where you are. */
+export function segmentState(question: QuizQuestionDto, answer: DraftAnswer, index: number, current: number): SegmentState {
+  if (index === current) return 'current'
+  return isAnswered(question, answer) ? 'answered' : 'open'
+}
+
+/** Keeps the question index inside the attempt. */
+export function clampIndex(index: number, total: number): number {
+  if (total <= 0) return 0
+  return Math.min(Math.max(Math.trunc(index) || 0, 0), total - 1)
+}
+
+/**
+ * Which option a key picks on a choice question: 1–9 by position, A–D by letter.
+ * True/false has two rows, so 1/2, A/B, T and F all work. Returns null for any other key.
+ */
+export function optionIndexForKey(key: string, optionCount: number, type: QuizQuestionDto['type']): number | null {
+  let index = -1
+  if (/^[1-9]$/.test(key)) index = Number(key) - 1
+  else if (/^[a-dA-D]$/.test(key)) index = key.toLowerCase().charCodeAt(0) - 97
+  else if (type === 'TRUE_FALSE' && /^[tT]$/.test(key)) index = 0
+  else if (type === 'TRUE_FALSE' && /^[fF]$/.test(key)) index = 1
+  return index >= 0 && index < optionCount ? index : null
+}
+
+/** True when the question is answered by picking option rows (so the keyboard picks apply). */
+export function isChoiceType(type: QuizQuestionDto['type']): boolean {
+  return type === 'SINGLE_CHOICE' || type === 'TRUE_FALSE' || type === 'MULTIPLE_SELECT'
+}
+
+export type ResultOptionRow = { id: string; text: string; letter: string; yours: boolean; correct: boolean }
+
+function idList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : typeof value === 'string' ? [value] : []
+}
+
+/** The option rows of a choice result, marking yours and the correct one(s). */
+export function resultOptionRows(question: ResultQuestionDto): ResultOptionRow[] {
+  if (question.type === 'TRUE_FALSE') {
+    return [{ id: 'true', text: 'True', value: true }, { id: 'false', text: 'False', value: false }].map((row, index) => ({
+      id: row.id, text: row.text, letter: optionLetter(index), yours: question.yourAnswer === row.value, correct: question.correctAnswer === row.value,
+    }))
+  }
+  const yours = new Set(idList(question.yourAnswer))
+  const correct = new Set(idList(question.correctAnswer))
+  return (question.options ?? []).map((option, index) => ({ id: option.id, text: option.text, letter: optionLetter(index), yours: yours.has(option.id), correct: correct.has(option.id) }))
+}
+
+/** Share of points earned, 0 to 1, from the server's own score. */
+export function scoreRatio(result: Pick<AttemptResultDto, 'score' | 'maxScore'>): number {
+  return result.maxScore > 0 ? Math.min(Math.max(result.score / result.maxScore, 0), 1) : 0
+}
+
+/** A result citation in the shape the shared SourceChip reads. */
+export function citationToChip(citation: ResultCitationDto): ChipCitation {
+  return {
+    title: citation.title,
+    kind: citation.kind,
+    page: citation.page,
+    startMs: citation.startMs,
+    headingPath: citation.headingPath,
+    sourceId: citation.sourceId,
+    noteId: citation.noteId,
+  }
 }

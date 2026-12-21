@@ -5,10 +5,8 @@ import { useNavigation } from '@/hooks/use-navigation'
 import {
   useArtifactDetail,
   useArtifactGenerate,
-  useArtifactsList,
   type ArtifactDetailValue,
   type ArtifactGenerateValue,
-  type ArtifactTypeFilter,
 } from '@/hooks/use-artifacts'
 import type { ArtifactStatus, VersionContent } from '../../../lib/api/artifacts'
 import { apiErrorMessage } from '../../../lib/api/errors'
@@ -31,7 +29,8 @@ import {
 import { formatPromptDisplay, readNumber, readText } from './quizModel'
 import { formatClozePlainText } from './flashcardModel'
 import { updatedLabel } from './SpaceViews'
-import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, Tabs, buttonDanger, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonDanger, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 function OfflineNotice({ copy }: { copy: string }) {
   return <div role="status" className="mt-6 flex items-center gap-2 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">
@@ -53,68 +52,6 @@ function ArtifactStatusChip({ status }: { status: ArtifactStatus }) {
   </span>
 }
 
-const TYPE_FILTERS: { id: ArtifactTypeFilter; label: string }[] = [
-  { id: 'ALL', label: 'All' },
-  { id: 'QUIZ', label: 'Quizzes' },
-  { id: 'FLASHCARD_DECK', label: 'Decks' },
-  { id: 'STUDY_GUIDE', label: 'Guides' },
-  { id: 'ROADMAP', label: 'Roadmaps' },
-  { id: 'LESSON_PLAN', label: 'Lessons' },
-]
-
-/** The study artifacts list: filter by type, open one, or create any artifact. */
-export function ArtifactsView() {
-  const { online, typeFilter, setTypeFilter, includeArchived, setIncludeArchived, items, listStatus } = useArtifactsList()
-  const { navigate } = useNavigation()
-  return <PageFrame>
-    <PageHeading title="Study artifacts" subtitle="Everything generated from your material — quizzes, flashcards, study guides, roadmaps, and lesson plans."
-      actions={<span className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => navigate('artifact:new')} className={buttonPrimary}><AppIcon name="plus" className="size-4" />Quiz</button>
-        <button type="button" onClick={() => navigate('deck:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Deck</button>
-        <button type="button" onClick={() => navigate('guide:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Guide</button>
-        <button type="button" onClick={() => navigate('roadmap:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Roadmap</button>
-        <button type="button" onClick={() => navigate('lesson:new')} className={buttonSecondary}><AppIcon name="plus" className="size-4" />Lesson</button>
-      </span>} />
-    {!online ? <OfflineNotice copy="You’re offline. Your quizzes and decks are listed when you reconnect." /> : null}
-    <div className="mt-8">
-      <Tabs tabs={TYPE_FILTERS} value={typeFilter} onChange={setTypeFilter} label="Filter by type" />
-      <label className="mt-3 flex min-h-11 w-fit cursor-pointer items-center gap-3 rounded-xl px-2 py-2">
-        <input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.target.checked)} className="size-5 shrink-0 accent-button" />
-        <span className="text-sm text-muted">Show archived</span>
-      </label>
-    </div>
-    <div className="mt-4">
-      {listStatus.loading ? <ListSkeleton rows={6} label="Loading quizzes and decks" />
-        : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
-        : items.length ? <>
-          <ul className="divide-y divide-default border-y border-default">
-            {items.map((artifact) => <li key={artifact.id}>
-              <button type="button" onClick={() => navigate(`artifact:${artifact.id}`)} className="flex min-h-[4.25rem] w-full min-w-0 items-center gap-3 py-3 text-left">
-                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
-                  <AppIcon name={artifact.type === 'QUIZ' ? 'edit' : artifact.type === 'FLASHCARD_DECK' ? 'card' : 'document'} className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-foreground">{artifact.title}</span>
-                  <span className="mt-0.5 block truncate text-xs text-muted">{artifactTypeCopy(artifact.type)} · Updated {updatedLabel(Date.parse(artifact.updatedAt) || 0)}</span>
-                </span>
-                <ArtifactStatusChip status={artifact.status} />
-                <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
-              </button>
-            </li>)}
-          </ul>
-          {listStatus.hasMore ? <div className="mt-4 flex justify-center">
-            <button type="button" onClick={listStatus.loadMore} disabled={listStatus.loadingMore} className={buttonSecondary}>{listStatus.loadingMore ? 'Loading…' : 'Load more'}</button>
-          </div> : null}
-        </>
-        : <EmptyState icon="card" title={typeFilter === 'ALL' ? 'No quizzes or decks yet' : typeFilter === 'QUIZ' ? 'No quizzes yet' : 'No decks yet'}
-          body={typeFilter === 'FLASHCARD_DECK' ? 'Decks you generate appear here. Make one from your material to start reviewing.' : 'Make a quiz from your material — it takes about a minute.'}
-          action={typeFilter === 'FLASHCARD_DECK'
-            ? <button type="button" onClick={() => navigate('deck:new')} className={buttonPrimary}>New deck</button>
-            : <button type="button" onClick={() => navigate('artifact:new')} className={buttonPrimary}>New quiz</button>} />}
-    </div>
-  </PageFrame>
-}
-
 /** The artifact screen: the new-quiz form at `?artifact=new`, otherwise the artifact detail. */
 export function ArtifactView({ artifactId }: { artifactId: string }) {
   if (artifactId === 'new') return <ArtifactGenerateScreen />
@@ -125,17 +62,17 @@ function ArtifactDetailScreen({ artifactId }: { artifactId: string }) {
   const value = useArtifactDetail(artifactId)
   const { online, artifact, artifactStatus, backToList } = value
   if (artifactStatus.loading) return <PageFrame>
-    <PageHeading title="Quiz or deck" actions={<button type="button" onClick={backToList} className={buttonSecondary}>All quizzes & decks</button>} />
+    <PageHeading title="Quiz or deck" actions={<button type="button" onClick={backToList} className={buttonSecondary}>Back</button>} />
     <div className="mt-8"><ListSkeleton rows={3} label="Loading quiz or deck" /></div>
   </PageFrame>
   if (artifactStatus.error || !artifact) return <PageFrame>
-    <PageHeading title="Quiz or deck" actions={<button type="button" onClick={backToList} className={buttonSecondary}>All quizzes & decks</button>} />
+    <PageHeading title="Quiz or deck" actions={<button type="button" onClick={backToList} className={buttonSecondary}>Back</button>} />
     <div className="mt-8"><ErrorState message={apiErrorMessage(artifactStatus.error)} onRetry={artifactStatus.retry} /></div>
   </PageFrame>
   return <PageFrame>
     <PageHeading title={artifact.title} subtitle={`${artifactTypeCopy(artifact.type)} · Updated ${updatedLabel(Date.parse(artifact.updatedAt) || 0)}`}
       actions={<span className="flex flex-wrap items-center gap-2"><ArtifactStatusChip status={artifact.status} />
-        <button type="button" onClick={backToList} className={buttonSecondary}>All quizzes & decks</button></span>} />
+        <button type="button" onClick={backToList} className={buttonSecondary}>Back</button></span>} />
     {!online ? <OfflineNotice copy="You’re offline. Versions and actions are available when you reconnect." /> : null}
     <DetailActions value={value} />
     <RegenSection value={value} />
@@ -351,7 +288,7 @@ function ArtifactGenerateScreen() {
   if (generation) return <QuizGenerationProgressScreen value={value} />
   return <PageFrame>
     <PageHeading title="New quiz" subtitle="Pick what the questions cover, tune the options, and we’ll write the quiz."
-      actions={<button type="button" onClick={() => navigate('artifacts')} className={buttonSecondary}>All quizzes & decks</button>} />
+      actions={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Back</button>} />
     {!online ? <OfflineNotice copy="You’re offline. Reconnect to make a quiz." /> : null}
     <QuizGenerateForm value={value} />
   </PageFrame>
@@ -368,7 +305,7 @@ function QuizGenerationProgressScreen({ value }: { value: ArtifactGenerateValue 
     <PageHeading title="Making your quiz" subtitle={`Questions are written in batches from ${scopeCopy}. This page follows along on its own.`}
       actions={<span className="flex flex-wrap gap-2">
         <button type="button" onClick={backToForm} className={buttonSecondary}>Back to options</button>
-        <button type="button" onClick={() => navigate('artifacts')} className={buttonQuiet}>All quizzes & decks</button>
+        <button type="button" onClick={() => navigate('home')} className={buttonQuiet}>Back</button>
       </span>} />
     {!online ? <OfflineNotice copy="You’re offline. The quiz keeps generating; progress resumes when you reconnect." /> : null}
     <div className="mt-8">
@@ -383,7 +320,7 @@ function QuizGenerationProgressScreen({ value }: { value: ArtifactGenerateValue 
             <button type="button" onClick={backToForm} className={buttonSecondary}>Change what it covers</button>
           </div>
         </div>
-        : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} onRetry={() => void retryGenerate()} />
+        : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} />
         : <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[1.15rem] border border-default bg-raised p-5">
           <span className="flex min-w-0 items-center gap-3">
             <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-muted"><AppIcon name="sparkles" className="size-5" /></span>
@@ -429,15 +366,15 @@ function QuizGenerateForm({ value }: { value: ArtifactGenerateValue }) {
         </div>
         <div className="mt-4">
           {scope.kind === 'NOTE' ? (noteOptions.length ? <><label htmlFor="quiz-note" className={labelClass}>Note</label>
-            <select id="quiz-note" value={scope.noteId} onChange={(event) => setNoteId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+            <Select id="quiz-note" value={scope.noteId} onChange={(event) => setNoteId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
               <option value="">Choose a note…</option>
               {noteOptions.map((note) => <option key={note.id} value={note.id}>{note.title}</option>)}
-            </select></> : <EmptyState icon="document" title="No notes yet" body="Write a note first, then make a quiz from it." />)
+            </Select></> : <EmptyState icon="document" title="No notes yet" body="Write a note first, then make a quiz from it." />)
             : scope.kind === 'SPACE' ? (spaceOptions.length ? <><label htmlFor="quiz-space" className={labelClass}>Space</label>
-              <select id="quiz-space" value={scope.spaceId} onChange={(event) => setSpaceId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+              <Select id="quiz-space" value={scope.spaceId} onChange={(event) => setSpaceId(event.target.value)} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
                 <option value="">Choose a Space…</option>
                 {spaceOptions.map((space) => <option key={space.id} value={space.id}>{space.name}</option>)}
-              </select></> : <EmptyState icon="space" title="No active Spaces" body="Make a Space first, or cover everything instead." />)
+              </Select></> : <EmptyState icon="space" title="No active Spaces" body="Make a Space first, or cover everything instead." />)
             : scope.kind === 'SELECTED_SOURCES' ? (sourceOptions.length ? <fieldset>
               <legend className={labelClass}>Sources ({scope.sourceIds.length} picked)</legend>
               <ul className="mt-2 grid gap-1">
@@ -458,9 +395,9 @@ function QuizGenerateForm({ value }: { value: ArtifactGenerateValue }) {
         <div><label htmlFor="quiz-topic" className={labelClass}>Topic focus (optional)</label>
           <input id="quiz-topic" type="text" value={preferences.topic} onChange={(event) => setPreferences({ topic: event.target.value })} placeholder="e.g. B-tree page splits" className={inputClass} /></div>
         <div><label htmlFor="quiz-difficulty" className={labelClass}>Difficulty</label>
-          <select id="quiz-difficulty" value={preferences.difficulty} onChange={(event) => setPreferences({ difficulty: event.target.value as ArtifactGenerateValue['preferences']['difficulty'] })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
+          <Select id="quiz-difficulty" value={preferences.difficulty} onChange={(event) => setPreferences({ difficulty: event.target.value as ArtifactGenerateValue['preferences']['difficulty'] })} className="min-h-11 w-full rounded-xl border border-default bg-surface px-3 text-base text-foreground">
             <option value="MIXED">Mixed</option><option value="EASY">Easy</option><option value="MEDIUM">Medium</option><option value="HARD">Hard</option>
-          </select></div>
+          </Select></div>
         <div><label htmlFor="quiz-count" className={labelClass}>Questions ({QUIZ_ITEM_COUNT_MIN}–{QUIZ_ITEM_COUNT_MAX})</label>
           <input id="quiz-count" type="number" min={QUIZ_ITEM_COUNT_MIN} max={QUIZ_ITEM_COUNT_MAX} value={preferences.itemCount}
             onChange={(event) => setPreferences({ itemCount: Number(event.target.value) })} className={inputClass} /></div>

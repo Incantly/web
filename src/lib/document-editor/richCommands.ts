@@ -149,5 +149,20 @@ export const documentRichCommands = {
   insertCanvas: (editor: Editor, canvasId: string, caption?: string): boolean => editor.chain().focus().insertContent({
     type: 'canvasEmbed', attrs: { canvasId, caption: caption ?? null, display: 'card' },
   }).run(),
+  insertFigure: (
+    editor: Editor,
+    options: { figureId: string; sdkVersion?: string; title?: string | null; caption?: string | null },
+  ): boolean => editor.chain().focus().insertContent([
+    {
+      type: 'incantlyFigure',
+      attrs: {
+        figureId: options.figureId,
+        sdkVersion: options.sdkVersion ?? '0.1.0',
+        concept: options.title ?? null,
+        description: options.caption ?? null,
+      },
+    },
+    paragraph(),
+  ]).run(),
   insertPageBreak: (editor: Editor): boolean => editor.chain().focus().insertContent({ type: 'pageBreak' }).run(),
 }

@@ -1,6 +1,7 @@
 'use client'
 
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { artifactSpaceId } from '@/components/product/assistant/studyCardModel'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
 import { useCurrentUser } from '@/components/product/SessionGate'
@@ -14,7 +15,6 @@ import {
   ARTIFACT_GENERATION_POLL_MS,
   ARTIFACT_REGEN_MAX,
   DEFAULT_QUIZ_PREFERENCES,
-  artifactListCursor,
   artifactOpenView,
   artifactScopeSelectionError,
   buildArtifactScope,
@@ -35,7 +35,6 @@ import {
   streamArtifactGeneration,
   type Artifact,
   type ArtifactGeneration,
-  type ArtifactType,
   type ArtifactVersion,
   type GenerationScope,
   type QuizPreferencesInput,
@@ -45,13 +44,11 @@ import {
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import { confirmActionMachine, useMachine } from '@/lib/state-machine'
 
-export const artifactsListKey = (userId: string, typeFilter: ArtifactTypeFilter, includeArchived: boolean) => ['artifacts-list', userId, typeFilter, includeArchived] as const
 export const artifactKey = (userId: string, artifactId: string) => ['artifact', userId, artifactId] as const
 export const artifactVersionsKey = (userId: string, artifactId: string) => ['artifact-versions', userId, artifactId] as const
 export const artifactVersionKey = (userId: string, artifactId: string, versionId: string) => ['artifact-version', userId, artifactId, versionId] as const
 export const artifactGenerationKey = (userId: string, jobId: string) => ['artifact-generation', userId, jobId] as const
 
-export type ArtifactTypeFilter = 'ALL' | ArtifactType
 
 /** A quiz generation or question replacement being followed, so leaving the screen does not lose it. Memory only. */
 export type PendingArtifactGeneration = { jobId: string; artifactId: string; mode: 'CREATE' | 'REGENERATE' }
@@ -214,52 +211,6 @@ function useFollowedGeneration(pending: PendingArtifactGeneration | null): Follo
   }, [generation, query, cancel, cancelling, cancelError, clearCancelError])
 }
 
-export type ArtifactsListValue = {
-  online: boolean
-  typeFilter: ArtifactTypeFilter
-  setTypeFilter: (filter: ArtifactTypeFilter) => void
-  includeArchived: boolean
-  setIncludeArchived: (include: boolean) => void
-  items: Artifact[]
-  listStatus: ListStatus
-}
-
-/** The quizzes-and-decks list: type filter, archived toggle, and cursor paging. The view only draws this state. */
-export function useArtifactsList(): ArtifactsListValue {
-  const user = useCurrentUser()
-  const { online } = useArtifacts()
-  const [typeFilter, setTypeFilter] = useState<ArtifactTypeFilter>('ALL')
-  const [includeArchived, setIncludeArchived] = useState(false)
-  const query = useInfiniteQuery({
-    queryKey: artifactsListKey(user.id, typeFilter, includeArchived),
-    queryFn: ({ signal, pageParam }) => artifactsApi.list({
-      ...(typeFilter === 'ALL' ? {} : { type: typeFilter }),
-      ...(includeArchived ? { includeArchived: true } : {}),
-      ...(pageParam ? { cursor: pageParam } : {}),
-    }, signal),
-    initialPageParam: '',
-    getNextPageParam: (last) => artifactListCursor(last) ?? undefined,
-    meta: { silentErrors: true },
-  })
-  const items = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.items), [query.data])
-  return useMemo<ArtifactsListValue>(() => ({
-    online,
-    typeFilter,
-    setTypeFilter,
-    includeArchived,
-    setIncludeArchived,
-    items,
-    listStatus: {
-      loading: query.isPending,
-      error: query.isError ? query.error : null,
-      retry: () => void query.refetch(),
-      hasMore: query.hasNextPage,
-      loadMore: () => void query.fetchNextPage(),
-      loadingMore: query.isFetchingNextPage,
-    },
-  }), [online, typeFilter, includeArchived, items, query])
-}
-
 export type ArtifactDetailValue = {
   online: boolean
   artifact: Artifact | null
@@ -309,7 +260,7 @@ export type ArtifactDetailValue = {
 export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const { navigate } = useNavigation()
+  const { openStudy } = useNavigation()
   const { online, pending, trackGeneration, clearGeneration } = useArtifacts()
 
   const artifactQuery = useQuery({
@@ -426,14 +377,14 @@ export function useArtifactDetail(artifactId: string): ArtifactDetailValue {
       if (pending?.artifactId === artifactId) clearGeneration()
       void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
       deleteMachine.dispatch({ type: 'SUCCEED' })
-      navigate('artifacts')
+      openStudy(artifactSpaceId(artifact, null))
     } catch (failure) {
       if (!run.isCurrent()) return
       deleteMachine.dispatch({ type: 'FAIL', error: failure })
     }
-  }, [deleteMachine, artifactId, user.id, pending, clearGeneration, client, navigate])
+  }, [deleteMachine, artifactId, user.id, pending, clearGeneration, client, openStudy, artifact])
 
-  const backToList = useCallback(() => navigate('artifacts'), [navigate])
+  const backToList = useCallback(() => openStudy(artifactSpaceId(artifact, null)), [openStudy, artifact])
 
   return useMemo<ArtifactDetailValue>(() => ({
     online,

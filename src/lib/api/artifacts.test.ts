@@ -92,6 +92,23 @@ describe('artifactsApi.list / get / versions / version', () => {
     expect(page.items).toHaveLength(1)
   })
 
+  it('lists one Space’s artifacts with the spaceId filter', async () => {
+    replies.push(json(200, { items: [artifact] }))
+    await artifactsApi.list({ spaceId: 'sp 1' })
+    expect(fetchMock.mock.calls[0][0]).toBe('/v1/artifacts?spaceId=sp+1')
+  })
+
+  it('moves an artifact to another Space, or out of any Space', async () => {
+    replies.push(json(200, { ...artifact, spaceId: 'sp_2' }), json(200, { ...artifact, spaceId: null }))
+    const moved = await artifactsApi.update('art_1', { spaceId: 'sp_2' })
+    expect(fetchMock.mock.calls[0][0]).toBe('/v1/artifacts/art_1')
+    expect(initOf(0).method).toBe('PATCH')
+    expect(JSON.parse(String(initOf(0).body))).toEqual({ spaceId: 'sp_2' })
+    expect(moved.spaceId).toBe('sp_2')
+    await artifactsApi.update('art_1', { spaceId: null })
+    expect(JSON.parse(String(initOf(1).body))).toEqual({ spaceId: null })
+  })
+
   it('lists the default page with no query string', async () => {
     replies.push(json(200, { items: [] }))
     await artifactsApi.list()

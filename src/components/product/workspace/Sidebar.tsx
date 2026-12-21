@@ -37,17 +37,16 @@ function Foldable({ open, children }: { open: boolean; children: ReactNode }) {
 }
 
 /**
- * A list section ("Spaces", "My Library"). Its name opens the section's page; `+` creates a new item;
- * the chevron folds the list. Collapsed, the rail shows just the icon, which opens the page.
+ * A list section ("Spaces", "My Library"). Its name opens the section's page (new items come from
+ * the New button); the chevron folds the list. Collapsed, the rail shows just the icon, which opens the page.
  */
-function Section({ id, icon, title, addLabel, collapsed, open, onToggle, onOverview, onAdd, active, children }: { id: string; icon: IconName; title: string; addLabel: string; collapsed: boolean; open: boolean; onToggle: () => void; onOverview: () => void; onAdd: () => void; active: boolean; children: ReactNode }) {
+function Section({ id, icon, title, collapsed, open, onToggle, onOverview, active, children }: { id: string; icon: IconName; title: string; collapsed: boolean; open: boolean; onToggle: () => void; onOverview: () => void; active: boolean; children: ReactNode }) {
   const action = 'grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-foreground'
   return <div className="mt-4">
     {collapsed
       ? <RailItem icon={icon} label={title} collapsed active={active} onClick={onOverview} />
       : <div className="flex items-center">
         <RailItem icon={icon} label={title} collapsed={false} active={active} onClick={onOverview} className="flex-1" />
-        <button type="button" onClick={onAdd} className={action} aria-label={addLabel} title={addLabel}><AppIcon name="plus" className="size-4" /></button>
         <button type="button" onClick={onToggle} className={action} aria-expanded={open} aria-controls={id} aria-label={open ? `Hide ${title}` : `Show ${title}`}>
           <AppIcon name="chevron" className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
         </button>
@@ -88,7 +87,7 @@ function NewMenu({ collapsed, onSelect }: { collapsed: boolean; onSelect: (actio
       <AppIcon name="plus" className="size-[1.125rem] shrink-0" />
       <Label collapsed={collapsed}>New</Label>
     </button>
-    {open ? <ul role="menu" aria-label="Create" className="absolute left-0 top-full z-40 mt-1 w-[15.5rem] rounded-xl border border-default bg-raised p-1 shadow-lg">
+    {open ? <ul role="menu" aria-label="Create" className="absolute left-0 top-full z-40 mt-1 w-[15.5rem] rounded-xl gloss-panel p-1">
       {items.map((item) => <li key={item.action} role="none">
         <button type="button" role="menuitem" disabled={!item.available} onClick={() => { setOpen(false); onSelect(item.action) }}
           className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm text-foreground transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:text-subtle disabled:hover:bg-transparent">
@@ -132,22 +131,20 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       <RailItem icon="document" label="All notes" collapsed={collapsed} active={view === 'notes'} onClick={() => navigate('notes')}>{notes.length ? <span className={`shrink-0 text-xs text-subtle ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>{notes.length}</span> : null}</RailItem>
       <RailItem icon="share" label="Shared with me" collapsed={collapsed} active={view === 'shared'} onClick={() => navigate('shared')} />
       <RailItem icon="inbox" label="Invitations" collapsed={collapsed} active={view === 'invitations'} onClick={() => navigate('invitations')} />
-      <RailItem icon="card" label="Quizzes & decks" collapsed={collapsed} active={view === 'artifacts' || view.startsWith('artifact:') || view.startsWith('quiz:') || view.startsWith('deck:')} onClick={() => navigate('artifacts')} />
-      <RailItem icon="trash" label="Trash" collapsed={collapsed} active={view === 'trash'} onClick={() => navigate('trash')} />
     </nav>
 
-    <Section id="sidebar-spaces" icon="space" title="Spaces" addLabel="New Space" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} onAdd={() => onNew('space')} active={view === 'spaces'}>
+    <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'}>
       {activeSpaces.slice(0, LIST_LIMIT).map((space) => <SpaceRow key={space.id} space={space} active={view === `space:${space.id}`} onOpen={() => navigate(`space:${space.id}`)} onLinkSource={onLinkSource} />)}
       {activeSpaces.length > LIST_LIMIT ? <RailItem icon="more" label={`${activeSpaces.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('spaces')} /> : null}
     </Section>
 
-    <Section id="sidebar-library" icon="library" title="My Library" addLabel="Add to Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} onAdd={() => onNew('source')} active={view === 'library'}>
+    <Section id="sidebar-library" icon="library" title="My Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} active={view === 'library'}>
       {librarySources.slice(0, LIST_LIMIT).map((source) => <RailItem key={source.id} icon={sourceKindMeta(source.kind).icon} label={source.title} collapsed={false} active={false} onClick={() => onOpenSource(source.id)}
         extra={onLinkSource && source.status !== 'ARCHIVED' ? { ...sourceDragProps(source.id, source.title), title: 'Drag onto a Space to add it there' } : undefined} className={onLinkSource ? 'cursor-grab active:cursor-grabbing' : ''} />)}
       {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label={`${librarySources.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('library')} /> : null}
     </Section>
 
-    <div className="mt-auto border-t border-default pt-2">
+    <div className="mt-auto pt-2">
       {plan?.onUpgrade ? <button type="button" onClick={plan.onUpgrade} title={collapsed ? 'Upgrade' : undefined} aria-label={collapsed ? 'Upgrade your plan' : undefined}
         className={`mb-1.5 flex min-h-11 items-center gap-2 overflow-hidden whitespace-nowrap rounded-[0.625rem] bg-button px-[0.6875rem] text-sm font-semibold text-inverse transition-[width,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-button-hover focus-visible:bg-button-hover motion-reduce:transition-none ${collapsed ? 'w-10' : 'w-full justify-center'}`}>
         <AppIcon name="sparkles" className="size-[1.125rem] shrink-0" /><span className={`${fade} ${collapsed ? 'sr-only' : ''}`}>Upgrade</span>

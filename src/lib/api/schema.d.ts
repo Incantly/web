@@ -1241,7 +1241,11 @@ export interface paths {
         delete: operations["ArtifactsController_remove"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Move an artifact to another Space
+         * @description Hand-added until the schema is regenerated. Owner only; `spaceId` must be one of the owner's ACTIVE Spaces, or null to take the artifact out of its Space. Another user's artifact or Space is 404.
+         */
+        patch: operations["ArtifactsController_update"];
         trace?: never;
     };
     "/v1/artifacts/{artifactId}/versions": {
@@ -5218,7 +5222,7 @@ export interface components {
              * @description Treat unknown types as progress and keep following; new types are added over time.
              * @enum {string}
              */
-            type: "ACCEPTED" | "STEP_STARTED" | "STEP_COMPLETED" | "WAITING_TURN" | "DEFERRED" | "CHILDREN_STARTED" | "CHILDREN_FINISHED" | "APPROVAL_REQUESTED" | "APPROVED" | "REJECTED" | "APPROVAL_EXPIRED" | "TOOL_WAITING" | "TOOL_RESUMED" | "COMPLETED" | "FAILED" | "CANCELED" | "EXPIRED" | "TOOL_STARTED" | "TOOL_FINISHED";
+            type: "ACCEPTED" | "STEP_STARTED" | "STEP_COMPLETED" | "WAITING_TURN" | "DEFERRED" | "CHILDREN_STARTED" | "CHILDREN_FINISHED" | "APPROVAL_REQUESTED" | "APPROVED" | "REJECTED" | "APPROVAL_EXPIRED" | "TOOL_WAITING" | "TOOL_RESUMED" | "COMPLETED" | "FAILED" | "CANCELED" | "EXPIRED" | "TOOL_STARTED" | "TOOL_FINISHED" | "ARTIFACT_CREATED";
             /**
              * @description Small details only (step number, reason code, retry time, counts); never text, URLs, or IDs from your content. Safe to show to the job owner and to log. TOOL_STARTED: {step, callId, tool, effect}. TOOL_FINISHED: {step, callId, tool, effect, outcome, reason?, …counts}. `callId` pairs the two; `effect` is read | propose | write | external; `outcome` is ok | refused | failed; `reason` is a code when the outcome is not ok. Counts by tool (outcome ok): read_note_blocks {blocks, totalBlocks}; knowledge_search {evidence, sufficiency}; library_overview {files, totalFiles, processing}; read_pages {evidence, truncated}; propose_note_edits {changes}; web_search {results}; read_web_page {chars}; web_task {sources}. Show an unknown tool as a generic "Working…". Hidden tools (the final answer tools submit_answer and submit_questions) never emit events.
              * @example {
@@ -5517,6 +5521,10 @@ export interface components {
             createdAt: string;
             completedAt?: Record<string, never> | null;
         };
+        UpdateArtifactDto: {
+            /** @description The Space to keep it in, or null for none. Must be your own ACTIVE Space. */
+            spaceId: string | null;
+        };
         GenerationAcceptedDto: {
             created: boolean;
             generation: components["schemas"]["GenerationDto"];
@@ -5545,7 +5553,7 @@ export interface components {
             title: string;
             /** @enum {string} */
             status: "GENERATING" | "READY" | "FAILED" | "ARCHIVED";
-            spaceId?: Record<string, never> | null;
+            spaceId?: string | null;
             sourceNoteId?: Record<string, never> | null;
             currentVersion?: components["schemas"]["VersionDto"] | null;
             latestGeneration?: components["schemas"]["LatestGenerationDto"] | null;
@@ -5554,6 +5562,11 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             archivedAt?: Record<string, never> | null;
+        };
+        /** Hand-added until the schema is regenerated: `PATCH /v1/artifacts/{artifactId}` body. */
+        UpdateArtifactDto: {
+            /** @description One of the owner's ACTIVE Spaces, or null for no Space. */
+            spaceId: string | null;
         };
         ArtifactListDto: {
             items: components["schemas"]["ArtifactDto"][];
@@ -5861,12 +5874,19 @@ export interface components {
             description?: string;
             /** @example 🧬 */
             icon?: string;
+            /**
+             * @description Folder cover art. Omit to pick one from the id.
+             * @enum {string}
+             */
+            cover?: "aurora" | "ember" | "dusk" | "glacier" | "verdant" | "clear";
         };
         SpaceDto: {
             id: string;
             name: string;
             description: string | null;
             icon: string | null;
+            /** @enum {string|null} */
+            cover: "aurora" | "ember" | "dusk" | "glacier" | "verdant" | "clear" | null;
             homeNoteId: string | null;
             /** @enum {string} */
             status: "ACTIVE" | "ARCHIVED" | "DELETED";
@@ -5889,6 +5909,11 @@ export interface components {
             description?: string;
             /** @description An empty string clears the icon. */
             icon?: string;
+            /**
+             * @description Folder cover art. An empty string clears it.
+             * @enum {string}
+             */
+            cover?: "aurora" | "ember" | "dusk" | "glacier" | "verdant" | "clear" | "";
         };
         SpaceNoteDto: {
             id: string;
@@ -5896,6 +5921,8 @@ export interface components {
             /** @enum {string} */
             status: "ACTIVE" | "ARCHIVED";
             currentRevisionNumber: number;
+            /** Format: date-time */
+            createdAt?: string;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -10830,6 +10857,42 @@ export interface operations {
             };
         };
     };
+    ArtifactsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateArtifactDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDto"];
+                };
+            };
+            /** @description ARTIFACT_NOT_FOUND or SPACE_NOT_FOUND (another user's artifact or Space, or a Space that is not ACTIVE). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                    };
+                };
+            };
+        };
+    };
     ArtifactsController_remove: {
         parameters: {
             query?: never;
@@ -11116,6 +11179,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ArtifactsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artifactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateArtifactDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDto"];
+                };
+            };
+            /** @description INVALID_RESOURCE_ID. Body/query validation failures return a 400 with a message list. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "INVALID_RESOURCE_ID";
+                    };
+                };
+            };
+            /** @description SESSION_REQUIRED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "SESSION_REQUIRED";
+                    };
+                };
+            };
+            /** @description INVALID_REQUEST_ORIGIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "INVALID_REQUEST_ORIGIN";
+                    };
+                };
+            };
+            /** @description ARTIFACT_NOT_FOUND, SPACE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        code: "ARTIFACT_NOT_FOUND" | "SPACE_NOT_FOUND";
+                    };
+                };
             };
         };
     };

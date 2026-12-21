@@ -1,6 +1,7 @@
 import type { FieldsetHTMLAttributes } from 'react'
 import type { HeaderFooterContent, HeaderFooterFieldType, PageHeaderFooterVariants, PageSetup } from '@incantly/canvas-core/document'
 import { normalizePageSetup } from '@incantly/canvas-core/document'
+import { Select } from '@/components/product/workspace/Select'
 
 export interface PageSettingsProps extends Omit<FieldsetHTMLAttributes<HTMLFieldSetElement>, 'onChange'> {
   value: PageSetup
@@ -18,9 +19,9 @@ export function PageSettings({ value, onChange, disabled, className, ...props }:
   }
   const margin = (side: keyof PageSetup['margins'], next: number) => update({ margins: { ...value.margins, [side]: next } })
   return <fieldset {...props} className={['incantly-page-settings', className].filter(Boolean).join(' ')} disabled={disabled} aria-label={props['aria-label'] ?? 'Page settings'}>
-    <label>Mode<select value={value.mode} onChange={(event) => update({ mode: event.target.value as PageSetup['mode'] })}><option value="continuous">Continuous</option><option value="paginated">Paginated</option></select></label>
-    <label>Paper<select value={value.size} onChange={(event) => update({ size: event.target.value as PageSetup['size'] })}><option value="a4">A4</option><option value="letter">Letter</option><option value="legal">Legal</option><option value="custom">Custom</option></select></label>
-    <label>Orientation<select value={value.orientation} onChange={(event) => update({ orientation: event.target.value as PageSetup['orientation'] })}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></label>
+    <label>Mode<Select value={value.mode} onChange={(event) => update({ mode: event.target.value as PageSetup['mode'] })}><option value="continuous">Continuous</option><option value="paginated">Paginated</option></Select></label>
+    <label>Paper<Select value={value.size} onChange={(event) => update({ size: event.target.value as PageSetup['size'] })}><option value="a4">A4</option><option value="letter">Letter</option><option value="legal">Legal</option><option value="custom">Custom</option></Select></label>
+    <label>Orientation<Select value={value.orientation} onChange={(event) => update({ orientation: event.target.value as PageSetup['orientation'] })}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></Select></label>
     {value.size === 'custom' && <><label>Width (pt)<input type="number" min="72" value={value.width ?? 612} onChange={(event) => update({ width: event.currentTarget.valueAsNumber })} /></label><label>Height (pt)<input type="number" min="72" value={value.height ?? 792} onChange={(event) => update({ height: event.currentTarget.valueAsNumber })} /></label></>}
     {(['top', 'right', 'bottom', 'left'] as const).map((side) => <label key={side}>{side} margin (pt)<input type="number" min="0" value={value.margins[side]} onChange={(event) => margin(side, event.currentTarget.valueAsNumber)} /></label>)}
     <label>Header distance (pt)<input type="number" min="0" value={value.headerDistance ?? 36} onChange={(event) => update({ headerDistance: event.currentTarget.valueAsNumber })} /></label>

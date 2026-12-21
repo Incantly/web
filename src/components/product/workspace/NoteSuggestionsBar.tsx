@@ -21,7 +21,7 @@ export function NoteSuggestionsBar({ review }: { review: Review }) {
     <div role="region" aria-label="Suggested changes"
       onPointerEnter={() => review.hold(true)} onPointerLeave={() => review.hold(false)}
       onFocus={() => review.hold(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) review.hold(false) }}
-      className="pointer-events-auto flex w-full max-w-[46rem] flex-col gap-1 rounded-2xl border border-default bg-raised p-1.5 shadow-lg">
+      className="pointer-events-auto flex w-full max-w-[46rem] flex-col gap-1 rounded-2xl gloss-panel p-1.5">
       {notice ? <p role="status" className={`flex items-start gap-2 px-2.5 pt-1.5 text-sm leading-6 ${notice.tone === 'warning' ? 'text-danger' : 'text-muted'}`}>
         <AppIcon name={notice.tone === 'warning' ? 'alert' : 'checkCircle'} className="mt-1 size-4 shrink-0" />
         <span className="min-w-0 flex-1">{notice.text}</span>

@@ -5,10 +5,10 @@ import { stageLabel } from './sourceStatus'
 import { AppIcon, type IconName } from '../AppIcon'
 import type { SourceStatus } from './model'
 
-export const buttonPrimary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-button px-4 text-sm font-semibold text-inverse transition-colors hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60'
-export const buttonSecondary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-default bg-canvas px-4 text-sm font-semibold text-foreground transition-colors hover:border-strong hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60'
+export const buttonPrimary = 'gloss-btn gloss-btn--fill inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-button px-4 text-sm font-semibold text-inverse hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60'
+export const buttonSecondary = 'gloss-btn gloss-btn--light inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-60'
 export const buttonQuiet = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:bg-surface hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60'
-export const buttonDanger = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-danger px-4 text-sm font-semibold text-inverse transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60'
+export const buttonDanger = 'gloss-btn gloss-btn--fill inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-danger px-4 text-sm font-semibold text-inverse disabled:cursor-not-allowed disabled:opacity-60'
 export const iconButton = 'grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-foreground'
 // Text fields swap the global focus outline for a softer ring that follows their rounded corners.
 export const inputClass = 'mt-1.5 min-h-11 w-full rounded-xl border border-default bg-surface px-3.5 text-base text-foreground transition-[border-color,box-shadow] placeholder:text-subtle focus-visible:border-button focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-button/15 motion-reduce:transition-none'
@@ -150,7 +150,7 @@ export function Dialog({ open, onClose, title, description, children, footer, va
 
   return <dialog ref={ref} aria-labelledby={titleId} onClose={(event) => { if (event.target === event.currentTarget) onClose() }} onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
     onClick={(event) => { if (event.target === ref.current) onClose() }}
-    className={`${shape} border border-default bg-raised p-0 text-foreground shadow-xl backdrop:bg-foreground/30 open:flex open:flex-col`}>
+    className={`${shape} gloss-panel p-0 text-foreground open:flex open:flex-col open:gloss-pop`}>
     {bare ? <><h2 id={titleId} className="sr-only">{title}</h2>{children}</> : <>
     <header className="flex items-start justify-between gap-3 border-b border-default px-5 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
       <div className="min-w-0">
@@ -184,7 +184,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
     onChange(next)
     refs.current[next]?.focus()
   }
-  return <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-default">
+  return <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto">
     {tabs.map((tab) => {
       const selected = tab.id === value
       return <button key={tab.id} ref={(node) => { refs.current[tab.id] = node }} type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1} onClick={() => onChange(tab.id)} onKeyDown={onKey}
@@ -192,6 +192,38 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
         {tab.label}{tab.count !== undefined ? <span className="text-xs text-subtle">{tab.count}</span> : null}
       </button>
     })}
+  </div>
+}
+
+/**
+ * A primary button with a small arrow half on its right end that opens more ways to do the same
+ * thing (e.g. "New note" ▾ "Add existing note"). The menu is the glossy panel used everywhere.
+ */
+export function SplitButton({ label, icon, onClick, menuLabel, items }: { label: string; icon?: IconName; onClick: () => void; menuLabel: string; items: { label: string; icon?: IconName; onSelect: () => void; disabled?: boolean }[] }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const onPointer = (event: PointerEvent) => { if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false }
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape' && ref.current?.open) { ref.current.open = false; ref.current.querySelector('summary')?.focus() } }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
+  }, [])
+  const half = 'gloss-btn gloss-btn--fill inline-flex min-h-11 items-center justify-center bg-button text-sm font-semibold text-inverse hover:bg-button-hover'
+  return <div className="relative inline-flex">
+    <button type="button" onClick={onClick} className={`${half} gap-2 rounded-l-xl rounded-r-none pl-4 pr-3.5`}>{icon ? <AppIcon name={icon} className="size-4" /> : null}{label}</button>
+    <details ref={ref} className="group">
+      <summary aria-label={menuLabel} className={`${half} w-10 cursor-pointer list-none rounded-l-none rounded-r-xl border-l border-inverse/25 [&::-webkit-details-marker]:hidden`}>
+        <AppIcon name="chevron" className="size-4 rotate-90 transition-transform group-open:-rotate-90" />
+      </summary>
+      <ul className="gloss-panel gloss-pop absolute right-0 top-full z-30 mt-1.5 w-56 max-w-[calc(100vw-1rem)] rounded-2xl p-1.5">
+        {items.map((item) => <li key={item.label}>
+          <button type="button" disabled={item.disabled} onClick={() => { if (ref.current) ref.current.open = false; item.onSelect() }}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-sm text-foreground transition-colors hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50">
+            {item.icon ? <AppIcon name={item.icon} className="size-4 shrink-0" /> : null}<span className="min-w-0 flex-1 truncate">{item.label}</span>
+          </button>
+        </li>)}
+      </ul>
+    </details>
   </div>
 }
 
@@ -218,10 +250,10 @@ export function ActionMenu({ label, items, align = 'right' }: { label: string; i
   }, [])
   return <details ref={ref} onToggle={onToggle} className="group relative">
     <summary aria-label={label} className={`${iconButton} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}><AppIcon name="more" className="size-5" /></summary>
-    <ul style={shift ? { translate: `${shift}px 0` } : undefined} className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full z-30 mt-1 w-56 max-w-[calc(100vw-1rem)] rounded-xl border border-default bg-raised p-1 shadow-lg`}>
+    <ul style={shift ? { translate: `${shift}px 0` } : undefined} className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} top-full z-30 mt-1 w-56 max-w-[calc(100vw-1rem)] rounded-2xl gloss-panel gloss-pop p-1.5`}>
       {items.map((item) => <li key={item.label}>
         <button type="button" disabled={item.disabled} onClick={() => { if (ref.current) ref.current.open = false; item.onSelect() }}
-          className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50 ${item.destructive ? 'text-danger' : 'text-foreground'}`}>
+          className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-sm transition-colors hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50 ${item.destructive ? 'text-danger' : 'text-foreground'}`}>
           {item.icon ? <AppIcon name={item.icon} className="size-4 shrink-0" /> : null}
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
           {item.hint ? <span className="shrink-0 text-xs text-subtle">{item.hint}</span> : null}

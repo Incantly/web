@@ -5,7 +5,9 @@ export type AiScope = Schema<'AiScopeDto'>
 /** What web search looks for, when `webSearch` is true: the web, research papers, or both per step. `both` is live on the backend but missing from the committed schema copy; widened here until the types are regenerated (§1.2). */
 export type AiWebScope = Schema<'AiRequestDto'>['webScope'] | 'both'
 /** `clarified`, `webSearch`, and `webScope` have server defaults (the generated schema marks them required). */
-export type AiRequest = Omit<Schema<'AiRequestDto'>, 'clarified' | 'webSearch' | 'webScope'> & { clarified?: boolean; webSearch?: boolean; webScope?: AiWebScope }
+/** The study tool the learner picked with a chip; NOTE scope only. Live on the backend, missing from the committed schema copy. */
+export type AiStudyTool = 'ROADMAP' | 'FLASHCARDS'
+export type AiRequest = Omit<Schema<'AiRequestDto'>, 'clarified' | 'webSearch' | 'webScope'> & { clarified?: boolean; webSearch?: boolean; webScope?: AiWebScope; studyTool?: AiStudyTool }
 /** Text selected in the note editor: block IDs and UTF-16 offsets, never the text itself. */
 export type NoteSelection = Schema<'NoteSelectionDto'>
 export type SelectionRange = Schema<'SelectionRangeDto'>
@@ -96,7 +98,7 @@ const STREAM_EVENT_TYPES = [
   'ACCEPTED', 'STEP_STARTED', 'STEP_COMPLETED', 'WAITING_TURN', 'DEFERRED', 'CHILDREN_STARTED', 'CHILDREN_FINISHED',
   'APPROVAL_REQUESTED', 'APPROVED', 'REJECTED', 'APPROVAL_EXPIRED', 'TOOL_WAITING', 'TOOL_RESUMED',
   'CLARIFICATION_REQUESTED', 'CLARIFIED', 'CLARIFICATION_EXPIRED',
-  'TOOL_STARTED', 'TOOL_FINISHED', 'COMPLETED', 'FAILED', 'CANCELED', 'EXPIRED',
+  'TOOL_STARTED', 'TOOL_FINISHED', 'ARTIFACT_CREATED', 'COMPLETED', 'FAILED', 'CANCELED', 'EXPIRED',
 ] as const satisfies readonly AiJobEvent['type'][]
 
 /**

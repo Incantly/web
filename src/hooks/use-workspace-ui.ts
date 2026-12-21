@@ -49,7 +49,10 @@ export type WorkspaceUIValue = {
   closeSearch: () => void
   toggleSearch: () => void
   settingsOpen: boolean
-  openSettings: () => void
+  /** Opens Settings, on `section` when given (e.g. 'trash'). */
+  openSettings: (section?: string) => void
+  /** The section Settings should show when it opens; null keeps the last one. */
+  settingsSection: string | null
   closeSettings: () => void
   /** The Plans dialog (upgrade, switch or downgrade without leaving the workspace). Opening it closes Settings. */
   plansOpen: boolean
@@ -77,6 +80,7 @@ export function useWorkspaceUIState(panels: ReturnType<typeof useSidePanelHost>)
   const peekTimer = useRef<number | undefined>(undefined)
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsSection, setSettingsSection] = useState<string | null>(null)
   const [plansOpen, setPlansOpen] = useState(false)
   const [dialog, setDialog] = useState<FormDialog>(null)
   const [importRequest, setImportRequest] = useState<ImportRequest>(null)
@@ -139,7 +143,8 @@ export function useWorkspaceUIState(panels: ReturnType<typeof useSidePanelHost>)
     closeSearch: () => setSearchOpen(false),
     toggleSearch: () => { setMobileOpen(false); setSearchOpen((current) => !current) },
     settingsOpen,
-    openSettings: () => { setMobileOpen(false); setSettingsOpen(true) },
+    openSettings: (section?: string) => { setMobileOpen(false); setSettingsSection(typeof section === 'string' ? section : null); setSettingsOpen(true) },
+    settingsSection,
     closeSettings: () => setSettingsOpen(false),
     plansOpen,
     openPlans: () => { setMobileOpen(false); setSettingsOpen(false); setPlansOpen(true) },
@@ -151,7 +156,7 @@ export function useWorkspaceUIState(panels: ReturnType<typeof useSidePanelHost>)
     openImport: (request) => { setMobileOpen(false); setImportRequest(request) },
     closeImport: () => setImportRequest(null),
     inbox: { items: inboxItems, dismiss: (id) => setInboxItems((current) => current.filter((item) => item.id !== id)) },
-  }), [mobileOpen, railCollapsed, railPeek, panels.open, panels.setSlot, panelWidth, setPanelWidth, contentMin, roomy, toggleRail, schedulePeek, assistantOpen, assistantPrompt, searchOpen, settingsOpen, plansOpen, dialog, importRequest, inboxItems])
+  }), [mobileOpen, railCollapsed, railPeek, panels.open, panels.setSlot, panelWidth, setPanelWidth, contentMin, roomy, toggleRail, schedulePeek, assistantOpen, assistantPrompt, searchOpen, settingsOpen, settingsSection, plansOpen, dialog, importRequest, inboxItems])
 }
 
 /** Workspace chrome: sidebar, rail, docked panels, dialogs, ⌘K search, inbox. Must be used inside `WorkspaceProviders`. */

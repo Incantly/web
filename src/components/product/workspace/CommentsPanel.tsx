@@ -93,7 +93,7 @@ function CommentBox({ noteId, threadId, label, placeholder, submitLabel }: {
         className="min-h-11 w-full resize-y rounded-xl border border-default bg-surface px-3.5 py-2.5 text-sm leading-6 text-foreground transition-[border-color,box-shadow] placeholder:text-subtle focus-visible:border-button focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-button/15 motion-reduce:transition-none"
       />
       {composer.menu.open ? <div id={`${threadId ?? 'new'}-mention-menu`} role="listbox" aria-label="Mention someone"
-        className="absolute inset-x-0 top-full z-10 mt-1 max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-default bg-raised py-1 shadow-lg">
+        className="absolute inset-x-0 top-full z-10 mt-1 max-h-56 overflow-y-auto overscroll-contain rounded-xl gloss-panel py-1">
         {composer.menu.loading && composer.menu.items.length === 0
           ? <p role="status" className="px-3.5 py-2.5 text-sm text-muted">Searching…</p>
           : composer.menu.items.map((suggestion, index) => <button

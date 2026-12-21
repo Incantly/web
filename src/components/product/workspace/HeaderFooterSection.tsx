@@ -5,6 +5,7 @@ import type { HeaderFooterState } from '@/hooks/use-header-footer'
 import { HeaderFooterTextEditor } from '@/lib/document-editor/components/HeaderFooterTextEditor'
 import type { NumberStyle } from './headerFooterModel'
 import { Tabs, inputClass, labelClass } from './ui'
+import { Select } from '@/components/product/workspace/Select'
 
 export function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
   return <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-foreground has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
@@ -50,9 +51,9 @@ export function HeaderFooterSection({ state }: { state: HeaderFooterState }) {
     <Slot kind="footer" state={state} />
     <div>
       <label htmlFor={styleId} className={labelClass}>Page number style</label>
-      <select id={styleId} disabled={!state.ready} value={state.numberStyle} onChange={(event) => state.setNumberStyle(event.target.value as NumberStyle)} className={inputClass}>
+      <Select id={styleId} disabled={!state.ready} value={state.numberStyle} onChange={(event) => state.setNumberStyle(event.target.value as NumberStyle)} className={inputClass}>
         {state.numberStyles.map((style) => <option key={style.value} value={style.value}>{style.label}</option>)}
-      </select>
+      </Select>
     </div>
     {state.preview.some((page) => page.header || page.footer) ? <div>
       <p className={labelClass}>Preview</p>

@@ -3,10 +3,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { noteProposalsKey } from '@/hooks/use-note-suggestions'
-import { aiApi, streamJobEvents, type AiCommand, type AiJobEvent, type ApprovalDecision, type ClarificationOption, type NoteSelection, type RunClarifyOption } from '../../../lib/api/ai'
+import { aiApi, streamJobEvents, type AiCommand, type AiJobEvent, type AiStudyTool, type ApprovalDecision, type ClarificationOption, type NoteSelection, type RunClarifyOption } from '../../../lib/api/ai'
 import { ApiError, apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { poll } from '../../../lib/api/poll'
+import { createdArtifacts } from './studyCardModel'
 import { activitySteps, clarifyKey, eventLabel, failureMessage, isNoteAssist, isWebSearchFinished, touchesApprovals, touchesClarification, type ActivityStep, type AssistantTurn, type ScopeChoice, type Turn } from './aiModel'
 
 const MAX_KEPT = 60
@@ -70,6 +71,9 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
     // A resumed job keeps the steps it already showed; its later events continue the list.
     const resumed = turnsRef.current.find((turn): turn is AssistantTurn => turn.id === turnId && turn.role === 'assistant')
     let steps: ActivityStep[] = after >= 0 ? (resumed?.steps ?? []) : []
+    // Roadmaps and decks already made stay on the reply through a resume or a "Try again": they
+    // still exist, so their cards must not vanish. A new run's ARTIFACT_CREATED events add to them.
+    let artifacts = resumed?.artifacts
     // What the assistant is waiting on the user to approve, if anything (empty unless WAITING_APPROVAL).
     const readApprovals = async () => {
       const result = await aiApi.approvals(jobId, signal).catch(() => null)
@@ -108,10 +112,11 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
       const take = (events: AiJobEvent[], next = cursor) => {
         cursor = Math.max(next, ...events.map((event) => event.seq))
         steps = events.reduce(activitySteps, steps)
+        artifacts = events.reduce(createdArtifacts, artifacts)
         const label = events.map(eventLabel).filter(Boolean).at(-1)
         // An answered or expired choice leaves no card: the run continues or ends from here.
         const settled = events.some((event) => event.type === 'CLARIFIED' || event.type === 'CLARIFICATION_EXPIRED')
-        update(turnId, { after: cursor, steps, ...(label ? { progress: label } : {}), ...(settled ? { clarification: undefined, clarifying: undefined } : {}) })
+        update(turnId, { after: cursor, steps, ...(artifacts ? { artifacts } : {}), ...(label ? { progress: label } : {}), ...(settled ? { clarification: undefined, clarifying: undefined } : {}) })
         if (events.some(touchesApprovals)) void readApprovals()
         if (events.some(touchesClarification)) void readClarification()
         if (events.some(isWebSearchFinished)) void readWebSources()
@@ -152,7 +157,7 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
     update(turnId, { state: 'sending', progress: 'Sending…', options: undefined, error: undefined, failureCode: undefined, job: undefined, passages: undefined, webSources: undefined, jobId: undefined, after: undefined, revealed: undefined, approvals: undefined, stateVersion: undefined, approvalError: undefined, steps: undefined, clarification: undefined, clarifying: undefined, clarifyPick: undefined, clarifyError: undefined, request })
     try {
       // One key per user action; the client reuses it for network retries of this send.
-      const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
+      const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.studyTool ? { studyTool: request.studyTool } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
       if (response.outcome === 'CLARIFICATION_REQUIRED') {
         update(turnId, { state: 'clarify', options: response.options, progress: undefined })
         return
@@ -182,9 +187,9 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
    * its `webScope`, explicit `false` for "web off", or nothing for automatic (the server detects
    * web need from the question). The request keeps it for retries.
    */
-  const send = useCallback((text: string, scope: ScopeChoice, command?: AiCommand, selection?: NoteSelection & { quote: string }, web?: { webSearch: boolean; webScope?: Request['webScope'] }) => {
-    const userTurn: Turn = { id: crypto.randomUUID(), role: 'user', text, ...(command ? { command } : {}), ...(selection ? { quote: selection.quote } : {}) }
-    const request: Request = { text, scope, ...(command ? { command } : {}), ...(selection ? { selection: { revisionNumber: selection.revisionNumber, ranges: selection.ranges } } : {}), ...(web ? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : { webSearch: false as const }) : {}) }
+  const send = useCallback((text: string, scope: ScopeChoice, command?: AiCommand, selection?: NoteSelection & { quote: string }, web?: { webSearch: boolean; webScope?: Request['webScope'] }, studyTool?: AiStudyTool) => {
+    const userTurn: Turn = { id: crypto.randomUUID(), role: 'user', text, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { quote: selection.quote } : {}) }
+    const request: Request = { text, scope, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { selection: { revisionNumber: selection.revisionNumber, ranges: selection.ranges } } : {}), ...(web ? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : { webSearch: false as const }) : {}) }
     const reply: AssistantTurn = { id: crypto.randomUUID(), role: 'assistant', state: 'sending', progress: 'Sending…', request }
     setTurns((current) => [...current, userTurn, reply])
     void dispatch(reply.id, request)
