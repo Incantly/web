@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUTOSAVE_INITIAL, autosaveReducer, boardLabel, boardRows, boardSettings, boardsInSpace, newPlainPageIds, saveStatusLabel, thumbnailWait, toBoardRecord, type AutosaveEvent, type AutosaveState } from './boardModel'
+import { AUTOSAVE_INITIAL, autosaveReducer, boardLabel, boardRows, boardSettings, boardsInSpace, newEndlessPageIds, newPlainPageIds, pagesToFix, saveStatusLabel, thumbnailWait, toBoardRecord, type AutosaveEvent, type AutosaveState } from './boardModel'
 
 const dto = { id: 'b1', kind: 'NOTEBOOK' as const, title: '', spaceId: null, status: 'ACTIVE' as const, revision: 0, pageCount: 0, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', trashedAt: null, thumbnailRevision: null }
 
@@ -23,8 +23,8 @@ describe('boardModel', () => {
     expect(boardLabel('Maths', 'whiteboard')).toBe('Maths')
   })
   it('sets pages and paper per kind', () => {
-    expect(boardSettings('notebook')).toEqual({ pages: true, background: 'lines' })
-    expect(boardSettings('whiteboard')).toEqual({ pages: false, background: 'dots' })
+    expect(boardSettings('notebook')).toEqual({ pages: true, background: 'lines', layout: 'a4' })
+    expect(boardSettings('whiteboard')).toEqual({ pages: false, background: 'none', layout: 'infinite' })
   })
   it('finds new plain pages only', () => {
     expect(newPlainPageIds([{ id: 'page:1', background: 'none' }, { id: 'page:2', background: 'grid' }, { id: 'shape:3', background: 'none' }])).toEqual(['page:1'])
@@ -57,5 +57,14 @@ describe('autosave machine', () => {
     expect(run(['CHANGE', 'RETRY', 'SAVE_START'], conflict).phase).toBe('conflict')
     expect(autosaveReducer(conflict, 'RELOAD')).toEqual(AUTOSAVE_INITIAL)
     expect(saveStatusLabel('conflict')).toBe('This board changed somewhere else')
+  })
+
+  it('gives a whiteboard plain paper and a notebook A4 sheets, and finds older pages to move over', () => {
+    expect(boardSettings('whiteboard')).toMatchObject({ background: 'none', layout: 'infinite' })
+    expect(boardSettings('notebook')).toMatchObject({ background: 'lines', layout: 'a4' })
+    const pages = [{ id: 'page:1', background: 'dots', layout: 'infinite' }, { id: 'page:2', background: 'none', layout: 'a4' }]
+    expect(pagesToFix('whiteboard', pages)).toEqual({ paper: ['page:1'], layout: [] })
+    expect(pagesToFix('notebook', pages)).toEqual({ paper: [], layout: ['page:1'] })
+    expect(newEndlessPageIds([{ id: 'page:3' }, { id: 'page:4', layout: 'letter' }, { id: 'shape:1' }])).toEqual(['page:3'])
   })
 })

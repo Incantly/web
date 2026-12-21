@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { Board } from '@incantly/board'
 import { useCurrentUser } from '@/components/product/SessionGate'
-import { AUTOSAVE_DELAY_MS, AUTOSAVE_INITIAL, BOARD_THEME_VARS, THUMBNAIL_SIZE, autosaveReducer, boardSettings, newPlainPageIds, saveStatusLabel, thumbnailWait, toBoardRecord, type AutosavePhase, type BoardRecord } from '@/components/product/workspace/boardModel'
+import { AUTOSAVE_DELAY_MS, AUTOSAVE_INITIAL, BOARD_THEME_VARS, THUMBNAIL_SIZE, autosaveReducer, boardSettings, newEndlessPageIds, newPlainPageIds, pagesToFix, saveStatusLabel, thumbnailWait, toBoardRecord, type AutosavePhase, type BoardRecord } from '@/components/product/workspace/boardModel'
 import { setBoardThumbnail, upsertBoardSummary } from '@/hooks/use-boards'
 import { boardsApi, type BoardDetailDto } from '@/lib/api/boards'
 import { apiErrorMessage, isApiError, NETWORK_ERROR } from '@/lib/api/errors'
@@ -104,10 +104,8 @@ export function useBoardEditor(boardId: string): BoardEditor {
         tools: defaultTools.without('ask'),
         // The screen draws its own toolbar, pages, style panel and settings menu.
         toolbar: { position: 'none' },
-        // A whiteboard is one endless page: no page-size choice (Whiteboard / A4 / Letter) in the SDK's bars.
+        // A whiteboard is one endless page: no page-size choice in the SDK's bars.
         ui: { pages: false, zoom: false, mainMenu: false, layouts: settings.pages, styleBar: false },
-        // In a notebook the endless page size is "Endless", not "Whiteboard".
-        strings: { 'layout.infinite': 'Endless' },
         theme: { base: 'light', vars: BOARD_THEME_VARS },
         onError: () => { /* bad options and render errors are the SDK's to show; the board keeps working */ },
       })
@@ -118,12 +116,19 @@ export function useBoardEditor(boardId: string): BoardEditor {
       const { core } = board
       // A new board starts on the kind's paper; on a notebook, every page added later does too.
       if (!loaded.content) for (const page of core.pages.list()) core.pages.setBackground(page.id, settings.background, 'host')
+      // Every board takes its kind's look: a whiteboard is plain white, a notebook is A4 sheets (older boards are moved over once).
+      const fix = pagesToFix(kind, core.pages.list())
+      for (const id of fix.paper) core.pages.setBackground(id, 'none', 'host')
+      for (const id of fix.layout) core.pages.setLayout(id, settings.layout, 'host')
+      if (loaded.content && (fix.paper.length || fix.layout.length)) dispatch('CHANGE')
       stop = core.store.on((diff) => {
         if (diff.origin === 'remote') return
         if (kind === 'notebook') {
           const plain = newPlainPageIds(diff.added as readonly { id: string; background?: string }[])
           // Changed after this transaction ends, never inside the listener.
           if (plain.length) queueMicrotask(() => { for (const id of plain) core.pages.setBackground(id, settings.background, 'host') })
+          const endless = newEndlessPageIds(diff.added as readonly { id: string; layout?: string }[])
+          if (endless.length) queueMicrotask(() => { for (const id of endless) core.pages.setLayout(id, settings.layout, 'host') })
         }
         // Camera, selection and pictures are not undo steps, and not worth a save of their own.
         if (diff.history) dispatch('CHANGE')
