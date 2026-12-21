@@ -48,6 +48,12 @@ export function upsertBoardSummary(client: QueryClient, userId: string, board: B
   })
 }
 
+/** A preview was stored: the listed board shows the picture of `revision` (never an older one). */
+export function setBoardThumbnail(client: QueryClient, userId: string, boardId: string, revision: number) {
+  client.setQueryData<BoardSummaryDto[]>(boardsKey(userId, 'ACTIVE'), (items) => items?.map((item) =>
+    item.id === boardId && (item.thumbnailRevision ?? -1) < revision ? { ...item, thumbnailRevision: revision } : item))
+}
+
 /** `/v1/boards`: the boards list, the Trash list and the actions on them. Runs once, in `BoardsProvider`. */
 export function useBoardsState(): BoardsValue {
   const user = useCurrentUser()

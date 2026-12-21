@@ -17,6 +17,7 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useHome } from '@/hooks/use-home'
 import { KIND_ICON, KIND_LABEL, showSeeAll } from './homeModel'
 import { GlassFile } from './GlassFile'
+import { boardThumbnailUrl } from '../../../lib/api/boards'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
 
@@ -88,7 +89,7 @@ export function HomeView() {
           {home.items.map((item) => {
             if (item.kind !== 'note') return <li key={item.id} className="min-w-0">
               <GlassFile id={item.id} name={item.title} meta={[KIND_LABEL[item.kind], spaceName(spaces, item.spaceId), `Edited ${updatedLabel(item.updatedAt)}`].filter(Boolean).join(' · ')} icon={KIND_ICON[item.kind]}
-                art={item.kind === 'notebook' ? 'lines' : 'dots'} onOpen={() => openBoard(item.id)}
+                art={item.kind === 'notebook' ? 'lines' : 'dots'} picture={item.thumbnailRevision != null ? boardThumbnailUrl(item.id, item.thumbnailRevision) : null} onOpen={() => openBoard(item.id)}
                 actions={<ActionMenu label={`Actions for ${item.title}`} items={[{ label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(item.id).catch(() => {}) }]} />} />
             </li>
             const note = noteById(item.id)

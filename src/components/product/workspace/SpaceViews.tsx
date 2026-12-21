@@ -23,6 +23,8 @@ import type { Artifact } from '../../../lib/api/artifacts'
 import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { boardRows } from './boardModel'
+import { BoardPicture } from './GlassFile'
+import { boardThumbnailUrl } from '../../../lib/api/boards'
 import { useBoards } from '@/hooks/use-boards'
 import { KIND_ICON, KIND_LABEL, SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
 
@@ -177,7 +179,10 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
             const board = note.board
             return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
               <button type="button" onClick={() => openBoard(board.id)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
-                <span className="gf-tile-icon"><AppIcon name={KIND_ICON[board.kind]} className="size-3.5" /></span>
+                {board.thumbnailRevision != null
+                  ? <BoardPicture src={boardThumbnailUrl(board.id, board.thumbnailRevision)} className="block h-8 w-[3.2rem] shrink-0 rounded-md bg-raised object-cover ring-1 ring-foreground/10"
+                    fallback={<span className="gf-tile-icon"><AppIcon name={KIND_ICON[board.kind]} className="size-3.5" /></span>} />
+                  : <span className="gf-tile-icon"><AppIcon name={KIND_ICON[board.kind]} className="size-3.5" /></span>}
                 <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title}</span><span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">{KIND_LABEL[board.kind]}</span></span>
               </button>
               <span className="hidden min-w-0 items-center gap-2 text-sm text-muted sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">{ownerInitial}</span>me</span>

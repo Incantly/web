@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { AUTOSAVE_INITIAL, autosaveReducer, boardLabel, boardRows, boardSettings, boardsInSpace, newPlainPageIds, saveStatusLabel, toBoardRecord, type AutosaveEvent, type AutosaveState } from './boardModel'
+import { AUTOSAVE_INITIAL, autosaveReducer, boardLabel, boardRows, boardSettings, boardsInSpace, newPlainPageIds, saveStatusLabel, thumbnailWait, toBoardRecord, type AutosaveEvent, type AutosaveState } from './boardModel'
 
-const dto = { id: 'b1', kind: 'NOTEBOOK' as const, title: '', spaceId: null, status: 'ACTIVE' as const, revision: 0, pageCount: 0, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', trashedAt: null }
+const dto = { id: 'b1', kind: 'NOTEBOOK' as const, title: '', spaceId: null, status: 'ACTIVE' as const, revision: 0, pageCount: 0, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', trashedAt: null, thumbnailRevision: null }
 
 const run = (events: AutosaveEvent[], from: AutosaveState = AUTOSAVE_INITIAL) => events.reduce(autosaveReducer, from)
 
@@ -9,6 +9,14 @@ describe('boardModel', () => {
   it('maps the API summary', () => {
     expect(toBoardRecord(dto)).toMatchObject({ id: 'b1', kind: 'notebook', updatedAt: Date.parse('2026-01-02T00:00:00Z') })
     expect(toBoardRecord({ ...dto, kind: 'WHITEBOARD' }).kind).toBe('whiteboard')
+    expect(toBoardRecord(dto).thumbnailRevision).toBeNull()
+    expect(toBoardRecord({ ...dto, thumbnailRevision: 4 }).thumbnailRevision).toBe(4)
+  })
+  it('sends a preview at most once per interval', () => {
+    expect(thumbnailWait(null, 5000)).toBe(0)
+    expect(thumbnailWait(1000, 4000)).toBe(7000)
+    expect(thumbnailWait(1000, 11_000)).toBe(0)
+    expect(thumbnailWait(1000, 30_000)).toBe(0)
   })
   it('labels an untitled board by kind', () => {
     expect(boardLabel('  ', 'notebook')).toBe('Untitled notebook')

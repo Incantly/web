@@ -30,8 +30,8 @@ describe('continueItems', () => {
   })
   it('mixes boards with notes by last edit, and filters them', () => {
     const boards: BoardRecord[] = [
-      { id: 'w', kind: 'whiteboard', title: '', spaceId: null, updatedAt: 4, createdAt: 0, revision: 0, pageCount: 0 },
-      { id: 'n', kind: 'notebook', title: 'Maths', spaceId: 's', updatedAt: 0, createdAt: 0, revision: 1, pageCount: 2 },
+      { id: 'w', kind: 'whiteboard', title: '', spaceId: null, updatedAt: 4, createdAt: 0, revision: 0, pageCount: 0, thumbnailRevision: null },
+      { id: 'n', kind: 'notebook', title: 'Maths', spaceId: 's', updatedAt: 0, createdAt: 0, revision: 1, pageCount: 2, thumbnailRevision: 1 },
     ]
     expect(continueItems(notes, 'all', 3, boards).map((item) => item.id)).toEqual(['w', 'b', 'c'])
     expect(continueItems(notes, 'boards', 3, boards).map((item) => [item.id, item.kind, item.title])).toEqual([['w', 'whiteboard', 'Untitled whiteboard'], ['n', 'notebook', 'Maths']])

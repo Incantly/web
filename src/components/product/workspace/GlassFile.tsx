@@ -1,6 +1,6 @@
 'use client'
 
-import { type CSSProperties, type ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
 import { CONTROLS, useFigureThumbnails } from '@/hooks/use-figure-thumbnail'
 import { useNotePreview } from '@/hooks/use-note-preview'
@@ -18,6 +18,8 @@ type GlassFileProps = {
   actions?: ReactNode
   /** A board tile shows its paper instead of a note preview. */
   art?: 'lines' | 'dots'
+  /** A board's preview picture URL; its paper shows while there is none or it fails to load. */
+  picture?: string | null
 }
 
 type Block = { kind: 'line'; line: PreviewLine } | { kind: 'figures'; lines: PreviewLine[] }
@@ -61,7 +63,17 @@ function Page({ lines, loading, thumbs, thumbsLoading }: { lines: PreviewLine[];
   </span>
 }
 
-/** Paper art for a board tile (boards have no thumbnail yet): ruled lines for a notebook, dots for a whiteboard. */
+/** A board's preview from the server, or `fallback` when it fails to load. */
+export function BoardPicture({ src, className, fallback = null, frameClassName }: { src: string; className: string; fallback?: ReactNode; frameClassName?: string }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  if (failed === src) return <>{fallback}</>
+  // Same-origin API bytes behind the session cookie: the image optimizer could not fetch them.
+  // eslint-disable-next-line @next/next/no-img-element
+  const image = <img src={src} alt="" width={480} height={300} loading="lazy" decoding="async" onError={() => setFailed(src)} className={className} />
+  return frameClassName ? <div className={frameClassName}>{image}</div> : image
+}
+
+/** Paper art for a board tile with no preview yet: ruled lines for a notebook, dots for a whiteboard. */
 const BOARD_ART: Record<'lines' | 'dots', CSSProperties> = {
   lines: { backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0 15px, var(--ui-border) 15px 16px)' },
   dots: { backgroundImage: 'radial-gradient(circle, var(--ui-border) 1.2px, transparent 1.6px)', backgroundSize: '14px 14px' },
@@ -77,7 +89,7 @@ function NotePage({ id }: { id: string }) {
  * A note or board as a file tile: a soft frame with its type icon, name and menu on top, and a
  * white page below: a note's first lines with its figures drawn as real pictures, or a board's paper.
  */
-export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions, art }: GlassFileProps) {
+export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions, art, picture }: GlassFileProps) {
   return <div className="gf-tile group relative">
     <button type="button" onClick={onOpen} {...intent} aria-label={`Open ${name}`} className="gf-tile-hit" />
     <div className="pointer-events-none relative flex min-h-11 items-center gap-2.5 pl-3 pr-12 pt-1.5">
@@ -86,7 +98,11 @@ export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions
     </div>
     {actions ? <div className="absolute right-1 top-1 z-[2]">{actions}</div> : null}
     <div className="gf-tile-page pointer-events-none">
-      {art ? <div aria-hidden="true" className="h-full" style={BOARD_ART[art]} /> : <NotePage id={id} />}
+      {art ? picture
+        ? <BoardPicture src={picture} frameClassName="h-full overflow-hidden px-4 pt-3.5" className="block aspect-[8/5] w-full rounded-md bg-raised object-cover ring-1 ring-foreground/10"
+          fallback={<div aria-hidden="true" className="h-full" style={BOARD_ART[art]} />} />
+        : <div aria-hidden="true" className="h-full" style={BOARD_ART[art]} />
+        : <NotePage id={id} />}
     </div>
     <div className="pointer-events-none flex min-h-8 items-center gap-2 px-3 pb-1 text-xs text-muted"><span className="min-w-0 truncate">{meta}</span>{badge}</div>
   </div>

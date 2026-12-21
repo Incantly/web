@@ -6,12 +6,17 @@ import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import { useBoardControls } from '@/hooks/use-board-controls'
 import { useBoardEditor } from '@/hooks/use-board-editor'
+import { useBoardPagePictures } from '@/hooks/use-board-pages'
+import { useBoardStyle } from '@/hooks/use-board-style'
 import { useBoards } from '@/hooks/use-boards'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
+import { BoardPageRail } from './BoardPageRail'
+import { BoardStylePanel } from './BoardStylePanel'
 import { BoardToolIcon } from './BoardToolIcon'
 import { BoardToolbar } from './BoardToolbar'
 import { PAGE_SIZES, PAPERS, ZOOM_ACTIONS } from './boardToolbarModel'
+import { railTiles } from './boardPageRailModel'
 import { boardLabel, boardSettings, KIND_NOUN, type BoardRecord } from './boardModel'
 import { TitleInput } from './NoteView'
 import { confirmTargetReducer } from './trashModel'
@@ -42,7 +47,10 @@ function MoveDialog({ open, onClose, board }: { open: boolean; onClose: () => vo
   </Dialog>
 }
 
-/** Renames the notebook's current page. */
+/** A page a dialog acts on. */
+type PageTarget = { id: string; name: string }
+
+/** Renames a notebook page. */
 function RenamePageDialog({ open, onClose, name, onRename }: { open: boolean; onClose: () => void; name: string; onRename: (name: string) => void }) {
   const [draft, setDraft] = useState(name)
   const submit = () => { if (draft.trim()) { onRename(draft); onClose() } }
@@ -82,19 +90,24 @@ function settingsItems(controls: BoardControls, notebook: boolean, open: { renam
 export function BoardRoute({ boardId }: { boardId: string }) {
   const { mountOn, ...editor } = useBoardEditor(boardId)
   const controls = useBoardControls(editor.instance)
+  const style = useBoardStyle(editor.instance)
   const { boards, updateBoard, trashBoard } = useBoards()
   const { spaces } = useSpaces()
   const { navigate } = useNavigation()
   const [moveOpen, setMoveOpen] = useState(false)
   const [trashState, dispatchTrash] = useReducer(confirmTargetReducer<string>, { phase: 'idle' })
-  const [pageDelete, dispatchPageDelete] = useReducer(confirmTargetReducer<string>, { phase: 'idle' })
-  const [renameOpen, setRenameOpen] = useState(false)
+  const [pageDelete, dispatchPageDelete] = useReducer(confirmTargetReducer<PageTarget>, { phase: 'idle' })
+  const [renaming, setRenaming] = useState<PageTarget | null>(null)
   // The list copy follows renames and moves at once; the loaded copy covers a board not in the list yet.
   const board = boards.find((item) => item.id === boardId) ?? editor.board
   const space = board?.spaceId ? spaces.find((item) => item.id === board.spaceId) : undefined
   const title = board ? boardLabel(board.title, board.kind) : ''
   const conflict = editor.savePhase === 'conflict'
   const notebook = board ? boardSettings(board.kind).pages : false
+  const pictures = useBoardPagePictures(editor.instance, notebook)
+  const tiles = railTiles(controls.pages, controls.ready ? controls.pages[controls.page.index]?.id ?? null : null, pictures)
+  const pageTarget = (id: string): PageTarget => ({ id, name: tiles.find((tile) => tile.id === id)?.label ?? controls.page.name })
+  const currentTarget = (): PageTarget => pageTarget(controls.pages[controls.page.index]?.id ?? '')
 
   return <>
     <TopBar banner={<ConnectionBanner />}>
@@ -110,8 +123,8 @@ export function BoardRoute({ boardId }: { boardId: string }) {
           : null}
         {board ? <ActionMenu label={board.kind === 'notebook' ? 'Notebook actions' : 'Whiteboard actions'} items={controls.ready
           ? settingsItems(controls, notebook, {
-            rename: () => setRenameOpen(true),
-            deletePage: () => dispatchPageDelete({ type: 'OPEN', target: controls.page.name }),
+            rename: () => setRenaming(currentTarget()),
+            deletePage: () => dispatchPageDelete({ type: 'OPEN', target: currentTarget() }),
             move: () => setMoveOpen(true),
             trash: () => dispatchTrash({ type: 'OPEN', target: boardId }),
             download: () => controls.download(title),
@@ -133,14 +146,26 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {/* The board fills what is left of the content box; its toolbar floats over the top of it. The board sizes itself to the mount element. */}
     {board && !editor.loadError && !editor.mountError ? <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 [&>*]:pointer-events-none [&>*>*]:pointer-events-auto"><BoardToolbar controls={controls} pages={notebook} /></div>
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 [&>*]:pointer-events-none [&>*>*]:pointer-events-auto"><BoardToolbar controls={controls} /></div>
+      {/* The right side, under the toolbar: the style panel, then a notebook's page rail at the edge. */}
+      {controls.ready ? <div className="pointer-events-none absolute bottom-2 right-2 top-[4.25rem] z-10 flex items-start gap-2 sm:right-3">
+        <BoardStylePanel style={style} />
+        {notebook ? <BoardPageRail tiles={tiles} actions={{
+          goTo: controls.goToPage,
+          add: controls.addPage,
+          rename: (id) => setRenaming(pageTarget(id)),
+          duplicate: controls.duplicatePage,
+          remove: (id) => dispatchPageDelete({ type: 'OPEN', target: pageTarget(id) }),
+          canRemove: controls.pages.length > 1,
+        }} /> : null}
+      </div> : null}
     </div> : null}
 
     {board ? <MoveDialog key={`${moveOpen}-${board.spaceId}`} open={moveOpen} onClose={() => setMoveOpen(false)} board={board} /> : null}
-    <RenamePageDialog key={`${renameOpen}-${controls.page.name}`} open={renameOpen} onClose={() => setRenameOpen(false)} name={controls.page.name} onRename={controls.renamePage} />
+    <RenamePageDialog key={renaming ? `${renaming.id}-${renaming.name}` : 'closed'} open={renaming !== null} onClose={() => setRenaming(null)} name={renaming?.name ?? ''} onRename={(name) => { if (renaming) controls.renamePage(name, renaming.id) }} />
     <ConfirmDialog open={pageDelete.phase !== 'idle'} onClose={() => dispatchPageDelete({ type: 'CANCEL' })} destructive confirmLabel="Delete page"
-      title={`Delete “${pageDelete.phase === 'idle' ? '' : pageDelete.target}”?`} body="Everything on this page is removed with it."
-      onConfirm={() => { dispatchPageDelete({ type: 'SUBMIT' }); controls.deletePage(); dispatchPageDelete({ type: 'DONE' }) }} />
+      title={`Delete “${pageDelete.phase === 'idle' ? '' : pageDelete.target.name}”?`} body="Everything on this page is removed with it."
+      onConfirm={() => { if (pageDelete.phase === 'idle') return; const target = pageDelete.target; dispatchPageDelete({ type: 'SUBMIT' }); controls.deletePage(target.id); dispatchPageDelete({ type: 'DONE' }) }} />
     <ConfirmDialog open={trashState.phase !== 'idle'} onClose={() => dispatchTrash({ type: 'CANCEL' })} destructive confirmLabel="Move to Trash"
       title={`Move “${title}” to Trash?`} body="You can restore it from Trash in Settings."
       onConfirm={() => { dispatchTrash({ type: 'SUBMIT' }); void trashBoard(boardId).catch(() => {}).finally(() => dispatchTrash({ type: 'DONE' })) }} />

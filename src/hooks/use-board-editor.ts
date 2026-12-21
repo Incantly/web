@@ -4,8 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { Board } from '@incantly/board'
 import { useCurrentUser } from '@/components/product/SessionGate'
-import { AUTOSAVE_DELAY_MS, AUTOSAVE_INITIAL, BOARD_THEME_VARS, autosaveReducer, boardSettings, newPlainPageIds, saveStatusLabel, toBoardRecord, type AutosavePhase, type BoardRecord } from '@/components/product/workspace/boardModel'
-import { upsertBoardSummary } from '@/hooks/use-boards'
+import { AUTOSAVE_DELAY_MS, AUTOSAVE_INITIAL, BOARD_THEME_VARS, THUMBNAIL_SIZE, autosaveReducer, boardSettings, newPlainPageIds, saveStatusLabel, thumbnailWait, toBoardRecord, type AutosavePhase, type BoardRecord } from '@/components/product/workspace/boardModel'
+import { setBoardThumbnail, upsertBoardSummary } from '@/hooks/use-boards'
 import { boardsApi, type BoardDetailDto } from '@/lib/api/boards'
 import { apiErrorMessage, isApiError, NETWORK_ERROR } from '@/lib/api/errors'
 
@@ -36,7 +36,9 @@ export type BoardEditor = {
 /**
  * One board's screen: load (`GET /v1/boards/:id`), mount the SDK board in the content box, and autosave
  * (`PUT /v1/boards/:id/content`, 1.5 s after the last change, one more queued if edits land during a save).
- * A 409 stops saving until the user reloads. No shared state, so no provider.
+ * A 409 stops saving until the user reloads. After a save, a picture of the first page goes to
+ * `PUT /v1/boards/:id/thumbnail` for the board's tile (best effort, at most once per 10 s, skipped when unchanged).
+ * No shared state, so no provider.
  */
 export function useBoardEditor(boardId: string): BoardEditor {
   const user = useCurrentUser()
@@ -50,15 +52,46 @@ export function useBoardEditor(boardId: string): BoardEditor {
   const [instance, setInstance] = useState<Board | null>(null)
   const revisionRef = useRef(0)
   const phaseRef = useRef<AutosavePhase>('idle')
+  // The preview: when one was last sent, its picture, the revision waiting for the next slot, and that slot's timer.
+  const thumbRef = useRef<{ sentAt: number | null; image: string | null; waiting: number | null; timer: number | undefined }>({ sentAt: null, image: null, waiting: null, timer: undefined })
   useEffect(() => { phaseRef.current = autosave.phase }, [autosave.phase])
 
   const loaded: BoardDetailDto | undefined = detail.data
+
+  /** Sends the first page's picture for `revision`, unless it is the picture sent last. Never fails the save. */
+  const sendThumbnail = useCallback((revision: number, keepalive = false) => {
+    const board = boardRef.current
+    const thumb = thumbRef.current
+    const first = board?.core.pages.list()[0]
+    if (!board || !first) return
+    const picture = board.picture(first.id, THUMBNAIL_SIZE)
+    if (!picture.ok || picture.value === thumb.image) return
+    thumb.sentAt = Date.now()
+    thumb.image = picture.value
+    void boardsApi.saveThumbnail(boardId, revision, picture.value, keepalive)
+      .then(() => setBoardThumbnail(client, user.id, boardId, revision))
+      .catch(() => { if (thumb.image === picture.value) thumb.image = null })
+  }, [boardId, client, user.id])
+
+  /** After a save: send now, or once the 10 s since the last one are up (with the newest revision by then). */
+  const queueThumbnail = useCallback((revision: number) => {
+    const thumb = thumbRef.current
+    thumb.waiting = revision
+    if (thumb.timer !== undefined) return
+    thumb.timer = window.setTimeout(() => {
+      thumb.timer = undefined
+      const waiting = thumb.waiting
+      thumb.waiting = null
+      if (waiting !== null) sendThumbnail(waiting)
+    }, thumbnailWait(thumb.sentAt, Date.now()))
+  }, [sendThumbnail])
 
   // Mount once per loaded copy (a reload fetches a new copy and mounts again). The SDK is imported here, on the client only.
   useEffect(() => {
     if (!container || !loaded) return
     let disposed = false
     let stop: (() => void) | undefined
+    const thumb = thumbRef.current
     revisionRef.current = loaded.revision
     const kind = toBoardRecord(loaded).kind
     const settings = boardSettings(kind)
@@ -69,10 +102,10 @@ export function useBoardEditor(boardId: string): BoardEditor {
         ...(loaded.content ? { document: loaded.content } : {}),
         // The board's agent is not wired in yet: no Ask tool.
         tools: defaultTools.without('ask'),
-        // The screen draws its own toolbar, page switcher and settings menu; the SDK keeps its style bar.
+        // The screen draws its own toolbar, pages, style panel and settings menu.
         toolbar: { position: 'none' },
         // A whiteboard is one endless page: no page-size choice (Whiteboard / A4 / Letter) in the SDK's bars.
-        ui: { pages: false, zoom: false, mainMenu: false, layouts: settings.pages },
+        ui: { pages: false, zoom: false, mainMenu: false, layouts: settings.pages, styleBar: false },
         // In a notebook the endless page size is "Endless", not "Whiteboard".
         strings: { 'layout.infinite': 'Endless' },
         theme: { base: 'light', vars: BOARD_THEME_VARS },
@@ -107,11 +140,16 @@ export function useBoardEditor(boardId: string): BoardEditor {
         const file = board.save()
         if (file.ok) void boardsApi.saveContent(boardId, revisionRef.current, file.value, true).catch(() => {})
       }
+      // A preview still waiting for its slot goes now, while the board can still draw it.
+      window.clearTimeout(thumb.timer)
+      thumb.timer = undefined
+      if (thumb.waiting !== null) sendThumbnail(thumb.waiting, true)
+      thumb.waiting = null
       board?.dispose()
       boardRef.current = null
       setInstance(null)
     }
-  }, [container, loaded, boardId])
+  }, [container, loaded, boardId, sendThumbnail])
 
   const save = useCallback(async (keepalive = false) => {
     const board = boardRef.current
@@ -125,12 +163,13 @@ export function useBoardEditor(boardId: string): BoardEditor {
       upsertBoardSummary(client, user.id, summary)
       setSaveError(null)
       dispatch('SAVE_OK')
+      queueThumbnail(summary.revision)
     } catch (failure) {
       if (isApiError(failure, 'BOARD_REVISION_CONFLICT')) { dispatch('CONFLICT'); return }
       if (!isApiError(failure, NETWORK_ERROR) && isApiError(failure)) setSaveError(apiErrorMessage(failure))
       dispatch('SAVE_FAILED')
     }
-  }, [boardId, client, user.id])
+  }, [boardId, client, user.id, queueThumbnail])
 
   // Debounce: 1.5 s after the board becomes dirty (again after a queued save), send it.
   useEffect(() => {
