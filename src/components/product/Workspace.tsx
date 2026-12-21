@@ -41,10 +41,13 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
   const panelColumn = dockedPanelWidth(sidebarWidth(rail.expanded))
   const { view, activeNoteId, activeBoardId } = useNavigation()
   const linkView = showsSharedLink(sharedToken, view, activeNoteId)
+  const focus = !activeNoteId && activeBoardId !== null
   useWorkspaceShortcuts()
   useAbandonedUploadCleanup(user.id)
 
   return <main data-workspace style={{ '--panel-width': `${panelWidth}px`, '--content-min': `${contentMin}px` } as CSSProperties} className="min-h-svh bg-surface lg:flex lg:h-svh lg:overflow-hidden">
+    {/* A board is focus mode: no sidebar (rail or phone drawer); the rail keeps its state for when the board closes. */}
+    {focus ? null : <>
     <div className={`relative hidden h-svh shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none lg:block ${rail.expanded ? 'w-[17.5rem]' : 'w-16'}`}>
       <div
         id="workspace-sidebar"
@@ -62,7 +65,8 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
       <button type="button" onClick={closeMobileSidebar} aria-label="Close sidebar" className={`absolute inset-0 size-full bg-foreground/30 transition-opacity duration-200 motion-reduce:transition-none ${mobileOpen ? 'opacity-100' : 'opacity-0'}`} />
       <div id="workspace-mobile-sidebar" className={`absolute inset-y-0 left-0 w-[min(17.5rem,82vw)] shadow-lg transition-transform duration-200 motion-reduce:transition-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}><WorkspaceSidebar onClose={closeMobileSidebar} /></div>
     </div>
-    <div className="min-w-0 flex-1 p-2 lg:pl-0">
+    </>}
+    <div className={`min-w-0 flex-1 p-2 ${focus ? '' : 'lg:pl-0'}`}>
       {/* overflow-clip (not hidden) on small screens keeps the rounded corners without making this a
           scroll container, so the top bar can stick while the page scrolls. */}
       <section className="relative flex min-h-[calc(100svh-1rem)] flex-col overflow-clip overscroll-none rounded-[1.15rem] border border-default bg-raised lg:h-[calc(100svh-1rem)] lg:min-h-0 lg:overflow-y-auto" aria-label="Workspace content">

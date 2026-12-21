@@ -1,5 +1,6 @@
 import type { BoardKind, BoardSummaryDto } from '../../../lib/api/boards'
 import type { WorkKind } from './homeModel'
+import type { WorkspaceView } from './model'
 
 /** A board as the workspace lists it. */
 export type BoardRecord = {
@@ -149,3 +150,6 @@ export type BoardRow = { id: string; title: string; updatedAt: string; createdAt
 export function boardRows(boards: readonly BoardRecord[], spaceId: string): BoardRow[] {
   return boardsInSpace(boards, spaceId).map((board) => ({ id: board.id, title: boardLabel(board.title, board.kind), updatedAt: new Date(board.updatedAt).toISOString(), createdAt: new Date(board.createdAt).toISOString(), board }))
 }
+
+/** Where leaving a board goes: its Space, else Home. */
+export const boardBackTarget = (spaceId: string | null | undefined): WorkspaceView => (spaceId ? `space:${spaceId}` : 'home')
