@@ -3,10 +3,12 @@
 import { useReducer, useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
+import { useBoardControls } from '@/hooks/use-board-controls'
 import { useBoardEditor } from '@/hooks/use-board-editor'
 import { useBoards } from '@/hooks/use-boards'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
+import { BoardToolbar } from './BoardToolbar'
 import { boardLabel, KIND_NOUN, type BoardRecord } from './boardModel'
 import { TitleInput } from './NoteView'
 import { confirmTargetReducer } from './trashModel'
@@ -40,6 +42,7 @@ function MoveDialog({ open, onClose, board }: { open: boolean; onClose: () => vo
 /** A notebook or whiteboard: its own top bar (title, Space, save state, actions) over the board. */
 export function BoardRoute({ boardId }: { boardId: string }) {
   const { mountOn, ...editor } = useBoardEditor(boardId)
+  const controls = useBoardControls(editor.instance)
   const { boards, updateBoard, trashBoard } = useBoards()
   const { spaces } = useSpaces()
   const { navigate } = useNavigation()
@@ -76,8 +79,12 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {editor.notFound ? <PageFrame><EmptyState icon="board" title="Board not found" body="It may have been moved to Trash, or it belongs to another account." action={<button type="button" onClick={() => navigate('home')} className={buttonSecondary}>Home</button>} /></PageFrame>
       : editor.loadError ? <PageFrame><ErrorState message={apiErrorMessage(editor.loadError)} onRetry={editor.retryLoad} /></PageFrame> : null}
     {editor.mountError ? <PageFrame><ErrorState message={editor.mountError} onRetry={editor.reload} /></PageFrame> : null}
-    {/* The board fills what is left of the content box; it sizes itself to this element. */}
-    {board && !editor.loadError && !editor.mountError ? <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" /> : null}
+    {controls.notice ? <p role="status" className="mx-auto mt-2 w-fit max-w-full rounded-2xl bg-surface px-3 py-1 text-xs text-muted">{controls.notice}</p> : null}
+    {/* The board fills what is left of the content box, under its toolbar; it sizes itself to this element. */}
+    {board && !editor.loadError && !editor.mountError ? <>
+      <BoardToolbar controls={controls} />
+      <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-8.25rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
+    </> : null}
 
     {board ? <MoveDialog key={`${moveOpen}-${board.spaceId}`} open={moveOpen} onClose={() => setMoveOpen(false)} board={board} /> : null}
     <ConfirmDialog open={trashState.phase !== 'idle'} onClose={() => dispatchTrash({ type: 'CANCEL' })} destructive confirmLabel="Move to Trash"

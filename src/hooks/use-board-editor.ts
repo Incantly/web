@@ -29,6 +29,8 @@ export type BoardEditor = {
   saveError: string | null
   /** After a conflict: drop local edits and load the server's copy. */
   reload: () => void
+  /** The mounted SDK board, for the screen's own toolbar and menus; null until it is on screen. */
+  instance: Board | null
 }
 
 /**
@@ -45,6 +47,7 @@ export function useBoardEditor(boardId: string): BoardEditor {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [autosave, dispatch] = useReducer(autosaveReducer, AUTOSAVE_INITIAL)
   const boardRef = useRef<Board | null>(null)
+  const [instance, setInstance] = useState<Board | null>(null)
   const revisionRef = useRef(0)
   const phaseRef = useRef<AutosavePhase>('idle')
   useEffect(() => { phaseRef.current = autosave.phase }, [autosave.phase])
@@ -66,13 +69,16 @@ export function useBoardEditor(boardId: string): BoardEditor {
         ...(loaded.content ? { document: loaded.content } : {}),
         // The board's agent is not wired in yet: no Ask tool.
         tools: defaultTools.without('ask'),
-        ui: { pages: settings.pages },
+        // The screen draws its own toolbar, page switcher and settings menu; the SDK keeps its style bar.
+        toolbar: { position: 'none' },
+        ui: { pages: false, zoom: false, mainMenu: false },
         theme: { base: 'light', vars: BOARD_THEME_VARS },
         onError: () => { /* bad options and render errors are the SDK's to show; the board keeps working */ },
       })
       if (!made.ok) { setMountError(made.message); return }
       const board = made.value
       boardRef.current = board
+      setInstance(board)
       const { core } = board
       // A new board starts on the kind's paper; on a notebook, every page added later does too.
       if (!loaded.content) for (const page of core.pages.list()) core.pages.setBackground(page.id, settings.background, 'host')
@@ -100,6 +106,7 @@ export function useBoardEditor(boardId: string): BoardEditor {
       }
       board?.dispose()
       boardRef.current = null
+      setInstance(null)
     }
   }, [container, loaded, boardId])
 
@@ -163,5 +170,6 @@ export function useBoardEditor(boardId: string): BoardEditor {
     saveLabel: saveStatusLabel(autosave.phase),
     saveError,
     reload,
+    instance,
   }
 }
