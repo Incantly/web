@@ -20,7 +20,7 @@ export const START_ITEMS: readonly StartItem[] = [
 
 export type ContinueFilter = 'all' | 'notes' | 'boards'
 
-export type ContinueItem = { id: string; kind: WorkKind; title: string; updatedAt: number; spaceId: string | null; shared: boolean }
+export type ContinueItem = { id: string; kind: WorkKind; title: string; updatedAt: number; spaceId: string | null; shared: boolean; thumbnailRevision?: number | null }
 
 /** Home shows this many of each; "See all" appears only when there are more. */
 export const HOME_LIMIT = 3
@@ -34,7 +34,7 @@ function fromNote(note: NoteRecord): ContinueItem {
 }
 
 function fromBoard(board: BoardRecord): ContinueItem {
-  return { id: board.id, kind: board.kind, title: board.title.trim() || (board.kind === 'notebook' ? 'Untitled notebook' : 'Untitled whiteboard'), updatedAt: board.updatedAt, spaceId: board.spaceId, shared: false }
+  return { id: board.id, kind: board.kind, title: board.title.trim() || (board.kind === 'notebook' ? 'Untitled notebook' : 'Untitled whiteboard'), updatedAt: board.updatedAt, spaceId: board.spaceId, shared: false, thumbnailRevision: board.thumbnailRevision }
 }
 
 /** Recent work for the Continue section: notes and boards mixed, newest first, cut to `limit`. */

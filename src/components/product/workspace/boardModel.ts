@@ -11,6 +11,8 @@ export type BoardRecord = {
   createdAt: number
   revision: number
   pageCount: number
+  /** The revision of its preview picture, or null when it has none yet. */
+  thumbnailRevision: number | null
 }
 
 export type TrashBoardRecord = BoardRecord & { trashedAt: number }
@@ -25,6 +27,7 @@ export function toBoardRecord(board: BoardSummaryDto): BoardRecord {
     createdAt: Date.parse(board.createdAt) || 0,
     revision: board.revision,
     pageCount: board.pageCount,
+    thumbnailRevision: board.thumbnailRevision ?? null,
   }
 }
 
@@ -68,6 +71,15 @@ export const BOARD_THEME_VARS: Readonly<Record<string, string>> = {
 }
 
 export const AUTOSAVE_DELAY_MS = 1500
+
+/** A board's preview: its first page at this size, sent at most once per `THUMBNAIL_INTERVAL_MS`. */
+export const THUMBNAIL_SIZE = { width: 480, height: 300 } as const
+export const THUMBNAIL_INTERVAL_MS = 10_000
+
+/** How long to wait before the next preview may be sent: 0 when one may go now. */
+export function thumbnailWait(lastSentAt: number | null, now: number, interval = THUMBNAIL_INTERVAL_MS): number {
+  return lastSentAt === null ? 0 : Math.max(0, lastSentAt + interval - now)
+}
 
 /**
  * Autosave state, one field plus a transition table.
