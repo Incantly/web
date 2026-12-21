@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode } from 'react'
+import { type CSSProperties, type ReactNode } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
 import { CONTROLS, useFigureThumbnails } from '@/hooks/use-figure-thumbnail'
 import { useNotePreview } from '@/hooks/use-note-preview'
@@ -16,6 +16,8 @@ type GlassFileProps = {
   intent?: NoteIntentProps
   badge?: ReactNode
   actions?: ReactNode
+  /** A board tile shows its paper instead of a note preview. */
+  art?: 'lines' | 'dots'
 }
 
 type Block = { kind: 'line'; line: PreviewLine } | { kind: 'figures'; lines: PreviewLine[] }
@@ -59,13 +61,23 @@ function Page({ lines, loading, thumbs, thumbsLoading }: { lines: PreviewLine[];
   </span>
 }
 
-/**
- * A note or board as a file tile: a soft frame with its type icon, name and menu on top, and a
- * white page below showing the first lines of the note, its figures drawn as real pictures.
- */
-export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions }: GlassFileProps) {
+/** Paper art for a board tile (boards have no thumbnail yet): ruled lines for a notebook, dots for a whiteboard. */
+const BOARD_ART: Record<'lines' | 'dots', CSSProperties> = {
+  lines: { backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0 15px, var(--ui-border) 15px 16px)' },
+  dots: { backgroundImage: 'radial-gradient(circle, var(--ui-border) 1.2px, transparent 1.6px)', backgroundSize: '14px 14px' },
+}
+
+function NotePage({ id }: { id: string }) {
   const preview = useNotePreview(id)
   const figures = useFigureThumbnails(preview.shownFigureIds, preview.figureIds)
+  return <div className="h-full overflow-hidden px-4 pt-3.5"><Page lines={preview.lines} loading={preview.loading} thumbs={figures.thumbs} thumbsLoading={figures.loading} /></div>
+}
+
+/**
+ * A note or board as a file tile: a soft frame with its type icon, name and menu on top, and a
+ * white page below: a note's first lines with its figures drawn as real pictures, or a board's paper.
+ */
+export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions, art }: GlassFileProps) {
   return <div className="gf-tile group relative">
     <button type="button" onClick={onOpen} {...intent} aria-label={`Open ${name}`} className="gf-tile-hit" />
     <div className="pointer-events-none relative flex min-h-11 items-center gap-2.5 pl-3 pr-12 pt-1.5">
@@ -74,7 +86,7 @@ export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions
     </div>
     {actions ? <div className="absolute right-1 top-1 z-[2]">{actions}</div> : null}
     <div className="gf-tile-page pointer-events-none">
-      <div className="h-full overflow-hidden px-4 pt-3.5"><Page lines={preview.lines} loading={preview.loading} thumbs={figures.thumbs} thumbsLoading={figures.loading} /></div>
+      {art ? <div aria-hidden="true" className="h-full" style={BOARD_ART[art]} /> : <NotePage id={id} />}
     </div>
     <div className="pointer-events-none flex min-h-8 items-center gap-2 px-3 pb-1 text-xs text-muted"><span className="min-w-0 truncate">{meta}</span>{badge}</div>
   </div>

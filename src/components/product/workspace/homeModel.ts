@@ -1,7 +1,8 @@
 import type { IconName } from '../AppIcon'
 import type { NoteRecord, SpaceRecord } from './model'
+import type { BoardRecord } from './boardModel'
 
-/** The kinds of work the home page can start or reopen. Boards are not stored yet. */
+/** The kinds of work the home page can start or reopen. */
 export type WorkKind = 'note' | 'notebook' | 'whiteboard'
 
 /** One way to start new work from the home page. */
@@ -9,11 +10,11 @@ export type StartAction = 'note' | 'notebook' | 'whiteboard' | 'import'
 
 export type StartItem = { action: StartAction; label: string; hint: string; icon: IconName; available: boolean }
 
-/** The start row, in order. Notebook and whiteboard stay off until the board is wired in. */
+/** The start row, in order. */
 export const START_ITEMS: readonly StartItem[] = [
   { action: 'note', label: 'New note', hint: 'Type, page by page', icon: 'document', available: true },
-  { action: 'notebook', label: 'New notebook', hint: 'Draw on pages you flip', icon: 'journal', available: false },
-  { action: 'whiteboard', label: 'New whiteboard', hint: 'One board that never ends', icon: 'board', available: false },
+  { action: 'notebook', label: 'New notebook', hint: 'Draw on pages you flip', icon: 'journal', available: true },
+  { action: 'whiteboard', label: 'New whiteboard', hint: 'One board that never ends', icon: 'board', available: true },
   { action: 'import', label: 'Import', hint: 'A file or a web page', icon: 'import', available: true },
 ]
 
@@ -32,15 +33,19 @@ function fromNote(note: NoteRecord): ContinueItem {
   return { id: note.id, kind: 'note', title: note.title || 'Untitled note', updatedAt: note.updatedAt, spaceId: note.spaceId, shared: note.shared }
 }
 
-/** Recent work for the Continue section, newest first, cut to `limit`. */
-export function continueItems(notes: readonly NoteRecord[], filter: ContinueFilter, limit = CONTINUE_LIMIT): ContinueItem[] {
-  if (filter === 'boards') return []
-  return notes.map(fromNote).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit)
+function fromBoard(board: BoardRecord): ContinueItem {
+  return { id: board.id, kind: board.kind, title: board.title.trim() || (board.kind === 'notebook' ? 'Untitled notebook' : 'Untitled whiteboard'), updatedAt: board.updatedAt, spaceId: board.spaceId, shared: false }
+}
+
+/** Recent work for the Continue section: notes and boards mixed, newest first, cut to `limit`. */
+export function continueItems(notes: readonly NoteRecord[], filter: ContinueFilter, limit = CONTINUE_LIMIT, boards: readonly BoardRecord[] = []): ContinueItem[] {
+  const items = [...(filter === 'boards' ? [] : notes.map(fromNote)), ...(filter === 'notes' ? [] : boards.map(fromBoard))]
+  return items.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit)
 }
 
 /** Tab counts for the Continue section. */
-export function continueCounts(notes: readonly NoteRecord[]): Record<ContinueFilter, number> {
-  return { all: notes.length, notes: notes.length, boards: 0 }
+export function continueCounts(notes: readonly NoteRecord[], boards: readonly BoardRecord[] = []): Record<ContinueFilter, number> {
+  return { all: notes.length + boards.length, notes: notes.length, boards: boards.length }
 }
 
 export type SpaceNoteLike = { id: string; title: string; updatedAt: string }
