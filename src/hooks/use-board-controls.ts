@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useState } from 'react'
 import type { Board } from '@incantly/board'
-import { boardFileName, keyPressOf, pageSwitch, splitToolbar, withKey, type BoardActionId, type OverflowEntry, type PageSizeId, type PageSwitch, type PaperId, type ToolLike, type ZoomAction } from '@/components/product/workspace/boardToolbarModel'
+import { boardFileName, describeKey, keyPressOf, pageSwitch, splitToolbar, withKey, type BoardActionId, type OverflowEntry, type PageSizeId, type PageSwitch, type PaperId, type ToolLike, type ZoomAction } from '@/components/product/workspace/boardToolbarModel'
 
 export type BoardControls = {
   /** False until the board is on screen; the controls draw nothing useful before. */
@@ -22,6 +22,8 @@ export type BoardControls = {
   page: PageSwitch
   /** A tooltip with the tool's or action's first key. */
   hint: (id: string, label: string) => string
+  /** The tool's or action's first key in words, or undefined. */
+  keyOf: (id: string) => string | undefined
   /** The last action the board refused (a file that is not an image, nothing to fix). */
   notice: string | null
   setTool: (id: string, fromPointer?: boolean) => void
@@ -66,6 +68,13 @@ export function useBoardControls(board: Board | null): BoardControls {
     changed()
     return () => { live = false; for (const stop of stops) stop() }
   }, [board])
+
+  // A refusal note goes away on its own.
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
 
   const view = board?.view
   const core = board?.core
@@ -142,6 +151,10 @@ export function useBoardControls(board: Board | null): BoardControls {
   }, [board, report])
 
   const hint = useCallback((id: string, label: string) => withKey(label, board?.shell.keys.keysOf(id) ?? [], board?.shell.mac ?? false), [board])
+  const keyOf = useCallback((id: string) => {
+    const key = board?.shell.keys.keysOf(id)[0]
+    return key ? describeKey(key, board.shell.mac) : undefined
+  }, [board])
 
   return {
     ready: board !== null,
@@ -156,6 +169,7 @@ export function useBoardControls(board: Board | null): BoardControls {
     pages: list,
     page: pageSwitch(list, pageId),
     hint,
+    keyOf,
     notice,
     setTool,
     runAction,
