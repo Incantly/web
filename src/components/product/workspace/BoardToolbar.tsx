@@ -64,7 +64,8 @@ function PageSwitcher({ controls }: { controls: BoardControls }) {
 /** The board's tools over the canvas: the everyday tools, undo and redo, then "···" for the rest; a notebook adds its pages. */
 export function BoardToolbar({ controls, pages = false }: { controls: BoardControls; pages?: boolean }) {
   if (!controls.ready) return <div aria-hidden="true" className="h-[4.25rem] shrink-0" />
-  return <div className="flex shrink-0 items-center gap-2 px-2 py-2 sm:px-3">
+  // Over the board's layers (z-10) and under the top bar (z-20), whose menus open over this row.
+  return <div className="relative z-10 flex shrink-0 items-center gap-2 px-2 py-2 sm:px-3">
     <div role="toolbar" aria-label="Board tools" className="gloss-panel flex min-w-0 items-center gap-1 rounded-2xl p-1 sm:mx-auto">
       <div className="-my-1 flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain px-0.5 py-1 [scrollbar-width:none]">
         {controls.bar.map((tool) => <ToolButton key={tool.id} tool={tool} controls={controls} />)}
