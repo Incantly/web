@@ -39,9 +39,10 @@ export type BoardControls = {
   addSheet: () => void
   goToPage: (id: string) => void
   stepPage: (direction: 1 | -1) => void
-  renamePage: (name: string) => void
-  duplicatePage: () => void
-  deletePage: () => void
+  /** These act on page `id`, or the current page. */
+  renamePage: (name: string, id?: string) => void
+  duplicatePage: (id?: string) => void
+  deletePage: (id?: string) => void
   download: (title: string) => void
 }
 
@@ -125,17 +126,19 @@ export function useBoardControls(board: Board | null): BoardControls {
   const addSheet = useCallback(() => { if (view) report(view.addSheet()) }, [view, report])
   const goToPage = useCallback((id: string) => { if (view) report(view.goToPage(id)) }, [view, report])
   const stepPage = useCallback((direction: 1 | -1) => { view?.stepPage(direction) }, [view])
-  const renamePage = useCallback((name: string) => {
+  const renamePage = useCallback((name: string, id?: string) => {
     const next = name.trim()
-    if (core && pageId && next) report(core.pages.renamePage(pageId, next))
+    const target = id ?? pageId
+    if (core && target && next) report(core.pages.renamePage(target, next))
   }, [core, pageId, report])
-  const duplicatePage = useCallback(() => {
-    if (!core || !pageId) return
-    const made = core.pages.duplicatePage(pageId)
+  const duplicatePage = useCallback((id?: string) => {
+    const target = id ?? pageId
+    if (!core || !target) return
+    const made = core.pages.duplicatePage(target)
     report(made)
     if (made.ok && view) view.goToPage(made.value.id)
   }, [core, pageId, view, report])
-  const deletePage = useCallback(() => { if (core && pageId) report(core.pages.removePage(pageId)) }, [core, pageId, report])
+  const deletePage = useCallback((id?: string) => { const target = id ?? pageId; if (core && target) report(core.pages.removePage(target)) }, [core, pageId, report])
 
   const download = useCallback((title: string) => {
     if (!board) return

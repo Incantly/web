@@ -4,7 +4,6 @@ import { useRef } from 'react'
 import type { BoardControls } from '@/hooks/use-board-controls'
 import { BoardToolIcon } from './BoardToolIcon'
 import type { ToolLike } from './boardToolbarModel'
-import { AppIcon } from '../AppIcon'
 import { ActionMenu } from './ui'
 
 /** One flat key on the glossy bar: just the icon at rest, a soft tinted square while it is the chosen tool. */
@@ -47,25 +46,8 @@ function MoreMenu({ controls }: { controls: BoardControls }) {
   </>
 }
 
-/** A notebook's pages at a glance: back, the page list, forward. */
-function PageSwitcher({ controls }: { controls: BoardControls }) {
-  const { page } = controls
-  return <div role="group" aria-label="Pages" className="gloss-panel flex shrink-0 items-center gap-1 rounded-2xl p-1">
-    <button type="button" aria-label="Previous page" title={controls.hint('prevPage', 'Previous page')} disabled={!page.canPrev} onClick={() => controls.stepPage(-1)} className={boardKey(false, 'hidden sm:grid')}>
-      <AppIcon name="chevron" className="size-5 rotate-180" />
-    </button>
-    <ActionMenu label={`Pages, ${page.name}`} align="right"
-      triggerClassName="gloss-btn gloss-btn--light inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl px-3 text-sm font-semibold text-foreground"
-      trigger={<><span className="sm:hidden">{page.index + 1}/{page.count}</span><span className="hidden max-w-40 truncate sm:inline">{page.name}</span><AppIcon name="chevron" className="size-3.5 rotate-90 text-muted" /></>}
-      items={controls.pages.map((item, at) => ({ label: item.name || `Page ${at + 1}`, checked: at === page.index, onSelect: () => controls.goToPage(item.id) }))} />
-    <button type="button" aria-label="Next page" title={controls.hint('nextPage', 'Next page')} disabled={!page.canNext} onClick={() => controls.stepPage(1)} className={boardKey(false, 'hidden sm:grid')}>
-      <AppIcon name="chevron" className="size-5" />
-    </button>
-  </div>
-}
-
-/** The board's tools over the canvas: the everyday tools, undo and redo, then "···" for the rest; a notebook adds its pages. */
-export function BoardToolbar({ controls, pages = false }: { controls: BoardControls; pages?: boolean }) {
+/** The board's tools over the canvas: the everyday tools, undo and redo, then "···" for the rest. */
+export function BoardToolbar({ controls }: { controls: BoardControls }) {
   if (!controls.ready) return <div aria-hidden="true" className="h-[4.25rem] shrink-0" />
   // Over the board's layers (z-10) and under the top bar (z-20), whose menus open over this row.
   return <div className="relative z-10 flex shrink-0 items-center gap-2 px-2 py-2 sm:px-3">
@@ -80,6 +62,5 @@ export function BoardToolbar({ controls, pages = false }: { controls: BoardContr
       <Divider />
       <MoreMenu controls={controls} />
     </div>
-    {pages ? <PageSwitcher controls={controls} /> : null}
   </div>
 }
