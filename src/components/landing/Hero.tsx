@@ -1,7 +1,7 @@
 import { WaitlistButton } from '../WaitlistButton'
+import { HeroMascot } from './HeroMascot'
 import { InteractiveCloudSky } from './InteractiveCloudSky'
 import { signInOpen } from '../../lib/signIn'
-import Image from 'next/image'
 import type { ReactNode } from 'react'
 
 type HeroFrameProps = {
@@ -14,6 +14,14 @@ function HeroFrame({ children }: HeroFrameProps) {
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         <InteractiveCloudSky className="h-full w-full" />
         <div className="absolute inset-0 bg-gradient-to-b from-[#2b62d9]/14 via-[#2b62d9]/8 to-transparent" />
+        {/* Soft center sky halo so white hero text stays crisp even as cartoon clouds drift behind it */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 68% 44% at 50% 48%, rgba(43, 98, 217, 0.34) 0%, rgba(43, 98, 217, 0.14) 55%, transparent 100%)',
+          }}
+        />
         {/* Soft top atmospheric blend behind the navbar */}
         <div
           className="absolute inset-x-0 top-0 h-24"
@@ -39,27 +47,14 @@ function HeroFrame({ children }: HeroFrameProps) {
 }
 
 function HeroArtwork() {
-  return (
-    <div className="relative mb-2 grid w-[clamp(18rem,31.5vw,24.75rem)] place-items-center" aria-hidden="true">
-      <Image
-        className="h-auto w-full bg-transparent"
-        src="/hero-section-image.svg"
-        alt=""
-        width={840}
-        height={581}
-        priority
-        sizes="(max-width: 639px) 288px, 396px"
-      />
-      <div className="absolute bottom-[26%] right-[-6%] font-display text-[clamp(1.1rem,2vw,1.5rem)] text-white/95 drop-shadow-[0_1px_10px_rgba(15,35,66,0.3)] motion-safe:animate-hero-drift-slow [font-variant-emoji:text]">✳&#xFE0E;</div>
-    </div>
-  )
+  return <HeroMascot />
 }
 
 function HeroContent() {
   return (
     <div className="relative z-[1] flex w-full max-w-[47rem] flex-col items-center pt-0 text-center lg:max-w-[64rem]">
-      <h1 id="hero-heading" className="m-0 font-display text-[clamp(3rem,7vw,5.25rem)] font-normal leading-[0.96] tracking-[-0.06em] text-white drop-shadow-[0_2px_20px_rgba(15,35,66,0.28)] text-balance">A notebook for everything <span className="lg:block">your ideas can become.</span></h1>
-      <p className="mt-6 max-w-[35rem] text-[clamp(1rem,1.5vw,1.125rem)] leading-[1.6] text-white/90 drop-shadow-[0_1px_12px_rgba(15,35,66,0.25)] text-pretty sm:mt-7">
+      <h1 id="hero-heading" className="m-0 font-display text-[clamp(3rem,7vw,5.25rem)] font-normal leading-[0.96] tracking-[-0.06em] text-white drop-shadow-[0_3px_18px_rgba(20,48,96,0.52)] text-balance">A notebook for everything <span className="lg:block">your ideas can become.</span></h1>
+      <p className="mt-6 max-w-[35rem] text-[clamp(1rem,1.5vw,1.125rem)] leading-[1.6] text-white/95 drop-shadow-[0_2px_12px_rgba(20,48,96,0.45)] text-pretty sm:mt-7">
         Write a thought. Follow a question. Turn what you are learning into visuals
         and interactive experiences, all inside your notes.
       </p>
