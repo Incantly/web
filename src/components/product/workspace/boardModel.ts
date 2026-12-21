@@ -114,3 +114,10 @@ export function saveStatusLabel(phase: AutosavePhase): string {
 export function boardsInSpace(boards: readonly BoardRecord[], spaceId: string): BoardRecord[] {
   return boards.filter((board) => board.spaceId === spaceId).sort((a, b) => b.updatedAt - a.updatedAt)
 }
+
+/** A board as a row of a Space's Notes table, sortable with the notes (`sortSpaceNotes` reads ISO dates). */
+export type BoardRow = { id: string; title: string; updatedAt: string; createdAt: string; board: BoardRecord }
+
+export function boardRows(boards: readonly BoardRecord[], spaceId: string): BoardRow[] {
+  return boardsInSpace(boards, spaceId).map((board) => ({ id: board.id, title: boardLabel(board.title, board.kind), updatedAt: new Date(board.updatedAt).toISOString(), createdAt: new Date(board.createdAt).toISOString(), board }))
+}

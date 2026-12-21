@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUTOSAVE_INITIAL, autosaveReducer, boardLabel, boardSettings, boardsInSpace, newPlainPageIds, saveStatusLabel, toBoardRecord, type AutosaveEvent, type AutosaveState } from './boardModel'
+import { AUTOSAVE_INITIAL, autosaveReducer, boardLabel, boardRows, boardSettings, boardsInSpace, newPlainPageIds, saveStatusLabel, toBoardRecord, type AutosaveEvent, type AutosaveState } from './boardModel'
 
 const dto = { id: 'b1', kind: 'NOTEBOOK' as const, title: '', spaceId: null, status: 'ACTIVE' as const, revision: 0, pageCount: 0, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', trashedAt: null }
 
@@ -26,6 +26,7 @@ describe('boardModel', () => {
     const b = { ...a, id: 'b', updatedAt: 2 }
     const c = { ...a, id: 'c', spaceId: null }
     expect(boardsInSpace([a, b, c], 's').map((x) => x.id)).toEqual(['b', 'a'])
+    expect(boardRows([a, c], 's')).toEqual([{ id: 'a', title: 'Untitled notebook', updatedAt: new Date(1).toISOString(), createdAt: new Date(Date.parse('2026-01-01T00:00:00Z')).toISOString(), board: a }])
   })
 })
 
