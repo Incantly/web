@@ -14,6 +14,7 @@ export type WorkspaceView =
   | 'trash'
   | `space:${string}`
   | `note:${string}`
+  | `board:${string}`
   | `quiz:${string}`
   | `deck:${string}`
   | `guide:${string}`

@@ -22,7 +22,9 @@ import { useSpaceStudy, type SpaceStudyValue } from '@/hooks/use-space-study'
 import type { Artifact } from '../../../lib/api/artifacts'
 import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
-import { SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
+import { boardRows } from './boardModel'
+import { useBoards } from '@/hooks/use-boards'
+import { KIND_ICON, KIND_LABEL, SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
 
 /** Sources table columns: name, type, use by default, priority, date linked, menu. */
 const SOURCE_COLUMNS = 'grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] md:grid-cols-[minmax(0,1fr)_7rem_9rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_7rem_8rem_9rem_9rem_2.75rem]'
@@ -85,7 +87,8 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const userId = currentUser.id
   const { notes, createNote } = useNotes()
   const { sources } = useLibrary()
-  const { navigate, openNote: onOpenNote, studySpaceId, clearStudy } = useNavigation()
+  const { navigate, openNote: onOpenNote, openBoard, studySpaceId, clearStudy } = useNavigation()
+  const { boards, createBoard, updateBoard, trashBoard } = useBoards()
   const noteIntent = useNoteIntent()
   const { openDialog } = useWorkspaceUI()
   const { linkSource } = useSpaces()
@@ -109,7 +112,9 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
 
   const [sort, setSort] = useState<{ by: SpaceNoteSort; dir: SortDirection }>({ by: 'updated', dir: 'desc' })
   const [sourceSort, setSourceSort] = useState<{ by: 'name' | 'created'; dir: SortDirection }>({ by: 'created', dir: 'desc' })
-  const listedNotes = sortSpaceNotes(spaceNotes.notes, space.homeNoteId, sort.by, sort.dir)
+  const spaceBoards = boardRows(boards, space.id)
+  // Notes and boards in one table, sorted together; a board row carries its board.
+  const listedNotes = sortSpaceNotes<(typeof spaceNotes.notes)[number] & { board?: undefined } | (typeof spaceBoards)[number]>([...spaceNotes.notes, ...spaceBoards], space.homeNoteId, sort.by, sort.dir)
   const ownerInitial = (displayName(currentUser).trim()[0] ?? 'M').toUpperCase()
   const links = spaceSources.data?.items ?? []
   const linkLimit = spaceSources.data?.limit ?? 200
@@ -138,6 +143,8 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
       actions={<>
         {archived ? null : <SplitButton label="New note" icon="plus" onClick={() => onCreateNote(space.id)} menuLabel="More ways to add a note"
           items={[
+            { label: 'New notebook', icon: 'journal', onSelect: () => createBoard('notebook', { spaceId: space.id }) },
+            { label: 'New whiteboard', icon: 'board', onSelect: () => createBoard('whiteboard', { spaceId: space.id }) },
             { label: 'Add existing note', icon: 'document', onSelect: () => { setTab('notes'); setPicking('note') } },
             { label: 'Add new source', icon: 'upload', onSelect: () => { setTab('sources'); onAddSource() }, disabled: atLinkLimit },
             { label: 'Link from Library', icon: 'link', onSelect: () => { setTab('sources'); setPicking('source') }, disabled: atLinkLimit },
@@ -150,7 +157,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         ]} />
       </>} />
 
-    <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} /></div>
+    <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length + spaceBoards.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} /></div>
 
     {tab === 'notes' ? <section className="mt-5" aria-label="Notes in this Space">
       {spaceNotes.isPending ? <ListSkeleton rows={3} label="Loading notes" />
@@ -166,6 +173,22 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         </div>
         <ul className="divide-y divide-default border-b border-default">
         {listedNotes.map((note) => {
+          if (note.board) {
+            const board = note.board
+            return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+              <button type="button" onClick={() => openBoard(board.id)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+                <span className="gf-tile-icon"><AppIcon name={KIND_ICON[board.kind]} className="size-3.5" /></span>
+                <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title}</span><span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">{KIND_LABEL[board.kind]}</span></span>
+              </button>
+              <span className="hidden min-w-0 items-center gap-2 text-sm text-muted sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">{ownerInitial}</span>me</span>
+              <span className="hidden truncate text-sm text-muted sm:block">{shortDate(note.updatedAt)}</span>
+              <span className="hidden truncate text-sm text-muted lg:block">{shortDate(note.createdAt)}</span>
+              {archived ? <span aria-hidden="true" /> : <ActionMenu label={`Actions for ${note.title}`} items={[
+                { label: 'Remove from Space', icon: 'unlink', onSelect: () => void updateBoard(board.id, { spaceId: null }).catch(() => {}) },
+                { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(board.id).catch(() => {}) },
+              ]} />}
+            </li>
+          }
           const home = note.id === space.homeNoteId
           const noteArchived = note.status === 'ARCHIVED'
           return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">

@@ -9,16 +9,20 @@ import { useNoteIntent } from '@/hooks/use-note-prefetch'
 import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useSharing } from '@/hooks/use-sharing'
 import { useTrash } from '@/hooks/use-trash'
+import { useBoards } from '@/hooks/use-boards'
+import { boardLabel } from './boardModel'
+import { KIND_ICON, KIND_LABEL } from './homeModel'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { updatedLabel } from './SpaceViews'
 import { confirmTargetReducer, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle, trashDeletedCopy, trashPurgeCopy } from './trashModel'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonSecondary } from './ui'
 
-/** The Trash list, shown inside Settings: deleted notes with Restore, and a way back to a restored one. */
+/** The Trash list, shown inside Settings: deleted notes with Restore, and a way back to a restored one; then trashed boards. */
 export function TrashList() {
   const { trashed, status: trashStatus, restoringId, restoreNote, restoreError, clearRestoreError, restored, clearRestored } = useTrash()
   const { openNote } = useNavigation()
   const { closeSettings } = useWorkspaceUI()
+  const { trashed: trashedBoards } = useBoards()
   return <div className="mt-1">
     <p className="text-sm leading-6 text-muted">Deleted notes stay here for 30 days, then they’re removed for good. Restoring brings a note, and its sharing, back.</p>
     {restored ? <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-foreground/[0.04] px-4 py-3 text-sm text-foreground">
@@ -49,9 +53,43 @@ export function TrashList() {
         })}
       </ul>
         {trashStatus.hasMore ? <div className="mt-4 flex justify-center"><button type="button" onClick={trashStatus.loadMore} disabled={trashStatus.loadingMore} className={buttonSecondary}>{trashStatus.loadingMore ? 'Loading…' : 'Load more'}</button></div> : null}
-      </> : <EmptyState icon="trash" title="Trash is empty" body="Notes you delete stay here for 30 days, in case you change your mind." />}
+      </> : trashedBoards.length ? null : <EmptyState icon="trash" title="Trash is empty" body="Notes you delete stay here for 30 days, in case you change your mind." />}
     </div>
+    <TrashedBoards />
   </div>
+}
+
+/** Trashed notebooks and whiteboards, under the notes: restore, or delete for good after a confirm. */
+function TrashedBoards() {
+  const { trashed, trashStatus, busyId, restoreBoard, deleteBoardForever, actionError, clearActionError } = useBoards()
+  const [purge, dispatchPurge] = useReducer(confirmTargetReducer<{ id: string; title: string }>, { phase: 'idle' })
+  if (trashStatus.loading || (!trashStatus.error && !trashed.length)) return null
+  return <section aria-labelledby="trash-boards-heading" className="mt-8">
+    <h3 id="trash-boards-heading" className="text-sm font-semibold text-foreground">Boards</h3>
+    {actionError ? <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
+      <span className="min-w-0 flex-1 basis-48">{apiErrorMessage(actionError)}</span>
+      <button type="button" onClick={clearActionError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
+    </div> : null}
+    {trashStatus.error ? <div className="mt-3"><ErrorState message={apiErrorMessage(trashStatus.error)} onRetry={trashStatus.retry} /></div>
+      : <ul className="mt-2 divide-y divide-default">
+      {trashed.map((board) => {
+        const title = boardLabel(board.title, board.kind)
+        const busy = busyId === board.id
+        return <li key={board.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-foreground/[0.05] text-muted"><AppIcon name={KIND_ICON[board.kind]} className="size-4" /></span>
+          <span className="min-w-0 flex-1 basis-48"><span className="block truncate text-sm font-medium text-foreground">{title}</span>
+            <span className="mt-0.5 block truncate text-xs text-muted">{KIND_LABEL[board.kind]} · {trashDeletedCopy(board.trashedAt ? new Date(board.trashedAt).toISOString() : null)}</span></span>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => void restoreBoard(board.id)} disabled={busyId !== null} className={buttonSecondary} aria-label={`Restore ${title}`}><AppIcon name="restore" className="size-4" />{busy ? 'Working…' : 'Restore'}</button>
+            <button type="button" onClick={() => dispatchPurge({ type: 'OPEN', target: { id: board.id, title } })} disabled={busyId !== null} className={buttonSecondary} aria-label={`Delete ${title} forever`}><AppIcon name="trash" className="size-4" />Delete forever</button>
+          </span>
+        </li>
+      })}
+    </ul>}
+    <ConfirmDialog open={purge.phase !== 'idle'} onClose={() => dispatchPurge({ type: 'CANCEL' })} destructive confirmLabel="Delete forever"
+      title={`Delete “${purge.phase === 'idle' ? '' : purge.target.title}” forever?`} body="This can’t be undone. The board and every page on it are removed for good."
+      onConfirm={() => { if (purge.phase !== 'confirming') return; const { id } = purge.target; dispatchPurge({ type: 'SUBMIT' }); void deleteBoardForever(id).finally(() => dispatchPurge({ type: 'DONE' })) }} />
+  </section>
 }
 
 /** Old Trash links: Trash lives in Settings now, so go home and open it there. */

@@ -105,6 +105,11 @@ const messages: Record<string, string> = {
   AI_JOB_BUDGET_EXHAUSTED: 'That would cost more than its limit. Ask for fewer questions or a narrower scope.',
   ARTIFACT_PLAN_INVALID: 'That would cost more than its limit. Ask for fewer questions or a narrower scope.',
 
+  BOARD_NOT_FOUND: 'This board no longer exists or you don’t have access to it.',
+  BOARD_REVISION_CONFLICT: 'This board changed somewhere else. Reload it to continue.',
+  BOARD_TOO_LARGE: 'This board is too large to save. Remove some images and try again.',
+  BOARD_INVALID: 'This board couldn’t be saved because its file isn’t valid.',
+  BOARD_NOT_TRASHED: 'Move this board to Trash before deleting it for good.',
   SPACE_NOT_FOUND: 'This Space no longer exists or you don’t have access to it.',
   SPACE_NOT_ACTIVE: 'This Space is archived. Restore it to make changes.',
   SPACE_RETENTION_HOLD: 'This Space is under a retention hold and can’t be deleted right now.',

@@ -9,6 +9,7 @@ import { updatedLabel } from './SpaceViews'
 import { confirmTargetReducer, DELETE_NOTE_COPY, deleteNoteTitle } from './trashModel'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import { useNavigation } from '@/hooks/use-navigation'
+import { useBoards } from '@/hooks/use-boards'
 import { useNotes } from '@/hooks/use-notes'
 import { useNoteIntent, type NoteIntentProps } from '@/hooks/use-note-prefetch'
 import { useSharing } from '@/hooks/use-sharing'
@@ -48,7 +49,8 @@ function NoteRowMenu({ note, onShare, onRequestDelete }: { note: NoteRecord; onS
 export function HomeView() {
   const { notes, status: notesStatus, createNote, deleteNote } = useNotes()
   const { spaces } = useSpaces()
-  const { navigate } = useNavigation()
+  const { navigate, openBoard } = useNavigation()
+  const { trashBoard } = useBoards()
   const { openShareDialog } = useSharing()
   const noteIntent = useNoteIntent()
   const home = useHome()
@@ -77,13 +79,18 @@ export function HomeView() {
         <span className="min-w-0"><span className="block text-[0.95rem] font-semibold text-foreground">{item.label}</span><span className="mt-1 block text-xs leading-5 text-muted">{item.hint}</span></span>
       </button>)}
     </section>
-    {notesStatus.loading || notesStatus.error || home.notesTotal ? <section aria-labelledby="continue-heading" className="mt-10 min-w-0">
+    {notesStatus.loading || notesStatus.error || home.workTotal ? <section aria-labelledby="continue-heading" className="mt-10 min-w-0">
       <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Continue</h2>{showSeeAll(home.notesTotal) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
       <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
       {notesStatus.loading ? <div className="mt-4"><ListSkeleton rows={3} label="Loading recent work" /></div>
         : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
         : home.items.length ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {home.items.map((item) => {
+            if (item.kind !== 'note') return <li key={item.id} className="min-w-0">
+              <GlassFile id={item.id} name={item.title} meta={[KIND_LABEL[item.kind], spaceName(spaces, item.spaceId), `Edited ${updatedLabel(item.updatedAt)}`].filter(Boolean).join(' · ')} icon={KIND_ICON[item.kind]}
+                art={item.kind === 'notebook' ? 'lines' : 'dots'} onOpen={() => openBoard(item.id)}
+                actions={<ActionMenu label={`Actions for ${item.title}`} items={[{ label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(item.id).catch(() => {}) }]} />} />
+            </li>
             const note = noteById(item.id)
             return <li key={item.id} className="min-w-0">
               <GlassFile id={item.id} name={item.title} meta={[KIND_LABEL[item.kind], spaceName(spaces, item.spaceId), `Edited ${updatedLabel(item.updatedAt)}`].filter(Boolean).join(' · ')} icon={KIND_ICON[item.kind]}
@@ -92,7 +99,7 @@ export function HomeView() {
             </li>
           })}
         </ul>
-        : home.filter === 'boards' ? <div className="mt-4"><EmptyState icon="board" title="No boards yet" body="Notebooks and whiteboards will show here. Draw by hand, add live figures and talk to the agent on the board." /></div>
+        : home.filter === 'boards' ? <div className="mt-4"><EmptyState icon="board" title="No boards yet" body="Notebooks and whiteboards show here. Start one above to draw by hand and add live figures." /></div>
         : <div className="mt-4"><EmptyState icon="document" title="Nothing here yet" body="Your first note can be a question, a lecture outline or a thought worth keeping." action={<button type="button" onClick={() => createNote()} className={buttonPrimary}>Write a note</button>} /></div>}
     </section> : null}
     <section aria-labelledby="spaces-heading" className="mt-12 min-w-0">

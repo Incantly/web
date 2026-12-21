@@ -9,6 +9,7 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceShortcuts } from '@/hooks/use-workspace-shortcuts'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { ArtifactView } from './workspace/ArtifactViews'
+import { BoardRoute } from './workspace/BoardView'
 import { DeckView } from './workspace/FlashcardViews'
 import { LessonPlanView } from './workspace/LessonPlanViews'
 import { RoadmapView } from './workspace/RoadmapViews'
@@ -38,7 +39,7 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
   const user = useCurrentUser()
   const { mobileOpen, closeMobileSidebar, rail, panelsOpen, setPanelSlot, panelWidth, contentMin } = useWorkspaceUI()
   const panelColumn = dockedPanelWidth(sidebarWidth(rail.expanded))
-  const { view, activeNoteId } = useNavigation()
+  const { view, activeNoteId, activeBoardId } = useNavigation()
   const linkView = showsSharedLink(sharedToken, view, activeNoteId)
   useWorkspaceShortcuts()
   useAbandonedUploadCleanup(user.id)
@@ -65,9 +66,9 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
       {/* overflow-clip (not hidden) on small screens keeps the rounded corners without making this a
           scroll container, so the top bar can stick while the page scrolls. */}
       <section className="relative flex min-h-[calc(100svh-1rem)] flex-col overflow-clip overscroll-none rounded-[1.15rem] border border-default bg-raised lg:h-[calc(100svh-1rem)] lg:min-h-0 lg:overflow-y-auto" aria-label="Workspace content">
-        {/* A note draws its own top bar (title, sync state, note actions). A share link
+        {/* A note (and a board) draws its own top bar (title, sync state, note actions). A share link
             renders the same way: the normal workspace around a read-only note. */}
-        {activeNoteId ? <NoteRoute key={activeNoteId} noteId={activeNoteId} /> : linkView ? <SharedLinkRoute key={sharedToken} token={sharedToken} /> : <><PageTopBar /><Page /></>}
+        {activeNoteId ? <NoteRoute key={activeNoteId} noteId={activeNoteId} /> : activeBoardId ? <BoardRoute key={activeBoardId} boardId={activeBoardId} /> : linkView ? <SharedLinkRoute key={sharedToken} token={sharedToken} /> : <><PageTopBar /><Page /></>}
       </section>
     </div>
     {/* Right column: docked panels render here and push the content box, mirroring the sidebar. Its
