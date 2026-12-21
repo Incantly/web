@@ -42,16 +42,18 @@ export function TrashList() {
   } = useTrash()
   const { openNote } = useNavigation()
   const { closeSettings } = useWorkspaceUI()
-  const { trashed: trashedBoards } = useBoards()
+  const { trashed: trashedBoards, emptyTrashedBoards, busyId: boardBusyId } = useBoards()
   const [purgeTarget, dispatchPurge] = useReducer(
     confirmTargetReducer<{ id: string; title: string } | { all: true }>,
     { phase: 'idle' },
   )
-  const busy = restoringId !== null || purgingId !== null || emptyingTrash
+  const hasTrash = trashed.length > 0 || trashedBoards.length > 0
+  const busy = restoringId !== null || purgingId !== null || emptyingTrash || boardBusyId !== null
+  const emptyingAll = emptyingTrash || boardBusyId === '__all__'
   return <div className="mt-1">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="min-w-0 flex-1 basis-56 text-sm leading-6 text-muted">Deleted notes stay here for 30 days, then they’re removed for good. Restoring brings a note, and its sharing, back.</p>
-      {trashed.length ? (
+      <p className="min-w-0 flex-1 basis-56 text-sm leading-6 text-muted">Deleted notes and boards stay here for 30 days, then they’re removed for good. Restoring brings them back.</p>
+      {hasTrash ? (
         <button
           type="button"
           onClick={() => dispatchPurge({ type: 'OPEN', target: { all: true } })}
@@ -59,7 +61,7 @@ export function TrashList() {
           className={trashDeleteBtn}
           aria-label="Empty trash"
         >
-          <AppIcon name="trash" className="size-3.5" />{emptyingTrash ? 'Emptying…' : 'Empty trash'}
+          <AppIcon name="trash" className="size-3.5" />{emptyingAll ? 'Emptying…' : 'Empty trash'}
         </button>
       ) : null}
     </div>
@@ -109,15 +111,20 @@ export function TrashList() {
       onClose={() => dispatchPurge({ type: 'CANCEL' })}
       destructive
       confirmLabel={purgeTarget.phase !== 'idle' && 'all' in purgeTarget.target ? 'Empty trash' : 'Delete forever'}
-      title={purgeTarget.phase === 'idle' ? '' : 'all' in purgeTarget.target ? 'Empty all notes in Trash?' : `Delete “${purgeTarget.target.title}” forever?`}
+      title={purgeTarget.phase === 'idle' ? '' : 'all' in purgeTarget.target ? 'Empty Trash?' : `Delete “${purgeTarget.target.title}” forever?`}
       body={purgeTarget.phase !== 'idle' && 'all' in purgeTarget.target
-        ? 'This can’t be undone. Every note in your Trash will be permanently deleted.'
+        ? 'This can’t be undone. Every note and board in your Trash will be permanently deleted.'
         : 'This can’t be undone. The note and its history will be permanently deleted.'}
       onConfirm={() => {
         if (purgeTarget.phase !== 'confirming') return
         const target = purgeTarget.target
         dispatchPurge({ type: 'SUBMIT' })
-        const run = 'all' in target ? emptyTrash() : purgeNote(target.id)
+        const run = 'all' in target
+          ? (async () => {
+              if (trashed.length) await emptyTrash()
+              if (trashedBoards.length) await emptyTrashedBoards()
+            })()
+          : purgeNote(target.id)
         void run.finally(() => dispatchPurge({ type: 'DONE' }))
       }}
     />

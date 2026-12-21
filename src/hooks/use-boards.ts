@@ -28,6 +28,8 @@ export type BoardsValue = {
   trashBoard: (boardId: string) => Promise<void>
   restoreBoard: (boardId: string) => Promise<void>
   deleteBoardForever: (boardId: string) => Promise<void>
+  /** Permanently deletes every trashed board and refreshes the cache. */
+  emptyTrashedBoards: () => Promise<void>
   /** The board id a restore or delete is running for, if any. */
   busyId: string | null
   /** The last Trash action failure, if any. */
@@ -112,6 +114,23 @@ export function useBoardsState(): BoardsValue {
   }, [busyId, refresh])
   const restoreBoard = useCallback((boardId: string) => act(boardId, () => boardsApi.restore(boardId)), [act])
   const deleteBoardForever = useCallback((boardId: string) => act(boardId, () => boardsApi.remove(boardId)), [act])
+  const emptyTrashedBoards = useCallback(async () => {
+    const items = trash.data ?? []
+    if (!items.length || busyId) return
+    setBusyId('__all__')
+    setActionError(null)
+    try {
+      for (const item of items) {
+        await boardsApi.remove(item.id)
+      }
+      await refresh()
+    } catch (failure) {
+      setActionError(failure)
+      await refresh()
+    } finally {
+      setBusyId(null)
+    }
+  }, [trash.data, busyId, refresh])
   const clearActionError = useCallback(() => setActionError(null), [])
 
   const boards = useMemo(() => (active.data ?? []).map(toBoardRecord), [active.data])
@@ -124,8 +143,8 @@ export function useBoardsState(): BoardsValue {
     status: { loading: activePending, error: activeIsError ? activeError : null, retry: () => void refetchActive() },
     trashed,
     trashStatus: { loading: trashPending, error: trashIsError ? trashError : null, retry: () => void refetchTrash() },
-    createBoard, updateBoard, trashBoard, restoreBoard, deleteBoardForever, busyId, actionError, clearActionError,
-  }), [boards, trashed, activePending, activeIsError, activeError, refetchActive, trashPending, trashIsError, trashError, refetchTrash, createBoard, updateBoard, trashBoard, restoreBoard, deleteBoardForever, busyId, actionError, clearActionError])
+    createBoard, updateBoard, trashBoard, restoreBoard, deleteBoardForever, emptyTrashedBoards, busyId, actionError, clearActionError,
+  }), [boards, trashed, activePending, activeIsError, activeError, refetchActive, trashPending, trashIsError, trashError, refetchTrash, createBoard, updateBoard, trashBoard, restoreBoard, deleteBoardForever, emptyTrashedBoards, busyId, actionError, clearActionError])
 }
 
 /** `/v1/boards`: notebooks and whiteboards, their Trash and the actions on them. Must be used inside `WorkspaceProviders`. */
