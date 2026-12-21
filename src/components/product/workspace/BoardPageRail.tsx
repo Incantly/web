@@ -28,7 +28,7 @@ function TileMenu({ top, items, onClose }: { top: number; items: MenuItem[]; onC
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey) }
   }, [onClose])
-  return <ul ref={ref} role="menu" style={{ top }} className="gloss-panel gloss-pop absolute right-full z-30 mr-2 w-48 rounded-2xl p-1.5">
+  return <ul ref={ref} role="menu" style={{ top }} className="gloss-panel gloss-pop absolute left-full z-30 ml-2 w-48 rounded-2xl p-1.5">
     {items.map((item) => <li key={item.label} role="none">
       <button type="button" role="menuitem" disabled={item.disabled} onClick={() => { onClose(); item.run() }}
         className={`flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-sm transition-colors hover:bg-foreground/[0.07] disabled:cursor-not-allowed disabled:opacity-50 ${item.destructive ? 'text-danger' : 'text-foreground'}`}>

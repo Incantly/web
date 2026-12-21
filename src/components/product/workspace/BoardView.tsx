@@ -148,17 +148,20 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {board && !editor.loadError && !editor.mountError ? <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 [&>*]:pointer-events-none [&>*>*]:pointer-events-auto"><BoardToolbar controls={controls} /></div>
-      {/* The right side, under the toolbar: the style panel, then a notebook's page rail at the edge. */}
+      {/* The right side, under the toolbar: the style panel. */}
       {controls.ready ? <div className="pointer-events-none absolute bottom-2 right-2 top-[4.25rem] z-10 flex items-start gap-2 sm:right-3">
         <BoardStylePanel style={style} />
-        {notebook ? <BoardPageRail tiles={tiles} actions={{
+      </div> : null}
+      {/* Bottom left: a notebook's pages, kept small and out of the way of the drawing. */}
+      {controls.ready && notebook ? <div className="pointer-events-none absolute bottom-2 left-2 top-[4.25rem] z-10 flex items-end sm:bottom-3 sm:left-3">
+        <BoardPageRail tiles={tiles} actions={{
           goTo: controls.goToPage,
           add: controls.addPage,
           rename: (id) => setRenaming(pageTarget(id)),
           duplicate: controls.duplicatePage,
           remove: (id) => dispatchPageDelete({ type: 'OPEN', target: pageTarget(id) }),
           canRemove: controls.pages.length > 1,
-        }} /> : null}
+        }} />
       </div> : null}
     </div> : null}
 
