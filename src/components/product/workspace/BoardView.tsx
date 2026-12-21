@@ -130,11 +130,11 @@ export function BoardRoute({ boardId }: { boardId: string }) {
       : editor.loadError ? <PageFrame><ErrorState message={apiErrorMessage(editor.loadError)} onRetry={editor.retryLoad} /></PageFrame> : null}
     {editor.mountError ? <PageFrame><ErrorState message={editor.mountError} onRetry={editor.reload} /></PageFrame> : null}
     {controls.notice ? <p role="status" className="mx-auto mt-2 w-fit max-w-full rounded-2xl bg-surface px-3 py-1 text-xs text-muted">{controls.notice}</p> : null}
-    {/* The board fills what is left of the content box, under its toolbar; it sizes itself to this element. */}
-    {board && !editor.loadError && !editor.mountError ? <>
-      <BoardToolbar controls={controls} pages={notebook} />
-      <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-8.75rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
-    </> : null}
+    {/* The board fills what is left of the content box; its toolbar floats over the top of it. The board sizes itself to the mount element. */}
+    {board && !editor.loadError && !editor.mountError ? <div className="relative flex min-h-0 w-full flex-1 flex-col">
+      <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 [&>*]:pointer-events-none [&>*>*]:pointer-events-auto"><BoardToolbar controls={controls} pages={notebook} /></div>
+    </div> : null}
 
     {board ? <MoveDialog key={`${moveOpen}-${board.spaceId}`} open={moveOpen} onClose={() => setMoveOpen(false)} board={board} /> : null}
     <RenamePageDialog key={`${renameOpen}-${controls.page.name}`} open={renameOpen} onClose={() => setRenameOpen(false)} name={controls.page.name} onRename={controls.renamePage} />
