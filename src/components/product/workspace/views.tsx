@@ -1,7 +1,7 @@
 'use client'
 
-import { useReducer, type ReactNode } from 'react'
-import { AppIcon, type IconName } from '../AppIcon'
+import { useReducer, useState } from 'react'
+import { AppIcon } from '../AppIcon'
 import { useCurrentUser } from '../SessionGate'
 import { firstName, greeting } from '../../../lib/identity'
 import type { NoteRecord, SpaceRecord } from './model'
@@ -11,7 +11,7 @@ import { apiErrorMessage } from '../../../lib/api/errors'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useBoards } from '@/hooks/use-boards'
 import { useNotes } from '@/hooks/use-notes'
-import { useNoteIntent, type NoteIntentProps } from '@/hooks/use-note-prefetch'
+import { useNoteIntent } from '@/hooks/use-note-prefetch'
 import { useSharing } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useHome } from '@/hooks/use-home'
@@ -23,18 +23,6 @@ import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFr
 
 /** Loading state of the server notes list. */
 export type ListStatus = { loading: boolean; error: unknown; retry: () => void; hasMore?: boolean; loadMore?: () => void; loadingMore?: boolean }
-
-function Row({ icon, leading, title, meta, trailing, actions, onClick, intent }: { icon?: IconName; leading?: ReactNode; title: string; meta?: ReactNode; trailing?: ReactNode; actions?: ReactNode; onClick: () => void; intent?: NoteIntentProps }) {
-  return <div className="flex items-center gap-2">
-    <button type="button" onClick={onClick} {...intent} className="flex min-h-[4.25rem] min-w-0 flex-1 items-center gap-3 py-3 text-left">
-      {leading ?? <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={icon ?? 'document'} className="size-4" /></span>}
-      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-foreground">{title}</span>{meta ? <span className="mt-0.5 block truncate text-xs text-muted">{meta}</span> : null}</span>
-      {trailing}
-      {actions ? null : <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />}
-    </button>
-    {actions}
-  </div>
-}
 
 function spaceName(spaces: SpaceRecord[], id: string | null) {
   return id ? spaces.find((space) => space.id === id)?.name : undefined
@@ -128,6 +116,8 @@ export function NotesView() {
   const { navigate } = useNavigation()
   const { openShareDialog } = useSharing()
   const noteIntent = useNoteIntent()
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
+  const [query, setQuery] = useState('')
   const [deleteState, dispatchDelete] = useReducer(confirmTargetReducer<NoteRecord>, { phase: 'idle' })
   const onNewNote = () => createNote()
   const onConfirmDelete = async () => {
@@ -141,22 +131,188 @@ export function NotesView() {
     }
   }
   const sorted = notes.slice().sort((a, b) => b.updatedAt - a.updatedAt)
-  return <PageFrame>
-    <PageHeading title="Notes" subtitle="All your notes, newest first. A note can live in one Space or stand on its own."
-      actions={<button type="button" onClick={onNewNote} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New note</button>} />
-    <div className="mt-8">
+  const trimmedQuery = query.trim().toLowerCase()
+  const filtered = trimmedQuery
+    ? sorted.filter((note) => {
+        const title = (note.title || 'Untitled note').toLowerCase()
+        const space = (spaceName(spaces, note.spaceId) ?? '').toLowerCase()
+        return title.includes(trimmedQuery) || space.includes(trimmedQuery)
+      })
+    : sorted
+  return <PageFrame wide>
+    <PageHeading
+      title="Notes"
+      subtitle="All your notes, newest first. A note can live in one Space or stand on its own."
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Notes layout"
+            className="inline-flex min-h-11 items-center rounded-[0.625rem] border border-default bg-surface p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              aria-label="List view"
+              title="List view"
+              onClick={() => setViewMode('list')}
+              className={`grid size-9 place-items-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                viewMode === 'list' ? 'bg-raised text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
+              }`}
+            >
+              <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'grid'}
+              aria-label="Grid view"
+              title="Grid view"
+              onClick={() => setViewMode('grid')}
+              className={`grid size-9 place-items-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                viewMode === 'grid' ? 'bg-raised text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
+              }`}
+            >
+              <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3.5" y="3.5" width="5" height="5" rx="1" />
+                <rect x="11.5" y="3.5" width="5" height="5" rx="1" />
+                <rect x="3.5" y="11.5" width="5" height="5" rx="1" />
+                <rect x="11.5" y="11.5" width="5" height="5" rx="1" />
+              </svg>
+            </button>
+          </div>
+          <button type="button" onClick={onNewNote} className={buttonPrimary}>
+            <AppIcon name="plus" className="size-4" />
+            New note
+          </button>
+        </div>
+      }
+    />
+    <div className="mt-6">
+      {sorted.length ? (
+        <div className="relative mb-6 max-w-md">
+          <AppIcon
+            name="search"
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search notes or Spaces…"
+            aria-label="Search notes"
+            className="min-h-11 w-full rounded-xl border border-default bg-raised pl-10 pr-9 text-sm text-foreground placeholder:text-subtle transition-colors focus:border-button focus:outline-none focus:ring-2 focus:ring-button/20 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
+            >
+              <AppIcon name="close" className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {notesStatus.loading ? <ListSkeleton rows={6} label="Loading notes" />
         : notesStatus.error ? <ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} />
-        : sorted.length ? <><div className="divide-y divide-default border-y border-default">
-        {sorted.map((note) => {
-          const space = spaces.find((item) => item.id === note.spaceId)
-          return <Row key={note.id} title={note.title || 'Untitled note'} meta={`Updated ${updatedLabel(note.updatedAt)}`} onClick={() => navigate(`note:${note.id}`)} intent={noteIntent(note.id)}
-            trailing={note.shared || space ? <span className="flex shrink-0 items-center gap-1.5">{note.shared ? <SharedBadge /> : null}{space ? <span className="hidden max-w-[10rem] items-center gap-1.5 truncate rounded-full bg-surface px-2 py-0.5 text-xs text-muted sm:inline-flex"><SpaceGlyph icon={space.icon} size="sm" /><span className="truncate">{space.name}</span></span> : null}</span> : null}
-            actions={<NoteRowMenu note={note} onShare={() => openShareDialog(note.id)} onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })} />} />
-        })}
-      </div>
-        {notesStatus.hasMore ? <div className="mt-4 flex justify-center"><button type="button" onClick={notesStatus.loadMore} disabled={notesStatus.loadingMore} className={buttonSecondary}>{notesStatus.loadingMore ? 'Loading…' : 'Load more notes'}</button></div> : null}
-      </> : <EmptyState icon="document" title="No notes yet" body="Write your first note, then organize it into a Space whenever you like." action={<button type="button" onClick={onNewNote} className={buttonPrimary}>New note</button>} />}
+        : sorted.length ? (
+          filtered.length ? <>
+            {viewMode === 'grid' ? (
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {filtered.map((note) => (
+                  <li key={note.id} className="min-w-0">
+                    <GlassFile
+                      id={note.id}
+                      name={note.title || 'Untitled note'}
+                      meta={[KIND_LABEL.note, spaceName(spaces, note.spaceId), `Edited ${updatedLabel(note.updatedAt)}`].filter(Boolean).join(' · ')}
+                      icon={KIND_ICON.note}
+                      onOpen={() => navigate(`note:${note.id}`)}
+                      intent={noteIntent(note.id)}
+                      badge={note.shared ? <SharedBadge /> : null}
+                      actions={<NoteRowMenu note={note} onShare={() => openShareDialog(note.id)} onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })} />}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div>
+                <div className="hidden grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid">
+                  <span>Name</span>
+                  <span>Space</span>
+                  <span>Updated</span>
+                  <span className="sr-only">Actions</span>
+                </div>
+                <ul className="divide-y divide-default/60">
+                  {filtered.map((note) => {
+                    const space = spaces.find((item) => item.id === note.spaceId)
+                    const title = note.title || 'Untitled note'
+                    const updated = updatedLabel(note.updatedAt)
+                    return (
+                      <li
+                        key={note.id}
+                        className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => navigate(`note:${note.id}`)}
+                          {...noteIntent(note.id)}
+                          className="flex min-h-[4rem] min-w-0 items-center gap-3 py-3 text-left"
+                        >
+                          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
+                            <AppIcon name="document" className="size-4" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-2">
+                              <span className="truncate text-sm font-medium text-foreground">{title}</span>
+                              {note.shared ? <SharedBadge /> : null}
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs text-muted sm:hidden">
+                              {[space?.name, `Updated ${updated}`].filter(Boolean).join(' · ')}
+                            </span>
+                          </span>
+                        </button>
+
+                        <div className="hidden min-w-0 sm:block">
+                          {space ? (
+                            <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-surface px-2.5 py-1 text-xs text-muted">
+                              <SpaceGlyph icon={space.icon} size="sm" />
+                              <span className="truncate">{space.name}</span>
+                            </span>
+                          ) : (
+                            <span className="text-xs text-subtle">—</span>
+                          )}
+                        </div>
+
+                        <div className="hidden truncate text-xs text-muted sm:block">
+                          {updated}
+                        </div>
+
+                        <div className="flex justify-end">
+                          <NoteRowMenu
+                            note={note}
+                            onShare={() => openShareDialog(note.id)}
+                            onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })}
+                          />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )}
+            {notesStatus.hasMore && !trimmedQuery ? <div className="mt-4 flex justify-center"><button type="button" onClick={notesStatus.loadMore} disabled={notesStatus.loadingMore} className={buttonSecondary}>{notesStatus.loadingMore ? 'Loading…' : 'Load more notes'}</button></div> : null}
+          </> : (
+            <EmptyState
+              icon="search"
+              title="No matching notes"
+              body={`No notes or Spaces matched “${query.trim()}”.`}
+              action={<button type="button" onClick={() => setQuery('')} className={buttonSecondary}>Clear search</button>}
+            />
+          )
+        ) : <EmptyState icon="document" title="No notes yet" body="Write your first note, then organize it into a Space whenever you like." action={<button type="button" onClick={onNewNote} className={buttonPrimary}>New note</button>} />}
     </div>
     <ConfirmDialog
       open={deleteState.phase !== 'idle'}

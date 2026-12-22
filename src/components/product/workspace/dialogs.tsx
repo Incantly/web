@@ -181,7 +181,7 @@ function AddSourceForm({ spaces, notes, defaultSpaceId, onCancel, onSubmit, busy
   return <form onSubmit={submit} className="space-y-5" noValidate aria-describedby={failure ? failureId : undefined}>
     <fieldset disabled={Boolean(progress)} className="min-w-0 space-y-5">
     <Tabs label="Source type" value={fields.kind} onChange={(kind) => { setFields((current) => emptyFields(kind, current.spaceIds)); setProblem(null) }} tabs={sourceKinds.map((item) => ({ id: item.kind, label: item.label }))} />
-    <div className="space-y-3">{kindFields}</div>
+    <div key={fields.kind} className="space-y-3">{kindFields}</div>
     <label className={labelClass}>Title <span className="font-normal text-muted">(optional)</span>
       <input value={fields.title} onChange={(event) => set('title', event.target.value)} maxLength={300} placeholder="Leave blank to use the file or page name" {...invalid('title')} className={inputClass} />
     </label>

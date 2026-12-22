@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import { BOX_SIZE, DRAG_SLOP, FOLD_MS, foldFrom, foldVerticalFrom, dockKey, orientationFor, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition, type DockEvent, type DockOrientation, type DockSpot, type DockState, type Point, type Size } from '@/components/product/workspace/boardDockModel'
+import { BOX_SIZE, DOCK_DEFAULT_SPOT, DRAG_SLOP, FOLD_MS, foldFrom, foldVerticalFrom, dockKey, orientationFor, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition, type DockEvent, type DockOrientation, type DockSpot, type DockState, type Point, type Size } from '@/components/product/workspace/boardDockModel'
 
 /** Where the toolbar is drawn: `top` is the usual row at the top, centred; `at` is a place over the board, from the box. */
 export type ToolbarPlace =
@@ -111,8 +111,8 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
     const box = surface.getBoundingClientRect()
     const rect = toolbar.getBoundingClientRect()
     const size = sizeOf(surface)
-    // The first fold puts the box at the toolbar's left end so the bar compacts smoothly from the right into it.
-    const spot = dock.spot ?? pointToSpot({ x: rect.left - box.left, y: rect.top - box.top + (rect.height - BOX_SIZE) / 2 }, size)
+    // First fold always docks cleanly to the bottom centre; subsequent folds return to the current edge centre.
+    const spot = dock.spot ?? DOCK_DEFAULT_SPOT
     const at = spotToPoint(spot, size)
     const left = rect.left - box.left
     const top = rect.top - box.top

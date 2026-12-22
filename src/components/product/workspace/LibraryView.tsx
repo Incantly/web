@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { assetsApi } from '../../../lib/api/assets'
@@ -50,13 +50,48 @@ export function LibraryView() {
   const onAdd = () => openDialog('source')
   const [kind, setKind] = useState<SourceKind | 'ALL'>('ALL')
   const [status, setStatus] = useState<SourceStatus | 'ALL'>('ALL')
-  const visible = sources.filter((source) => (kind === 'ALL' || source.kind === kind) && matchesStatus(source, status))
+  const [query, setQuery] = useState('')
+  const trimmedQuery = query.trim().toLowerCase()
+  const visible = sources.filter((source) => {
+    if (kind !== 'ALL' && source.kind !== kind) return false
+    if (!matchesStatus(source, status)) return false
+    if (!trimmedQuery) return true
+    const title = source.title.toLowerCase()
+    const typeLabel = sourceKindMeta(source.kind).label.toLowerCase()
+    return title.includes(trimmedQuery) || typeLabel.includes(trimmedQuery)
+  })
 
   return <PageFrame wide>
     <PageHeading title="Library" subtitle="Everything you study from: files, recordings, captions, web pages and text. Add a source once and use it in any Space or note."
       actions={<button type="button" onClick={onAdd} className={buttonPrimary}><AppIcon name="upload" className="size-4" />Add to Library</button>} />
 
-    <div className="mt-8 space-y-3">
+    <div className="mt-6 space-y-3">
+      {sources.length ? (
+        <div className="relative max-w-md">
+          <AppIcon
+            name="search"
+            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search Library…"
+            aria-label="Search Library"
+            className="min-h-11 w-full rounded-xl border border-default bg-raised pl-10 pr-9 text-sm text-foreground placeholder:text-subtle transition-colors focus:border-button focus:outline-none focus:ring-2 focus:ring-button/20 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
+            >
+              <AppIcon name="close" className="size-3.5" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <div role="group" aria-label="Filter by type" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         <Chip selected={kind === 'ALL'} onClick={() => setKind('ALL')}>All types</Chip>
         {sourceKinds.map((item) => <Chip key={item.kind} selected={kind === item.kind} onClick={() => setKind(item.kind)}><AppIcon name={item.icon} className="size-4" />{item.label}</Chip>)}
@@ -69,18 +104,51 @@ export function LibraryView() {
     <div className="mt-6">
       {listStatus.loading ? <ListSkeleton rows={5} label="Loading Library" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
-        : visible.length ? <ul className="divide-y divide-default border-y border-default">
-        {visible.map((source) => {
-          const meta = sourceKindMeta(source.kind)
-          return <li key={source.id}><button type="button" onClick={() => onOpenSource(source.id)} className="flex min-h-[4.5rem] w-full min-w-0 items-center gap-3 py-3 text-left">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={meta.icon} className="size-5" /></span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-foreground">{source.title}</span><span className="mt-0.5 block truncate text-xs text-muted">{meta.label} · {updatedLabel(source.updatedAt)}</span></span>
-            <StatusChip status={source.status} stage={source.stage} />
-            <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
-          </button></li>
-        })}
-      </ul> : sources.length
-        ? <EmptyState icon="search" title="Nothing matches these filters" action={<button type="button" onClick={() => { setKind('ALL'); setStatus('ALL') }} className={buttonSecondary}>Clear filters</button>} />
+        : visible.length ? (
+          <div>
+            <div className="hidden grid-cols-[minmax(0,2fr)_minmax(7rem,0.9fr)_minmax(7.5rem,0.8fr)_minmax(6.5rem,0.7fr)_1.25rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid">
+              <span>Name</span>
+              <span>Type</span>
+              <span>Created</span>
+              <span>Status</span>
+              <span className="sr-only">Open</span>
+            </div>
+            <ul className="divide-y divide-default/60">
+              {visible.map((source) => {
+                const meta = sourceKindMeta(source.kind)
+                const dateText = updatedLabel(source.updatedAt)
+                return (
+                  <li key={source.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSource(source.id)}
+                      className="grid min-h-[4.25rem] w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(7rem,0.9fr)_minmax(7.5rem,0.8fr)_minmax(6.5rem,0.7fr)_1.25rem]"
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
+                          <AppIcon name={meta.icon} className="size-4" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-foreground">{source.title}</span>
+                          <span className="mt-0.5 block truncate text-xs text-muted sm:hidden">
+                            {meta.label} · {dateText}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="hidden truncate text-xs text-muted sm:block">{meta.label}</span>
+                      <span className="hidden truncate text-xs text-muted sm:block">{dateText}</span>
+                      <span className="justify-self-end sm:justify-self-start">
+                        <StatusChip status={source.status} stage={source.stage} />
+                      </span>
+                      <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ) : sources.length
+        ? <EmptyState icon="search" title="Nothing matches these filters" action={<button type="button" onClick={() => { setKind('ALL'); setStatus('ALL'); setQuery('') }} className={buttonSecondary}>Clear filters</button>} />
         : <EmptyState icon="library" title="Your Library is empty" body="Add PDFs, lecture recordings, YouTube captions, web pages or pasted text. They become searchable study material for your notes and Spaces." action={<button type="button" onClick={onAdd} className={buttonPrimary}><AppIcon name="upload" className="size-4" />Add to Library</button>} />}
     </div>
 
@@ -102,6 +170,9 @@ function provenanceFacts(version: SourceVersionDto | undefined) {
 function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: { userId: string; sourceId: string | null; listed?: SourceRecord; spaces: SpaceRecord[]; navigate: Navigate; onClose: () => void }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [fileError, setFileError] = useState('')
+  const [pdfOpenKey, setPdfOpenKey] = useState<string | null>(null)
+  const [pdfPreview, setPdfPreview] = useState<{ key: string; blobUrl: string | null; rawUrl: string | null; error: string }>({ key: '', blobUrl: null, rawUrl: null, error: '' })
+  const [audioPreview, setAudioPreview] = useState<{ key: string; url: string | null; error: string }>({ key: '', url: null, error: '' })
   const detail = useSource(sourceId)
   const processing = useSourceProcessing(sourceId)
   const actions = useLibraryActions(userId)
@@ -112,17 +183,79 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
   const latest = source?.versions[0]
   const stage = processing.data?.version?.processingStage ?? latest?.processingStage ?? listed?.stage ?? null
   const archived = status === 'ARCHIVED'
-  const meta = sourceKindMeta(source?.kind ?? listed?.kind ?? 'FILE')
+  const kind = source?.kind ?? listed?.kind ?? 'FILE'
+  const meta = sourceKindMeta(kind)
   const fileAssetId = latest?.assetId ?? listed?.assetId ?? null
+  const isPdfLike = kind === 'FILE' && /\.pdf($|\?)/i.test(title)
+  const isAudioLike = kind === 'AUDIO_TRANSCRIPT' || (kind === 'FILE' && /\.(mp3|wav|m4a|ogg|webm|flac|aac)($|\?)/i.test(title))
+  const previewKey = sourceId && fileAssetId && isPdfLike ? `${sourceId}:${fileAssetId}` : ''
+  const audioKey = sourceId && fileAssetId && isAudioLike ? `${sourceId}:${fileAssetId}` : ''
+  const viewingPdf = Boolean(previewKey) && pdfOpenKey === previewKey
+  const previewUrl = previewKey && pdfPreview.key === previewKey ? pdfPreview.blobUrl : null
+  const previewRawUrl = previewKey && pdfPreview.key === previewKey ? pdfPreview.rawUrl : null
+  const previewError = previewKey && pdfPreview.key === previewKey ? pdfPreview.error : ''
+  const loadingPreview = viewingPdf && pdfPreview.key !== previewKey
+  const audioUrl = audioKey && audioPreview.key === audioKey ? audioPreview.url : null
+  const audioError = audioKey && audioPreview.key === audioKey ? audioPreview.error : ''
+  const loadingAudio = Boolean(audioKey) && audioPreview.key !== audioKey
   const searchable = status === 'READY' || status === 'PARTIALLY_READY'
   const index = useSourceIndexStatus(sourceId, searchable)
+
+  // Fetch the PDF bytes into an inline `blob:` URL so browsers always preview it inside the iframe
+  // instead of triggering a file download when the storage URL sends `Content-Disposition: attachment`.
+  useEffect(() => {
+    if (!viewingPdf || !previewKey || !fileAssetId) return
+    let cancelled = false
+    let createdBlobUrl: string | null = null
+    ;(async () => {
+      try {
+        const { url } = await assetsApi.download(fileAssetId)
+        if (cancelled) return
+        if (!/^(https?:\/\/|\/)/i.test(url)) {
+          setPdfPreview({ key: previewKey, blobUrl: null, rawUrl: null, error: 'Unsupported preview URL.' })
+          return
+        }
+        const response = await fetch(url)
+        if (!response.ok) throw new Error(`Could not load PDF (${response.status}).`)
+        const data = await response.arrayBuffer()
+        if (cancelled) return
+        createdBlobUrl = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }))
+        setPdfPreview({ key: previewKey, blobUrl: createdBlobUrl, rawUrl: url, error: '' })
+      } catch (cause) {
+        if (cancelled) return
+        setPdfPreview({ key: previewKey, blobUrl: null, rawUrl: null, error: apiErrorMessage(cause) })
+      }
+    })()
+    return () => {
+      cancelled = true
+      if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl)
+    }
+  }, [viewingPdf, previewKey, fileAssetId])
+
+  // Load the signed audio URL automatically so users can play recordings right inside the side panel
+  useEffect(() => {
+    if (!audioKey || !fileAssetId) return
+    let cancelled = false
+    assetsApi.download(fileAssetId).then(
+      ({ url }) => {
+        if (cancelled) return
+        const safe = /^(https?:\/\/|\/)/i.test(url)
+        setAudioPreview({ key: audioKey, url: safe ? url : null, error: safe ? '' : 'Unsupported audio URL.' })
+      },
+      (cause) => {
+        if (cancelled) return
+        setAudioPreview({ key: audioKey, url: null, error: apiErrorMessage(cause) })
+      },
+    )
+    return () => { cancelled = true }
+  }, [audioKey, fileAssetId])
 
   async function openFile() {
     if (!fileAssetId) return
     setFileError('')
     const tab = window.open('', '_blank')
     try {
-      const { url } = await assetsApi.download(fileAssetId)
+      const { url } = previewRawUrl ? { url: previewRawUrl } : audioUrl ? { url: audioUrl } : await assetsApi.download(fileAssetId)
       if (tab) { tab.opener = null; tab.location.href = url } else if (!window.open(url, '_blank', 'noopener,noreferrer')) setFileError('Your browser blocked the new tab. Allow pop-ups to open the file.')
     } catch (cause) { tab?.close(); setFileError(apiErrorMessage(cause)) }
   }
@@ -131,14 +264,43 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
   const cancelError = actions.cancel.error && isApiError(actions.cancel.error, 'NOT_CANCELLABLE') ? 'This source has already finished processing.' : null
 
   return <>
-    <SidePanel open={Boolean(sourceId)} onClose={onClose} title={title} description={meta.label}
-      footer={sourceId ? <>
+    <SidePanel open={Boolean(sourceId)} onClose={() => { setPdfOpenKey(null); onClose() }} title={title} description={meta.label}
+      footer={sourceId && !viewingPdf ? <>
         <button type="button" onClick={() => setConfirmDelete(true)} disabled={actions.remove.isPending} className={`${buttonSecondary} mr-auto text-danger`}><AppIcon name="trash" className="size-4" />Delete</button>
         {archived
           ? <button type="button" disabled={actions.restore.isPending} onClick={() => actions.restore.mutate(sourceId)} className={buttonSecondary}><AppIcon name="restore" className="size-4" />Restore</button>
           : <button type="button" disabled={actions.archive.isPending} onClick={() => actions.archive.mutate(sourceId)} className={buttonSecondary}><AppIcon name="archive" className="size-4" />Archive</button>}
       </> : undefined}>
-      {sourceId ? <div className="space-y-6">
+      {sourceId ? (
+        viewingPdf ? (
+          <div className="flex h-[calc(100svh-9.5rem)] min-h-[28rem] flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button type="button" onClick={() => setPdfOpenKey(null)} className={buttonSecondary}>
+                <AppIcon name="close" className="size-4" />
+                Close PDF
+              </button>
+              <button type="button" onClick={() => void openFile()} className={buttonQuiet}>
+                <AppIcon name="file" className="size-4" />
+                Open in new tab
+              </button>
+            </div>
+            {fileError || previewError ? <p role="alert" className="text-sm text-danger">{fileError || previewError}</p> : null}
+            <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-default bg-surface">
+              {loadingPreview ? (
+                <div role="status" className="grid h-full place-items-center text-sm text-muted">
+                  Loading PDF…
+                </div>
+              ) : previewUrl ? (
+                <iframe
+                  src={previewUrl}
+                  title={title}
+                  className="block h-full w-full bg-raised"
+                />
+              ) : null}
+            </div>
+          </div>
+        ) : (
+        <div className="space-y-6">
         {detail.isError ? <ErrorState message={apiErrorMessage(detail.error)} onRetry={() => void detail.refetch()} /> : null}
         <section aria-label="Processing" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2"><StatusChip status={status} stage={stage} />{source ? <span className="text-xs text-muted">Updated {updatedLabel(Date.parse(source.updatedAt) || 0)}</span> : null}</div>
@@ -149,7 +311,33 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
             {processing.data.canCancel ? <button type="button" disabled={actions.cancel.isPending} onClick={() => actions.cancel.mutate(sourceId)} className={buttonQuiet}><AppIcon name="close" className="size-4" />Cancel processing</button> : null}
           </div> : null}
           {retryError || cancelError ? <p role="alert" className="text-sm text-muted">{retryError ?? cancelError}</p> : null}
-          {fileAssetId ? <div><button type="button" onClick={() => void openFile()} className={buttonSecondary}><AppIcon name="file" className="size-4" />Open file</button>{fileError ? <p role="alert" className="mt-2 text-sm text-danger">{fileError}</p> : null}</div> : null}
+          {fileAssetId ? (
+            <div className="space-y-3">
+              {isAudioLike ? (
+                <div className="rounded-xl border border-default bg-surface p-3">
+                  {loadingAudio ? (
+                    <p role="status" className="text-xs text-muted">Loading audio player…</p>
+                  ) : audioUrl ? (
+                    <audio controls preload="metadata" src={audioUrl} className="w-full" />
+                  ) : null}
+                  {audioError ? <p role="alert" className="mt-2 text-xs text-danger">{audioError}</p> : null}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-2">
+                {isPdfLike ? (
+                  <button type="button" onClick={() => setPdfOpenKey(previewKey)} className={buttonPrimary}>
+                    <AppIcon name="file" className="size-4" />
+                    Open PDF
+                  </button>
+                ) : null}
+                <button type="button" onClick={() => void openFile()} className={buttonSecondary}>
+                  <AppIcon name="file" className="size-4" />
+                  {isPdfLike ? 'Open in new tab' : 'Open file'}
+                </button>
+                {fileError || previewError ? <p role="alert" className="w-full text-sm text-danger">{fileError || previewError}</p> : null}
+              </div>
+            </div>
+          ) : null}
         </section>
 
         {source ? <>
@@ -186,7 +374,9 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
             })}
           </ol>
         </section> : null}
-      </div> : null}
+        </div>
+        )
+      ) : null}
     </SidePanel>
     {sourceId ? <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} destructive confirmLabel="Delete source" title={`Delete “${title}”?`}
       body="It’s removed from every Space and note that uses it. The original file stays available in any note that shows it."

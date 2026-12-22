@@ -16,6 +16,8 @@ export type Size = { width: number; height: number }
 export type Point = { x: number; y: number }
 
 export const DOCK_INITIAL: DockState = { phase: 'open', spot: null }
+/** Default folded resting spot: bottom centre of the board. */
+export const DOCK_DEFAULT_SPOT: DockSpot = { fx: 0.5, fy: 1 }
 /** The box's side in px. */
 export const BOX_SIZE = 48
 /** The box and the floating toolbar keep this far from the board's edges. */
@@ -73,7 +75,7 @@ export function pointToSpot(point: Point, area: Size): DockSpot {
   return { fx: sx ? clamp01((point.x - DOCK_MARGIN) / sx) : 0, fy: sy ? clamp01((point.y - DOCK_MARGIN) / sy) : 0 }
 }
 
-/** On release: into a corner when near two edges, else onto the nearest edge. */
+/** On release: snaps strictly to the centre of the nearest edge (top, bottom, left, or right). */
 export function snapSpot(spot: DockSpot, area: Size): DockSpot {
   const p = spotToPoint(spot, area)
   const sx = span(area.width)
@@ -84,10 +86,10 @@ export function snapSpot(spot: DockSpot, area: Size): DockSpot {
   const fromBottom = sy - fromTop
   const nearX = Math.min(fromLeft, fromRight)
   const nearY = Math.min(fromTop, fromBottom)
-  const edgeX = fromLeft <= fromRight ? 0 : 1
-  const edgeY = fromTop <= fromBottom ? 0 : 1
-  if (nearX <= CORNER_SNAP && nearY <= CORNER_SNAP) return { fx: edgeX, fy: edgeY }
-  return nearX <= nearY ? { fx: edgeX, fy: clamp01(spot.fy) } : { fx: clamp01(spot.fx), fy: edgeY }
+  if (nearX < nearY) {
+    return { fx: fromLeft <= fromRight ? 0 : 1, fy: 0.5 }
+  }
+  return { fx: 0.5, fy: fromTop <= fromBottom ? 0 : 1 }
 }
 
 const STEPS: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } }
@@ -101,15 +103,19 @@ export function stepSpot(spot: DockSpot, key: string, area: Size): DockSpot | nu
 }
 
 /**
- * Where the toolbar opens from the box: from the box's corner that faces the middle of the board, kept inside. `origin`
- * is the box's centre inside the toolbar, for the grow and shrink animation.
+ * Where the toolbar opens from the box: centred along the docked edge (horizontally at top/bottom
+ * centre, vertically at left/right centre) and clamped inside the board. `origin` is the box's
+ * centre inside the toolbar, for the grow and shrink animation.
  */
 export function placeToolbar(spot: DockSpot, bar: Size, area: Size): { left: number; top: number; origin: Point } {
   const box = spotToPoint(spot, area)
-  const onRight = box.x + BOX_SIZE / 2 > area.width / 2
-  const onBottom = box.y + BOX_SIZE / 2 > area.height / 2
-  const wantLeft = onRight ? box.x + BOX_SIZE - bar.width : box.x
-  const wantTop = onBottom ? box.y + BOX_SIZE - bar.height : box.y
+  const vertical = orientationFor(spot) === 'vertical'
+  const wantLeft = vertical
+    ? (box.x + BOX_SIZE / 2 > area.width / 2 ? area.width - bar.width - DOCK_MARGIN : DOCK_MARGIN)
+    : box.x + BOX_SIZE / 2 - bar.width / 2
+  const wantTop = vertical
+    ? box.y + BOX_SIZE / 2 - bar.height / 2
+    : (box.y + BOX_SIZE / 2 > area.height / 2 ? area.height - bar.height - DOCK_MARGIN : DOCK_MARGIN)
   const left = Math.max(DOCK_MARGIN, Math.min(wantLeft, area.width - bar.width - DOCK_MARGIN))
   const top = Math.max(DOCK_MARGIN, Math.min(wantTop, area.height - bar.height - DOCK_MARGIN))
   return { left, top, origin: { x: box.x + BOX_SIZE / 2 - left, y: box.y + BOX_SIZE / 2 - top } }
