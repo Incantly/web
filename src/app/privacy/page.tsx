@@ -14,12 +14,21 @@ const sections: LegalSection[] = [
     title: 'Who we are',
     body: <>
       <InShort>Genesis HQ makes Incantly and is responsible for your personal data. You can reach us about privacy at any time.</InShort>
-      <p>Incantly is a product of <strong>{e.company}</strong>, a company organised under the laws of {e.country}</p>
+      <p>Incantly is a product of <strong>{e.company}</strong>, a company organised under the laws of {e.country}.</p>
       <p>Genesis HQ is the <strong>data controller</strong> for the personal data described in this policy. This means we decide why and how it is processed, under the Nigeria Data Protection Act 2023 (“NDPA”) and the General Application and Implementation Directive issued under it, the EU General Data Protection Regulation (“GDPR”), and the UK GDPR and Data Protection Act 2018.</p>
       <ul>
         <li><strong>Privacy contact and Data Protection Officer:</strong> {privacy}</li>
-        <li><strong>Representative in the European Union</strong> (Article 27 GDPR): <Detail value={e.euRepresentative} missing="EU representative" /></li>
-        <li><strong>Representative in the United Kingdom</strong> (Article 27 UK GDPR): <Detail value={e.ukRepresentative} missing="UK representative" /></li>
+        {e.euRepresentative ? (
+          <li><strong>Representative in the European Union</strong> (Article 27 GDPR): <Detail value={e.euRepresentative} missing="EU representative" /></li>
+        ) : null}
+        {e.ukRepresentative ? (
+          <li><strong>Representative in the United Kingdom</strong> (Article 27 UK GDPR): <Detail value={e.ukRepresentative} missing="UK representative" /></li>
+        ) : null}
+        {!e.euRepresentative || !e.ukRepresentative ? (
+          <li>
+            <strong>EU and UK privacy inquiries</strong> (Article 27 GDPR / UK GDPR): Genesis HQ is established in {e.country}. While our designated EU and UK representatives are being finalised, residents and supervisory authorities in the EU/EEA and the United Kingdom may contact our Data Protection Officer directly at {privacy}.
+          </li>
+        ) : null}
       </ul>
       <p>When a school, company or other organisation provides Incantly to you under a separate agreement, that organisation may be the controller for some of your data, and we act as its processor. In that case, its privacy notice also applies, and you should direct requests to it first.</p>
     </>,

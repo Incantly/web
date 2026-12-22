@@ -39,7 +39,7 @@ const benefits: Benefit[] = [
 ]
 
 function Frame({ children }: { children: ReactNode }) {
-  return <section className="scroll-mt-8 bg-canvas px-4 py-[clamp(4.5rem,10vw,8rem)] sm:px-8" id="how-it-works" aria-labelledby="think-further-heading">{children}</section>
+  return <section className="relative z-[2] scroll-mt-8 bg-transparent px-4 py-[clamp(4.5rem,10vw,8rem)] sm:px-8" id="how-it-works" aria-labelledby="think-further-heading">{children}</section>
 }
 
 function Heading() {
