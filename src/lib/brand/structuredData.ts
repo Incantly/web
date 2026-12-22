@@ -61,6 +61,36 @@ export function homeStructuredData() {
   }
 }
 
+export function pricingStructuredData() {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': url('/pricing#webpage'),
+        url: url('/pricing'),
+        name: `Pricing · ${siteName}`,
+        description: 'Incantly is free to start. Pro and Max add more AI, storage, lecture transcription and sharing.',
+        isPartOf: { '@id': ids.website },
+        inLanguage: 'en',
+      },
+      {
+        '@type': 'SoftwareApplication',
+        '@id': ids.app,
+        name: siteName,
+        url: url('/'),
+        applicationCategory: 'EducationalApplication',
+        operatingSystem: 'Web',
+        offers: [
+          { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD', url: url('/pricing') },
+          { '@type': 'Offer', name: 'Pro', price: '8', priceCurrency: 'USD', url: url('/pricing') },
+          { '@type': 'Offer', name: 'Max', price: '20', priceCurrency: 'USD', url: url('/pricing') },
+        ],
+      },
+    ],
+  }
+}
+
 /** Serialises for a `<script type="application/ld+json">`, escaping `<` so content can't close the tag. */
 export function jsonLd(data: unknown) {
   return JSON.stringify(data).replace(/</g, '\\u003c')
