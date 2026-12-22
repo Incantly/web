@@ -82,6 +82,29 @@ describe('notesApi.restoreTrash', () => {
   })
 })
 
+describe('notesApi.purgeTrashNote and notesApi.purgeTrash', () => {
+  it('calls DELETE /v1/notes/trash/{id} for one trashed note', async () => {
+    replies.push(json(200, { purgedCount: 1 }))
+    const res = await notesApi.purgeTrashNote('document:n1')
+    expect(fetchMock.mock.calls[0][0]).toBe('/v1/notes/trash/document%3An1')
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE')
+    expect(res).toEqual({ purgedCount: 1 })
+  })
+
+  it('calls POST /v1/notes/trash/purge with selected noteIds or all: true', async () => {
+    replies.push(json(200, { purgedCount: 2 }), json(200, { purgedCount: 5 }))
+    const selected = await notesApi.purgeTrash({ noteIds: ['document:n1', 'document:n2'] })
+    expect(fetchMock.mock.calls[0][0]).toBe('/v1/notes/trash/purge')
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('POST')
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ noteIds: ['document:n1', 'document:n2'] })
+    expect(selected).toEqual({ purgedCount: 2 })
+
+    const all = await notesApi.purgeTrash({ all: true })
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ all: true })
+    expect(all).toEqual({ purgedCount: 5 })
+  })
+})
+
 describe('notesApi.sharedWithMe', () => {
   it('lists shared notes with cursor paging', async () => {
     replies.push(json(200, { items: [{ id: 'grant:1' }], nextCursor: null }))

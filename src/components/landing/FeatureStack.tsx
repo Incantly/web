@@ -41,7 +41,7 @@ export function IncantlyFeatureStack() {
   }, [])
 
   return (
-    <section className={`group scroll-mt-8 overflow-x-clip bg-canvas px-4 py-[clamp(4.5rem,10vw,8rem)] sm:px-8${isReady ? ' is-ready' : ''}${isRevealed ? ' is-revealed' : ''}`} id="ways-to-explore" ref={sectionRef} aria-labelledby="feature-stack-heading">
+    <section className={`group relative z-[2] scroll-mt-8 overflow-x-clip bg-transparent px-4 py-[clamp(4.5rem,10vw,8rem)] sm:px-8${isReady ? ' is-ready' : ''}${isRevealed ? ' is-revealed' : ''}`} id="ways-to-explore" ref={sectionRef} aria-labelledby="feature-stack-heading">
       <div className="mx-auto max-w-[43rem] text-center">
         <h2 id="feature-stack-heading" className="m-0 font-display text-[clamp(2.35rem,6vw,4.35rem)] font-normal leading-[0.98] tracking-[-0.055em] text-foreground text-balance">One notebook. So many ways to follow an idea.</h2>
         <p className="mt-4 text-base leading-[1.6] text-muted">Everything grows from what you write.</p>
