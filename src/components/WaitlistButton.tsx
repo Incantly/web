@@ -60,7 +60,7 @@ export function WaitlistButton({ className, children = 'Join waitlist' }: { clas
             Thanks for joining. We’ll email <span className="font-semibold text-foreground">{step.email}</span> as soon as your spot opens.
           </p>
         ) : (
-          <form id={formId} onSubmit={submit}>
+          <form id={formId} onSubmit={submit} className="text-left">
             <fieldset disabled={sending} className="grid gap-4">
               <legend className="sr-only">Your details</legend>
               <label className={labelClass}>Name
