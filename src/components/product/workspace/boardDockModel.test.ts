@@ -31,16 +31,15 @@ describe('spots', () => {
 })
 
 describe('snapSpot', () => {
-  it('goes into a corner when near two edges', () => {
-    expect(snapSpot(pointToSpot({ x: 40, y: 30 }, area), area)).toEqual({ fx: 0, fy: 0 })
-    expect(snapSpot(pointToSpot({ x: 920, y: 520 }, area), area)).toEqual({ fx: 1, fy: 1 })
+  it('snaps to the centre of the nearest edge (top, bottom, left, or right)', () => {
+    expect(snapSpot(pointToSpot({ x: 50, y: 300 }, area), area)).toEqual({ fx: 0, fy: 0.5 })
+    expect(snapSpot(pointToSpot({ x: 930, y: 260 }, area), area)).toEqual({ fx: 1, fy: 0.5 })
+    expect(snapSpot(pointToSpot({ x: 500, y: 40 }, area), area)).toEqual({ fx: 0.5, fy: 0 })
+    expect(snapSpot(pointToSpot({ x: 420, y: 530 }, area), area)).toEqual({ fx: 0.5, fy: 1 })
   })
-  it('goes onto the nearest edge otherwise', () => {
-    const left = snapSpot(pointToSpot({ x: 50, y: 300 }, area), area)
-    expect(left.fx).toBe(0)
-    expect(spotToPoint(left, area).y).toBeCloseTo(300)
-    const top = snapSpot(pointToSpot({ x: 500, y: 60 }, area), area)
-    expect(top.fy).toBe(0)
+  it('never leaves the box stuck off-centre in a corner', () => {
+    expect(snapSpot(pointToSpot({ x: 40, y: 20 }, area), area)).toEqual({ fx: 0.5, fy: 0 })
+    expect(snapSpot(pointToSpot({ x: 940, y: 500 }, area), area)).toEqual({ fx: 1, fy: 0.5 })
   })
 })
 
@@ -55,14 +54,23 @@ describe('stepSpot', () => {
 
 describe('placeToolbar', () => {
   const bar = { width: 500, height: 52 }
-  it('opens from the box towards the middle, kept inside', () => {
-    expect(placeToolbar({ fx: 0, fy: 0 }, bar, area)).toMatchObject({ left: 8, top: 8, origin: { x: 24, y: 24 } })
-    const right = placeToolbar({ fx: 1, fy: 1 }, bar, area)
-    expect(right.left + bar.width).toBe(1000 - 8)
-    expect(right.top + bar.height).toBe(600 - 8)
+  const vbar = { width: 52, height: 320 }
+  it('opens centred along the docked edge', () => {
+    const bottom = placeToolbar({ fx: 0.5, fy: 1 }, bar, area)
+    expect(bottom.left).toBe(250)
+    expect(bottom.top + bar.height).toBe(600 - 8)
+    const top = placeToolbar({ fx: 0.5, fy: 0 }, bar, area)
+    expect(top.left).toBe(250)
+    expect(top.top).toBe(8)
+    const left = placeToolbar({ fx: 0, fy: 0.5 }, vbar, area)
+    expect(left.left).toBe(8)
+    expect(left.top).toBe(140)
+    const right = placeToolbar({ fx: 1, fy: 0.5 }, vbar, area)
+    expect(right.left + vbar.width).toBe(1000 - 8)
+    expect(right.top).toBe(140)
   })
   it('never leaves a narrow window', () => {
-    expect(placeToolbar({ fx: 1, fy: 0 }, { width: 400, height: 52 }, { width: 320, height: 600 }).left).toBe(8)
+    expect(placeToolbar({ fx: 0.5, fy: 0 }, { width: 400, height: 52 }, { width: 320, height: 600 }).left).toBe(8)
   })
 })
 
