@@ -11,16 +11,19 @@ import { useNotes } from '@/hooks/use-notes'
 import { useNoteProposalsQuery } from '@/hooks/use-note-suggestions'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { AppIcon, type IconName } from '../AppIcon'
+import { extractPublicHost } from '../SiteFavicon'
 import type { EvidenceTarget } from '../workspace/ContextSearch'
 import { suggestionBlockId, suggestionCountLabel } from '../workspace/suggestionModel'
 import { sourceKindMeta, type NoteRecord, type SourceRecord, type SpaceRecord } from '../workspace/model'
+import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
 import { SidePanel, useMediaQuery } from '../workspace/sidePanel'
 import { iconButton } from '../workspace/ui'
-import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotStored, stepsSummary, type ActivityStep, mentionChip, mentionMenu, mentionRequest, modeRequest, resolveMode, isGroundedAnswer, isNoteAssist, isPracticeQuestions, locatorLabel, MAX_PROMPT, mergeWebSources, MIN_PROMPT, paperByline, paperIds, resolveCitations, revealSegments, segmentAnswer, textLength, answerBlocks, WEB_BUSY_MESSAGE, webSearchBusy, type AnswerSegment, type AssistantTurn, type InlineNode, type ResolvedCitation, type ScopeChoice, type ScopeKind, type Turn, type WebMention } from './aiModel'
+import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotStored, type ActivityStep, mentionChip, mentionMenu, mentionRequest, modeRequest, resolveMode, isGroundedAnswer, isNoteAssist, isPracticeQuestions, locatorLabel, MAX_PROMPT, mergeWebSources, MIN_PROMPT, paperByline, paperIds, resolveCitations, revealSegments, segmentAnswer, textLength, answerBlocks, WEB_BUSY_MESSAGE, webSearchBusy, type AnswerSegment, type AssistantTurn, type InlineNode, type ResolvedCitation, type ScopeChoice, type ScopeKind, type Turn, type WebMention } from './aiModel'
 import { Citation, Citations, citationTargetId, type CitationItem } from './Citations'
 import { PromptInput, type PromptAction } from './PromptInput'
 import { StreamingResponse } from './StreamingResponse'
 import { StudyCards } from './StudyCard'
+import { AssistantReplyMascot, ThinkingStatus, type ReplyMascotMood } from './ThinkingStates'
 import { canSendWithChip, studyChipLabel, studyChips, studyChipsAvailable, studyToolText, type StudyTool } from './studyCardModel'
 import { useAssistantChat } from './useAssistantChat'
 
@@ -269,13 +272,15 @@ function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify,
 
   const status = last?.role === 'assistant' ? (last.approvals?.length ? 'The assistant is waiting for your OK.' : last.clarification ? 'The assistant needs you to choose.' : last.state === 'done' ? 'Answer ready.' : last.state === 'failed' ? last.error : last.state === 'clarify' ? 'The assistant needs you to choose.' : last.state === 'canceled' ? 'Stopped.' : last.progress) : ''
 
+  const latestAssistantId = [...turns].reverse().find((turn) => turn.role === 'assistant')?.id ?? null
+
   return <div ref={scroller} onScroll={(event) => { const element = event.currentTarget; pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48 }}
     className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
     <p role="status" aria-live="polite" className="sr-only">{status}</p>
     {turns.length ? <ol className="space-y-6 px-4 py-5" aria-label="Conversation">
       {turns.map((turn) => <li key={turn.id} className="min-w-0">
         {turn.role === 'user' ? <UserBubble text={turn.text} quote={turn.quote} label={turn.command === 'practice' ? 'Quiz' : null} tool={turn.studyTool} />
-          : <AssistantReply turn={turn} lookup={lookup} onRetry={() => onRetry(turn)} onClarify={(option) => onClarify(turn, option)} onRevealed={() => onRevealed(turn.id)} onApproval={(toolCallId, decision) => onApproval(turn, toolCallId, decision)} onAnswer={(option) => onAnswer(turn, option)} />}
+          : <AssistantReply turn={turn} isLatest={turn.id === latestAssistantId} lookup={lookup} onRetry={() => onRetry(turn)} onClarify={(option) => onClarify(turn, option)} onRevealed={() => onRevealed(turn.id)} onApproval={(toolCallId, decision) => onApproval(turn, toolCallId, decision)} onAnswer={(option) => onAnswer(turn, option)} />}
       </li>)}
     </ol> : <Welcome scope={scope} disabled={disabled} onSuggest={onSuggest} />}
   </div>
@@ -283,7 +288,7 @@ function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify,
 
 function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; disabled: boolean; onSuggest: (text: string, command: AiCommand) => void }) {
   return <div className="flex min-h-full flex-col items-center justify-center px-5 py-10 text-center">
-    <span aria-hidden="true" className="grid size-20 place-items-center rounded-full bg-feature-research text-accent ring-8 ring-surface"><AppIcon name="sparkles" className="size-9" strokeWidth={1.4} /></span>
+    <AssistantSidebarMascot />
     <h3 className="mt-6 font-display text-[1.75rem] leading-tight tracking-[-0.02em] text-foreground">How can I help?</h3>
     <p className="mt-2 max-w-[18rem] text-sm leading-6 text-muted">{scope ? <>Answers come from <span className="font-medium text-foreground">{scope.label.toLowerCase()}</span>, with sources you can open.</> : 'Choose what to search below, then ask anything about it.'}</p>
     <ul className="mt-7 flex w-full max-w-[20rem] flex-col items-stretch gap-2.5">
@@ -305,13 +310,6 @@ function UserBubble({ text, quote, label, tool }: { text: string; quote?: string
     {quote ? <p className="line-clamp-3 max-w-[85%] break-words border-r-2 border-strong pr-3 text-right text-sm leading-6 text-muted">{quote}</p> : null}
     <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface px-4 py-2.5 text-[0.9375rem] leading-6 text-foreground">{text}</p>
   </div>
-}
-
-function Progress({ label }: { label: string }) {
-  return <p className="flex items-center gap-2.5 text-sm text-muted">
-    <span aria-hidden="true" className="flex gap-1">{[0, 1, 2].map((dot) => <span key={dot} style={{ animationDelay: `${dot * 160}ms` }} className="size-1.5 animate-pulse rounded-full bg-muted motion-reduce:animate-none" />)}</span>
-    {label}
-  </p>
 }
 
 function Notice({ tone = 'muted', children, action }: { tone?: 'muted' | 'danger'; children: ReactNode; action?: ReactNode }) {
@@ -343,29 +341,53 @@ function StepList({ steps }: { steps: ActivityStep[] }) {
 /** A finished reply keeps its steps folded away under the answer's header. */
 function StepsDisclosure({ steps }: { steps: ActivityStep[] }) {
   if (!steps.length) return null
-  return <details className="group mb-2">
-    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm text-muted transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-      <AppIcon name="chevron" className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none" />{stepsSummary(steps)}
+  const failed = steps.filter((step) => step.state === 'failed' && !webSearchBusy([step])).length
+  const label = failed ? `Thought process · ${failed} didn’t work` : 'Thought process'
+  return <details className="group">
+    <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+      <span>{label}</span>
+      <AppIcon name="chevron" className="size-3.5 rotate-90 transition-transform duration-200 group-open:-rotate-90 motion-reduce:transition-none" />
     </summary>
-    <div className="pb-2 pl-1"><StepList steps={steps} /></div>
+    <div className="pb-2 pl-1 pt-1"><StepList steps={steps} /></div>
   </details>
 }
 
-function AssistantReply(props: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
-  const { turn } = props
+function AssistantReply(props: { turn: AssistantTurn; isLatest: boolean; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
+  const { turn, isLatest } = props
   const live = turn.state === 'sending' || turn.state === 'running'
-  return <>
-    {!live && turn.steps?.length ? <StepsDisclosure steps={turn.steps} /> : null}
+  const activeStep = live ? [...(turn.steps ?? [])].reverse().find((step) => step.state === 'running') : undefined
+  const mood: ReplyMascotMood =
+    turn.state === 'failed' || turn.state === 'canceled'
+      ? 'error'
+      : live
+        ? activeStep && (activeStep.tool === 'web_search' || activeStep.tool === 'paper_search')
+          ? 'searching'
+          : 'working'
+        : 'happy'
+  const thinkingLabel = activeStep ? `${activeStep.label}…` : (turn.progress ?? 'Thinking…')
+  const showHeader = isLatest || (live && !turn.clarification) || (!live && Boolean(turn.steps?.length))
+
+  return <div className="space-y-2">
+    {showHeader ? (
+      <div className="flex min-h-8 items-start gap-2.5">
+        {isLatest ? <div className="mt-0.5 shrink-0"><AssistantReplyMascot mood={mood} /></div> : null}
+        {live && !turn.clarification ? (
+          <div className="flex min-h-8 items-center">
+            <ThinkingStatus label={thinkingLabel} />
+          </div>
+        ) : !live && turn.steps?.length ? (
+          <StepsDisclosure steps={turn.steps} />
+        ) : null}
+      </div>
+    ) : null}
     <ReplyBody {...props} />
     <StudyCards artifacts={turn.artifacts} />
-  </>
+  </div>
 }
 
 function ReplyBody({ turn, lookup, onRetry, onClarify, onRevealed, onApproval, onAnswer }: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
   if (turn.state === 'sending' || turn.state === 'running') return <div className="space-y-3">
-    {turn.steps?.length ? <StepList steps={turn.steps} /> : null}
     <LiveSources turn={turn} lookup={lookup} />
-    {turn.steps?.some((step) => step.state === 'running') || turn.clarification ? null : <Progress label={turn.progress ?? 'Working…'} />}
     {turn.approvals?.map((approval) => <ApprovalCard key={approval.toolCallId} approval={approval} busy={turn.deciding === approval.toolCallId} disabled={Boolean(turn.deciding)} onDecide={(decision) => onApproval(approval.toolCallId, decision)} />)}
     {turn.approvalError ? <p role="alert" className="text-sm text-danger">{turn.approvalError}</p> : null}
     {turn.clarification ? <ClarifyCard turn={turn} onAnswer={onAnswer} /> : null}
@@ -416,7 +438,8 @@ function toItem({ ref, citation, passage }: ResolvedCitation, { notes, sources, 
     }
   }
   if (kind === 'web' && citation?.url) {
-    return { id: ref, title: citation.title ?? citation.url, icon: 'globe', href: citation.url }
+    const domain = extractPublicHost(citation.url)?.replace(/^www\./, '')
+    return { id: ref, title: citation.title ?? domain ?? citation.url, detail: domain ?? undefined, icon: 'globe', href: citation.url }
   }
   const sourceId = passage?.sourceId ?? citation?.sourceId ?? null
   const noteId = passage?.noteId ?? citation?.noteId ?? null
@@ -487,11 +510,17 @@ function AnswerText({ segments, idPrefix, onCite }: { segments: AnswerSegment[];
   })}</div>
 }
 
-/** Opens the sources list and moves focus to a cited row once it is no longer inert. */
+/** Opens the sources list, briefly highlights the cited row, and moves focus once no longer inert. */
 function useCiteFocus(idPrefix: string) {
   const [open, setOpen] = useState(false)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
   function cite(ref: string) {
     setOpen(true)
+    setHighlightedId(ref)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setHighlightedId(null), 1800)
     // The next frame runs after React has committed the open (and removed `inert`).
     requestAnimationFrame(() => {
       const element = document.getElementById(citationTargetId(idPrefix, ref))
@@ -499,7 +528,7 @@ function useCiteFocus(idPrefix: string) {
       element?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
     })
   }
-  return { open, setOpen, cite }
+  return { open, setOpen, highlightedId, cite }
 }
 
 function reducedMotion() {
@@ -626,7 +655,7 @@ function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: As
   return <div className="space-y-2">
     {result.sufficiency === 'PARTIAL' ? <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs text-muted"><AppIcon name="alert" className="size-3.5" />Only partly covered by your material</p> : null}
     {webSearchBusy(turn.steps) ? <Notice>{WEB_BUSY_MESSAGE}</Notice> : null}
-    <StreamingResponse status={chars < total ? 'streaming' : 'complete'} announce={false} copyText={plain} onRetry={onRetry} sources={items} sourceIdPrefix={idPrefix} sourcesOpen={cite.open} onSourcesOpenChange={cite.setOpen}>
+    <StreamingResponse status={chars < total ? 'streaming' : 'complete'} announce={false} copyText={plain} onRetry={onRetry} sources={items} sourceIdPrefix={idPrefix} sourcesOpen={cite.open} onSourcesOpenChange={cite.setOpen} highlightedSourceId={cite.highlightedId}>
       <AnswerText segments={revealSegments(segments, chars)} idPrefix={idPrefix} onCite={cite.cite} />
     </StreamingResponse>
   </div>
@@ -649,7 +678,7 @@ function PracticeReply({ turn, lookup, onRetry }: { turn: AssistantTurn; lookup:
   const merged = mergeWebSources(parsed.order, parsed.citations, turn.webSources)
   const items = resolveCitations(merged.order, merged.citations, turn.passages).map((item) => toItem(item, lookup))
   const copy = parsed.questions.map((item, index) => `${index + 1}. ${item.question}`).join('\n')
-  return <StreamingResponse status="complete" announce={false} copyText={copy} onRetry={onRetry} sources={items} sourceIdPrefix={idPrefix} sourcesOpen={cite.open} onSourcesOpenChange={cite.setOpen}>
+  return <StreamingResponse status="complete" announce={false} copyText={copy} onRetry={onRetry} sources={items} sourceIdPrefix={idPrefix} sourcesOpen={cite.open} onSourcesOpenChange={cite.setOpen} highlightedSourceId={cite.highlightedId}>
     <p className="mb-3 text-sm text-muted">{parsed.questions.length} practice {parsed.questions.length === 1 ? 'question' : 'questions'}. Answer in your head, then check.</p>
     <ol className="space-y-2.5">
       {parsed.questions.map((item, index) => <li key={index} className="animate-[citation-in_220ms_ease-out_both] rounded-xl border border-default p-3.5 motion-reduce:animate-none" style={{ animationDelay: `${index * 60}ms` }}>

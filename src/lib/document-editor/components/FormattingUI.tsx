@@ -11,6 +11,9 @@ import { Button } from '@/components/tiptap-ui-primitive/button'
 import { Toolbar, ToolbarGroup, ToolbarSeparator } from '@/components/tiptap-ui-primitive/toolbar'
 import { TextColorSmallIcon } from '@/components/tiptap-icons/text-color-small-icon'
 import { TypeIcon } from '@/components/tiptap-icons/type-icon'
+import { AlignLeftIcon } from '@/components/tiptap-icons/align-left-icon'
+import { AlignCenterIcon } from '@/components/tiptap-icons/align-center-icon'
+import { AlignRightIcon } from '@/components/tiptap-icons/align-right-icon'
 import { ListTodoIcon } from '@/components/tiptap-icons/list-todo-icon'
 import { TableIcon } from '@/components/tiptap-icons/table-icon'
 import { HeadingOneIcon } from '@/components/tiptap-icons/heading-one-icon'
@@ -85,20 +88,70 @@ interface FormatButtonProps {
   children: ReactNode
 }
 
-const ALIGN_ICON_LINES: Record<'left' | 'center' | 'right', Array<[number, number, number, number]>> = {
-  left: [[3, 4, 15, 4], [3, 8, 11, 8], [3, 12, 15, 12], [3, 16, 11, 16]],
-  center: [[5, 4, 13, 4], [3, 8, 15, 8], [5, 12, 13, 12], [3, 16, 15, 16]],
-  right: [[3, 4, 15, 4], [7, 8, 15, 8], [3, 12, 15, 12], [7, 16, 15, 16]],
-}
-
 /** Word-style alignment glyph: icon plus an accessible name via the button label. */
 export function AlignIcon({ alignment }: { alignment: 'left' | 'center' | 'right' }) {
+  if (alignment === 'left') return <AlignLeftIcon width={16} height={16} aria-hidden="true" />
+  if (alignment === 'center') return <AlignCenterIcon width={16} height={16} aria-hidden="true" />
+  return <AlignRightIcon width={16} height={16} aria-hidden="true" />
+}
+
+function BoldGlyph() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor"
-      strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      {ALIGN_ICON_LINES[alignment].map(([x1, y1, x2, y2]) => (
-        <line key={`${x1}-${y1}-${x2}-${y2}`} x1={x1} y1={y1} x2={x2} y2={y2} />
-      ))}
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" />
+    </svg>
+  )
+}
+
+function ItalicGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <line x1="19" x2="10" y1="4" y2="4" />
+      <line x1="14" x2="5" y1="20" y2="20" />
+      <line x1="15" x2="9" y1="4" y2="20" />
+    </svg>
+  )
+}
+
+function UnderlineGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 4v6a6 6 0 0 0 12 0V4" />
+      <line x1="4" x2="20" y1="20" y2="20" />
+    </svg>
+  )
+}
+
+function InlineCodeGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="16 18 22 12 16 6" />
+      <polyline points="8 6 2 12 8 18" />
+    </svg>
+  )
+}
+
+function LineSpacingGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m3 8 3-3 3 3" />
+      <path d="m3 16 3 3 3-3" />
+      <path d="M6 5v14" />
+      <line x1="13" x2="21" y1="7" y2="7" />
+      <line x1="13" x2="21" y1="12" y2="12" />
+      <line x1="13" x2="21" y1="17" y2="17" />
+    </svg>
+  )
+}
+
+function ClearFormattingGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7V4h16v3" />
+      <path d="M5 20h6" />
+      <path d="M13 4 8 20" />
+      <path d="m15 15 5 5" />
+      <path d="m20 15-5 5" />
     </svg>
   )
 }
@@ -372,54 +425,52 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
             {!state.inCodeBlock ? <>
             <ToolbarGroup>
             <span className="incantly-format-font" role="group" aria-label="Font">
-              <span className="incantly-format-font-glyph" aria-hidden="true">Aa</span>
-              <label>
-                <span className="sr-only">Font</span>
-                <Select
-                  aria-label="Font"
-                  value={state.fontFamily ?? ''}
-                  onChange={(event) => {
-                    const family = event.target.value
-                    if (family) documentRichCommands.setFontFamily(editor, family)
-                    else documentRichCommands.unsetFontFamily(editor)
-                  }}
-                >
-                  <option value="">Default font</option>
-                  {DOCUMENT_FONT_FAMILIES.map((option) => (
-                    <option key={option.key} value={option.key} style={{ fontFamily: option.stack }}>{option.label}</option>
-                  ))}
-                </Select>
-              </label>
+              <Select
+                aria-label="Font"
+                title="Font"
+                iconOnly={<TypeIcon width={16} height={16} />}
+                className="incantly-format-button"
+                value={state.fontFamily ?? ''}
+                onChange={(event) => {
+                  const family = event.target.value
+                  if (family) documentRichCommands.setFontFamily(editor, family)
+                  else documentRichCommands.unsetFontFamily(editor)
+                }}
+              >
+                <option value="">Default font</option>
+                {DOCUMENT_FONT_FAMILIES.map((option) => (
+                  <option key={option.key} value={option.key} style={{ fontFamily: option.stack }}>{option.label}</option>
+                ))}
+              </Select>
             </span>
             <span className="incantly-format-font-size" role="group" aria-label="Font size">
-              <label>
-                <span className="sr-only">Font size</span>
-                <Select
-                  aria-label="Font size"
-                  value={state.fontSize !== null ? String(state.fontSize) : ''}
-                  onChange={(event) => {
-                    const size = event.target.value ? Number(event.target.value) : null
-                    if (size === null) documentRichCommands.unsetFontSize(editor)
-                    else documentRichCommands.setFontSize(editor, size)
-                  }}
-                >
-                  {/* Unset shows the inherited body size as a bare number; set text offers Default to clear it. */}
-                  <option value="">{state.fontSize === null ? BASE_FONT_SIZE_PT : 'Default'}</option>
-                  {state.fontSize !== null && !FONT_SIZE_PRESETS.includes(state.fontSize) ? <option value={state.fontSize}>{state.fontSize}</option> : null}
-                  {FONT_SIZE_PRESETS.map((size) => (
-                    <option key={size} value={size}>{size}</option>
-                  ))}
-                </Select>
-              </label>
+              <Select
+                aria-label="Font size"
+                title="Font size"
+                className="incantly-format-size-select"
+                value={state.fontSize !== null ? String(state.fontSize) : ''}
+                onChange={(event) => {
+                  const size = event.target.value ? Number(event.target.value) : null
+                  if (size === null) documentRichCommands.unsetFontSize(editor)
+                  else documentRichCommands.setFontSize(editor, size)
+                }}
+              >
+                {/* Unset shows the inherited body size as a bare number; set text offers Default to clear it. */}
+                <option value="">{state.fontSize === null ? BASE_FONT_SIZE_PT : 'Default'}</option>
+                {state.fontSize !== null && !FONT_SIZE_PRESETS.includes(state.fontSize) ? <option value={state.fontSize}>{state.fontSize}</option> : null}
+                {FONT_SIZE_PRESETS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </Select>
             </span>
             </ToolbarGroup>
             <ToolbarSeparator />
             </> : null}
             <ToolbarGroup>
-            <FormatButton editor={editor} label="Bold" shortcut="Mod-B" active={state.bold} command={toggleMark('bold')}><strong>B</strong></FormatButton>
-            <FormatButton editor={editor} label="Italic" shortcut="Mod-I" active={state.italic} command={toggleMark('italic')}><em>I</em></FormatButton>
-            <FormatButton editor={editor} label="Underline" shortcut="Mod-U" active={state.underline} command={toggleMark('underline')}><u>U</u></FormatButton>
-            <FormatButton editor={editor} label="Inline code" shortcut="Mod-E" active={state.code} command={toggleMark('code')}>&lt;/&gt;</FormatButton>
+            <FormatButton editor={editor} label="Bold" shortcut="Mod-B" active={state.bold} command={toggleMark('bold')}><BoldGlyph /></FormatButton>
+            <FormatButton editor={editor} label="Italic" shortcut="Mod-I" active={state.italic} command={toggleMark('italic')}><ItalicGlyph /></FormatButton>
+            <FormatButton editor={editor} label="Underline" shortcut="Mod-U" active={state.underline} command={toggleMark('underline')}><UnderlineGlyph /></FormatButton>
+            <FormatButton editor={editor} label="Inline code" shortcut="Mod-E" active={state.code} command={toggleMark('code')}><InlineCodeGlyph /></FormatButton>
             </ToolbarGroup>
             <ToolbarSeparator />
             <ToolbarGroup>
@@ -428,7 +479,7 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
                 <label title="Text color" className="incantly-format-color-picker">
                   <span className="sr-only">Text color</span>
                   <span aria-hidden="true" className="incantly-format-color-face">
-                    <TextColorSmallIcon width={18} height={18} />
+                    <TextColorSmallIcon width={16} height={16} />
                     <span className="incantly-format-color-bar" style={{ backgroundColor: validTextColor ?? 'transparent' }} />
                   </span>
                   <input
@@ -463,29 +514,27 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
                 ))}
               </span>
               <span className="incantly-format-spacing" role="group" aria-label="Line spacing">
-                <span className="incantly-format-font-glyph" aria-hidden="true">↕</span>
-                <label>
-                  <span className="sr-only">Line spacing</span>
-                  <Select
-                    aria-label="Line spacing"
-                    disabled={state.heading1 || state.heading2}
-                    title={state.heading1 || state.heading2 ? 'Line spacing applies to paragraphs' : undefined}
-                    value={state.lineHeight !== null && LINE_HEIGHT_PRESETS.includes(state.lineHeight) ? String(state.lineHeight) : ''}
-                    onChange={(event) => {
-                      const lineHeight = event.target.value ? Number(event.target.value) : null
-                      if (lineHeight === null) documentRichCommands.unsetParagraphLineHeight(editor)
-                      else documentRichCommands.setParagraphLineHeight(editor, lineHeight)
-                    }}
-                  >
-                    <option value="">Spacing</option>
-                    {LINE_HEIGHT_PRESETS.map((lineHeight) => (
-                      <option key={lineHeight} value={lineHeight}>{lineHeight}</option>
-                    ))}
-                  </Select>
-                </label>
+                <Select
+                  aria-label="Line spacing"
+                  title={state.heading1 || state.heading2 ? 'Line spacing applies to paragraphs' : 'Line spacing'}
+                  iconOnly={<LineSpacingGlyph />}
+                  className="incantly-format-button"
+                  disabled={state.heading1 || state.heading2}
+                  value={state.lineHeight !== null && LINE_HEIGHT_PRESETS.includes(state.lineHeight) ? String(state.lineHeight) : ''}
+                  onChange={(event) => {
+                    const lineHeight = event.target.value ? Number(event.target.value) : null
+                    if (lineHeight === null) documentRichCommands.unsetParagraphLineHeight(editor)
+                    else documentRichCommands.setParagraphLineHeight(editor, lineHeight)
+                  }}
+                >
+                  <option value="">Default</option>
+                  {LINE_HEIGHT_PRESETS.map((lineHeight) => (
+                    <option key={lineHeight} value={lineHeight}>{lineHeight}</option>
+                  ))}
+                </Select>
               </span>
             </> : null}
-            <FormatButton editor={editor} label="Reset formatting" command={(current) => current.chain().focus().unsetAllMarks().clearNodes().run()}><TypeIcon className="tiptap-button-icon" /></FormatButton>
+            <FormatButton editor={editor} label="Reset formatting" command={(current) => current.chain().focus().unsetAllMarks().clearNodes().run()}><ClearFormattingGlyph /></FormatButton>
             </ToolbarGroup>
           </>
         )}

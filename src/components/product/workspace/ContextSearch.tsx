@@ -11,17 +11,59 @@ import type { ContentSearch } from '@/hooks/use-context-search'
 import { sourceKindMeta, type SourceKind } from './model'
 import { ErrorState, ListSkeleton } from './ui'
 
-const badgeTone = { muted: 'bg-surface text-muted', ready: 'bg-feature-research text-accent', danger: 'bg-danger-surface text-danger' }
-const badgeIcon: Record<'muted' | 'ready' | 'danger', IconName> = { muted: 'clock', ready: 'checkCircle', danger: 'alert' }
-
-/** Searchable · Keyword-ready · Indexing · Index failed, with a one-line explanation. */
-export function IndexStatusView({ status, subject, loading }: { status: IndexStatusDto | undefined; subject: 'note' | 'source'; loading?: boolean }) {
+/**
+ * Compact icon-only search/index status indicator with hover tooltip:
+ * - While indexing/loading: animated spinner ring.
+ * - When ready: pops into an Incantly-blue circle with a crisp checkmark.
+ * - On failure: subtle red alert circle.
+ * Hovering (or focusing) the icon reveals the full explanation.
+ */
+export function IndexStatusView({ status, subject, loading, align = 'left' }: { status: IndexStatusDto | undefined; subject: 'note' | 'source'; loading?: boolean; align?: 'left' | 'right' }) {
   const badge = indexBadge(status, subject)
-  if (!badge) return loading ? <p className="text-xs text-muted" role="status">Checking search status…</p> : null
-  return <div role="status" aria-live="polite" className="space-y-1.5">
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${badgeTone[badge.tone]}`}><AppIcon name={badgeIcon[badge.tone]} className="size-3.5" />{badge.label}</span>
-    <p className="text-xs leading-5 text-muted">{badge.detail}</p>
-  </div>
+  const isWorking = loading || badge?.tone === 'muted'
+  const isReady = !loading && badge?.tone === 'ready'
+  const isDanger = !loading && badge?.tone === 'danger'
+
+  if (!badge && !loading) return null
+
+  const tooltip = loading
+    ? 'Preparing search…'
+    : badge
+      ? `${badge.label} — ${badge.detail}`
+      : ''
+
+  return (
+    <span role="status" aria-live="polite" className="group/idx relative inline-flex items-center">
+      <button
+        type="button"
+        aria-label={tooltip}
+        className={`grid size-7 shrink-0 cursor-default place-items-center rounded-full transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 ${
+          isReady
+            ? 'bg-[#2B62D9] text-white animate-[icon-swap_240ms_cubic-bezier(0.22,1,0.36,1)] motion-reduce:animate-none'
+            : isDanger
+              ? 'bg-danger-surface text-danger'
+              : 'bg-surface text-muted'
+        }`}
+      >
+        {isWorking ? (
+          <span
+            aria-hidden="true"
+            className="size-3.5 animate-spin rounded-full border-2 border-default border-t-[#2B62D9] motion-reduce:animate-none"
+          />
+        ) : isReady ? (
+          <AppIcon name="check" className="size-3.5" strokeWidth={2.5} />
+        ) : (
+          <AppIcon name="alert" className="size-3.5" />
+        )}
+      </button>
+      <span
+        role="tooltip"
+        className={`pointer-events-none absolute top-full z-30 mt-1.5 w-max max-w-[16rem] translate-y-0.5 rounded-lg border border-default bg-raised px-2.5 py-1.5 text-xs leading-5 text-foreground opacity-0 shadow-md transition-[opacity,transform] duration-150 group-hover/idx:translate-y-0 group-hover/idx:opacity-100 group-focus-within/idx:translate-y-0 group-focus-within/idx:opacity-100 ${align === 'right' ? 'right-0' : 'left-0'}`}
+      >
+        {tooltip}
+      </span>
+    </span>
+  )
 }
 
 export type BlockRange = { blockId: string; endBlockId: string }
