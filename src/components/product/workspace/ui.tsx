@@ -134,7 +134,7 @@ export function StatusChip({ status, stage }: { status: SourceStatus; stage?: st
  * Accessible modal built on the native `<dialog>`: focus trap, Escape and background inertness
  * come from the browser. `variant="drawer"` docks it to the right edge as a full-height panel.
  */
-export function Dialog({ open, onClose, title, description, children, footer, variant = 'modal', bare = false }: { open: boolean; onClose: () => void; title: string; description?: string; children: ReactNode; footer?: ReactNode; variant?: 'modal' | 'drawer'; bare?: boolean }) {
+export function Dialog({ open, onClose, title, description, headerAction, children, footer, variant = 'modal', bare = false }: { open: boolean; onClose: () => void; title: string; description?: string; headerAction?: ReactNode; children: ReactNode; footer?: ReactNode; variant?: 'modal' | 'drawer'; bare?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   useEffect(() => {
@@ -144,7 +144,8 @@ export function Dialog({ open, onClose, title, description, children, footer, va
     if (!open && dialog.open) dialog.close()
   }, [open])
 
-  const shape = variant === 'drawer'
+  const isDrawer = variant === 'drawer'
+  const shape = isDrawer
     ? 'ml-auto mr-0 h-dvh max-h-none max-w-none w-[min(30rem,100vw)] rounded-none sm:rounded-l-[1.15rem]'
     : 'm-auto max-h-[min(44rem,calc(100dvh-2rem))] w-[min(34rem,calc(100vw-2rem))] rounded-[1.15rem]'
 
@@ -152,15 +153,18 @@ export function Dialog({ open, onClose, title, description, children, footer, va
     onClick={(event) => { if (event.target === ref.current) onClose() }}
     className={`${shape} gloss-panel p-0 text-left text-foreground open:flex open:flex-col open:gloss-pop`}>
     {bare ? <><h2 id={titleId} className="sr-only">{title}</h2>{children}</> : <>
-    <header className="flex items-start justify-between gap-3 border-b border-default px-5 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
+    <header className={`flex items-start justify-between gap-3 px-5 pt-[max(1.1rem,env(safe-area-inset-top))] ${isDrawer ? 'pb-2' : 'border-b border-default pb-4'}`}>
       <div className="min-w-0">
         <h2 id={titleId} className="break-words font-display text-2xl leading-tight text-foreground">{title}</h2>
         {description ? <p className="mt-1 text-sm leading-6 text-muted">{description}</p> : null}
       </div>
-      <button type="button" onClick={onClose} className={iconButton} aria-label="Close"><AppIcon name="close" className="size-5" /></button>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {headerAction}
+        <button type="button" onClick={onClose} className={iconButton} aria-label="Close"><AppIcon name="close" className="size-5" /></button>
+      </div>
     </header>
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
-    {footer ? <footer className="flex flex-wrap justify-end gap-2 border-t border-default px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">{footer}</footer> : null}
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+    {footer ? <footer className={`flex flex-wrap justify-end gap-2 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] ${isDrawer ? 'pt-2' : 'border-t border-default pt-4'}`}>{footer}</footer> : null}
     </>}
   </dialog>
 }

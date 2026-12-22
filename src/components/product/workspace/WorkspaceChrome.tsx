@@ -11,6 +11,7 @@ import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
+import { AssistantMascotButton } from './AssistantMascotButton'
 import { CommandSearch } from './CommandSearch'
 import { NotificationsBell } from './NotificationsBell'
 import { AddSourceDialog, SpaceFormDialog } from './dialogs'
@@ -70,8 +71,7 @@ export function TopBarTrailing() {
   const { available, open } = useAssistant()
   const { createNote } = useNotes()
   return <>
-    {available ? <button type="button" onClick={toggleAssistant} aria-pressed={open} aria-label="Chat with AI" title="Chat with AI (⌘J)"
-      className={`grid size-11 shrink-0 place-items-center rounded-lg transition-colors hover:bg-surface hover:text-foreground ${open ? 'bg-surface text-foreground' : 'text-muted'}`}><AppIcon name="sparkles" className="size-5" /></button> : null}
+    {available ? <AssistantMascotButton open={open} onClick={toggleAssistant} /> : null}
     <NotificationsBell />
     <InboxPopover items={inbox.items} createFrom={(item) => { createNote({ title: item.title }); inbox.dismiss(item.id) }} dismiss={inbox.dismiss} />
   </>

@@ -37,6 +37,8 @@ type SelectProps = {
   children: ReactNode
   disabled?: boolean
   className?: string
+  /** When set, renders a compact icon-only trigger instead of the selected option's text label. */
+  iconOnly?: ReactNode
   id?: string
   'aria-label'?: string
   'aria-invalid'?: boolean | 'true' | 'false'
@@ -47,7 +49,7 @@ type SelectProps = {
  * The app's dropdown: a drop-in for `<select>` (same `<option>` children and `onChange` reading
  * `event.target.value`), drawn as the glossy menu used for "New note ▾" instead of the system list.
  */
-export function Select({ value, onChange, children, disabled, className = '', id, ...aria }: SelectProps) {
+export function Select({ value, onChange, children, disabled, className = '', iconOnly, id, ...aria }: SelectProps) {
   const options = optionsOf(children)
   const current = value === undefined ? '' : String(value)
   const menu = useSelectMenu({
@@ -66,12 +68,16 @@ export function Select({ value, onChange, children, disabled, className = '', id
     <button ref={triggerRef} id={id} type="button" disabled={disabled} onClick={menu.toggle} onKeyDown={menu.onKeyDown}
       role="combobox" aria-haspopup="listbox" aria-expanded={menu.open} aria-controls={menu.listId}
       aria-activedescendant={menu.open && menu.active >= 0 ? `${menu.listId}-${menu.active}` : undefined} {...aria}
-      className={`${className} inline-flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60`}>
-      <span className="min-w-0 flex-1 truncate">{selected?.label ?? ''}</span>
-      <AppIcon name="chevron" className={`size-4 shrink-0 text-muted transition-transform ${menu.open ? '-rotate-90' : 'rotate-90'}`} />
+      className={iconOnly
+        ? `${className} inline-flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40`
+        : `${className} inline-flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60`}>
+      {iconOnly ? iconOnly : <>
+        <span className="min-w-0 flex-1 truncate">{selected?.label ?? ''}</span>
+        <AppIcon name="chevron" className={`size-4 shrink-0 text-muted transition-transform ${menu.open ? '-rotate-90' : 'rotate-90'}`} />
+      </>}
     </button>
     {menu.open ? <div ref={listRef} id={menu.listId} role="listbox" popover="manual" onKeyDown={menu.onKeyDown}
-      style={menu.place ? { position: 'fixed', left: menu.place.left, top: menu.place.top, width: menu.place.width, translate: menu.place.up ? '0 -100%' : undefined, margin: 0, right: 'auto', bottom: 'auto' } : undefined}
+      style={menu.place ? { position: 'fixed', left: menu.place.left, top: menu.place.top, width: iconOnly ? Math.max(menu.place.width, 144) : Math.max(menu.place.width, 96), translate: menu.place.up ? '0 -100%' : undefined, margin: 0, right: 'auto', bottom: 'auto' } : undefined}
       className="gloss-panel gloss-pop max-h-72 overflow-y-auto overscroll-contain rounded-2xl p-1.5 font-normal text-foreground"
       onPointerDown={(event) => event.preventDefault()}>
       {options.map((option, index) => {

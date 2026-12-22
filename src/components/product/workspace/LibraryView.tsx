@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { AppIcon } from '../AppIcon'
+import { SiteFavicon } from '../SiteFavicon'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { assetsApi } from '../../../lib/api/assets'
 import type { SourceVersionDto } from '../../../lib/api/library'
@@ -16,6 +17,7 @@ import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { SidePanel } from './sidePanel'
+import { WavyAudioPlayer } from './WavyAudioPlayer'
 import { IndexStatusView } from './ContextSearch'
 import { useSourceIndexStatus } from '@/hooks/use-context-search'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
@@ -126,7 +128,11 @@ export function LibraryView() {
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
-                          <AppIcon name={meta.icon} className="size-4" />
+                          {source.kind === 'WEB_PAGE' && source.host ? (
+                            <SiteFavicon host={source.host} fallbackIcon={meta.icon} className="size-4" />
+                          ) : (
+                            <AppIcon name={meta.icon} className="size-4" />
+                          )}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-foreground">{source.title}</span>
@@ -264,7 +270,12 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
   const cancelError = actions.cancel.error && isApiError(actions.cancel.error, 'NOT_CANCELLABLE') ? 'This source has already finished processing.' : null
 
   return <>
-    <SidePanel open={Boolean(sourceId)} onClose={() => { setPdfOpenKey(null); onClose() }} title={title} description={meta.label}
+    <SidePanel
+      open={Boolean(sourceId)}
+      onClose={() => { setPdfOpenKey(null); onClose() }}
+      title={title}
+      description={meta.label}
+      headerAction={sourceId && !viewingPdf && searchable ? <IndexStatusView status={index.data} subject="source" loading={index.isPending} align="right" /> : undefined}
       footer={sourceId && !viewingPdf ? <>
         <button type="button" onClick={() => setConfirmDelete(true)} disabled={actions.remove.isPending} className={`${buttonSecondary} mr-auto text-danger`}><AppIcon name="trash" className="size-4" />Delete</button>
         {archived
@@ -303,9 +314,15 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
         <div className="space-y-6">
         {detail.isError ? <ErrorState message={apiErrorMessage(detail.error)} onRetry={() => void detail.refetch()} /> : null}
         <section aria-label="Processing" className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2"><StatusChip status={status} stage={stage} />{source ? <span className="text-xs text-muted">Updated {updatedLabel(Date.parse(source.updatedAt) || 0)}</span> : null}</div>
-          <p role="status" aria-live="polite" className="rounded-xl bg-surface p-3 text-sm leading-6 text-muted">{processingSummary(status, processing.data?.version ?? latest)}</p>
-          {searchable ? <IndexStatusView status={index.data} subject="source" loading={index.isPending} /> : null}
+          {status !== 'READY' ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusChip status={status} stage={stage} />
+                {source ? <span className="text-xs text-muted">Updated {updatedLabel(Date.parse(source.updatedAt) || 0)}</span> : null}
+              </div>
+              <p role="status" aria-live="polite" className="rounded-xl bg-surface p-3 text-sm leading-6 text-muted">{processingSummary(status, processing.data?.version ?? latest)}</p>
+            </>
+          ) : null}
           {processing.data?.canRetry || processing.data?.canCancel ? <div className="flex flex-wrap gap-2">
             {processing.data.canRetry ? <button type="button" disabled={actions.retry.isPending} onClick={() => actions.retry.mutate(sourceId)} className={buttonSecondary}><AppIcon name="restore" className="size-4" />{actions.retry.isPending ? 'Retrying…' : 'Retry processing'}</button> : null}
             {processing.data.canCancel ? <button type="button" disabled={actions.cancel.isPending} onClick={() => actions.cancel.mutate(sourceId)} className={buttonQuiet}><AppIcon name="close" className="size-4" />Cancel processing</button> : null}
@@ -314,14 +331,15 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
           {fileAssetId ? (
             <div className="space-y-3">
               {isAudioLike ? (
-                <div className="rounded-xl border border-default bg-surface p-3">
-                  {loadingAudio ? (
-                    <p role="status" className="text-xs text-muted">Loading audio player…</p>
-                  ) : audioUrl ? (
-                    <audio controls preload="metadata" src={audioUrl} className="w-full" />
-                  ) : null}
-                  {audioError ? <p role="alert" className="mt-2 text-xs text-danger">{audioError}</p> : null}
-                </div>
+                loadingAudio ? (
+                  <div className="inline-flex items-center rounded-full border border-default bg-surface px-4 py-2">
+                    <p role="status" className="text-xs text-muted">Loading audio…</p>
+                  </div>
+                ) : audioUrl ? (
+                  <WavyAudioPlayer src={audioUrl} title={title} />
+                ) : audioError ? (
+                  <p role="alert" className="text-xs text-danger">{audioError}</p>
+                ) : null
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 {isPdfLike ? (
@@ -330,7 +348,11 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
                     Open PDF
                   </button>
                 ) : null}
-                <button type="button" onClick={() => void openFile()} className={buttonSecondary}>
+                <button
+                  type="button"
+                  onClick={() => void openFile()}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-default bg-raised px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface"
+                >
                   <AppIcon name="file" className="size-4" />
                   {isPdfLike ? 'Open in new tab' : 'Open file'}
                 </button>

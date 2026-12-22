@@ -11,6 +11,7 @@ import { TableExtendRowColumnButtons } from '@/components/tiptap-node/table-node
 import { TableCellHandleMenu } from '@/components/tiptap-node/table-node/ui/table-cell-handle-menu'
 import { incantlySlashMenuItems } from '../slashMenuItems'
 import { AppIcon, type IconName } from '../AppIcon'
+import { MascotHeadGlyph } from './AssistantMascotButton'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { notesApi } from '../../../lib/api/notes'
 import { loadDocument } from '../../../lib/notes/documentGate'
@@ -445,7 +446,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
             className={handoff.hideIncoming ? 'invisible absolute inset-x-0 top-0' : undefined}
             onReady={(ready) => { editorRef.current = ready; setEditor(ready); setEditorReady((value) => value + 1); handoff.onReady(editorKey); if (liveNote.binding) liveNote.onEditorReady(ready) }}
             onChange={(document, event) => { if (!session.live) session.record({ mode: event.mode, operations: event.operations, document }) }}>
-            <DocumentBubbleToolbar leading={(current) => <DocumentToolbarAction label="Add to chat" onRun={() => void selectionToChat.addToChat(current)}><AppIcon name="sparkles" className="size-4" /><span>Add to chat</span></DocumentToolbarAction>} /><DocumentSlashMenu items={incantlySlashMenuItems} /><TableHandle /><TableSelectionOverlay showResizeHandles cellMenu={WorkspaceTableCellMenu} /><TableExtendRowColumnButtons /><DocumentFileUploads afterUpload={libraryFollowUp} /><DocumentFindBar open={findOpen} onOpenChange={setFindOpen} showToggle={false} />
+            <DocumentBubbleToolbar leading={(current) => <DocumentToolbarAction label="Add to chat" onRun={() => void selectionToChat.addToChat(current)}><MascotHeadGlyph className="size-5" /></DocumentToolbarAction>} /><DocumentSlashMenu items={incantlySlashMenuItems} /><TableHandle /><TableSelectionOverlay showResizeHandles cellMenu={WorkspaceTableCellMenu} /><TableExtendRowColumnButtons /><DocumentFileUploads afterUpload={libraryFollowUp} /><DocumentFindBar open={findOpen} onOpenChange={setFindOpen} showToggle={false} />
           </DocumentEditor>
           </div>
           <NoteSuggestionsBar review={review} />
