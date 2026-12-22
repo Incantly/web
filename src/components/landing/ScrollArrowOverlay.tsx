@@ -45,20 +45,92 @@ export function ScrollArrowOverlay() {
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
-    let vw = window.innerWidth
-    let vh = window.innerHeight
+    let vw = Math.max(1, canvas.clientWidth || window.innerWidth)
+    let vh = Math.max(1, canvas.clientHeight || window.innerHeight)
     let dpr = Math.min(window.devicePixelRatio || 1, 2)
 
-    const syncSize = () => {
-      vw = window.innerWidth
-      vh = window.innerHeight
-      dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const layout = {
+      heroBottom: vh,
+      hasHero: false,
+      learnersTop: 0,
+      learnersBottom: 0,
+      hasLearners: false,
+      featuresTop: 0,
+      featuresBottom: 0,
+      hasFeatures: false,
+      closerTop: 0,
+      hasCloser: false,
+    }
+
+    const measureLayout = () => {
+      const syNow = Math.max(0, window.scrollY)
+      const heroEl = document.querySelector<HTMLElement>('[aria-labelledby="hero-heading"]')
+      const learnersEl = document.getElementById('learners')
+      const featuresEl = document.getElementById('ways-to-explore')
+      const closerBandEl = document.querySelector<HTMLElement>('[aria-labelledby="closer-band-heading"]')
+
+      if (heroEl) {
+        layout.heroBottom = heroEl.getBoundingClientRect().bottom + syNow
+        layout.hasHero = true
+      } else {
+        layout.hasHero = false
+      }
+      if (learnersEl) {
+        const r = learnersEl.getBoundingClientRect()
+        layout.learnersTop = r.top + syNow
+        layout.learnersBottom = r.bottom + syNow
+        layout.hasLearners = true
+      } else {
+        layout.hasLearners = false
+      }
+      if (featuresEl) {
+        const r = featuresEl.getBoundingClientRect()
+        layout.featuresTop = r.top + syNow
+        layout.featuresBottom = r.bottom + syNow
+        layout.hasFeatures = true
+      } else {
+        layout.hasFeatures = false
+      }
+      if (closerBandEl) {
+        layout.closerTop = closerBandEl.getBoundingClientRect().top + syNow
+        layout.hasCloser = true
+      } else {
+        layout.hasCloser = false
+      }
+    }
+
+    const syncSize = (force = false) => {
+      const nextVw = Math.max(1, canvas.clientWidth || window.innerWidth)
+      const nextVh = Math.max(1, canvas.clientHeight || window.innerHeight)
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2)
+      // Ignore small height-only resizes caused by mobile browser URL bars hiding/showing mid-scroll
+      if (!force && nextVw === vw && Math.abs(nextVh - vh) < 140 && nextDpr === dpr) {
+        return
+      }
+      vw = nextVw
+      vh = nextVh
+      dpr = nextDpr
       canvas.width = Math.max(1, Math.floor(vw * dpr))
       canvas.height = Math.max(1, Math.floor(vh * dpr))
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      measureLayout()
     }
-    syncSize()
-    window.addEventListener('resize', syncSize)
+    syncSize(true)
+
+    const onResize = () => syncSize(false)
+    window.addEventListener('resize', onResize, { passive: true })
+
+    let layoutRaf = 0
+    const scheduleMeasure = () => {
+      if (layoutRaf) return
+      layoutRaf = requestAnimationFrame(() => {
+        layoutRaf = 0
+        measureLayout()
+      })
+    }
+    const bodyObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleMeasure) : null
+    bodyObserver?.observe(document.body)
 
     const poofs: BluePoof[] = Array.from({ length: POOF_POOL }, () => ({
       active: false,
@@ -77,10 +149,10 @@ export function ScrollArrowOverlay() {
     let poofCooldown = 0
     const trail: Array<{ x: number; y: number }> = []
 
+    let smoothSy = Math.max(0, window.scrollY)
     let x = vw * 0.5
     let y = vh * 0.35
     let angle = Math.PI / 2
-    let lastScrollY = window.scrollY
     let scrollVelocity = 0
 
     const drawBluePoof = (p: BluePoof, tNorm: number, masterAlpha: number) => {
@@ -123,30 +195,27 @@ export function ScrollArrowOverlay() {
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
       last = now
 
-      const sy = window.scrollY
-      const dyScroll = sy - lastScrollY
-      lastScrollY = sy
-      scrollVelocity = scrollVelocity * Math.exp(-8 * dt) + dyScroll / dt * (1 - Math.exp(-8 * dt))
+      const rawSy = Math.max(0, window.scrollY)
+      const prevSmoothSy = smoothSy
+      smoothSy += (rawSy - smoothSy) * (1 - Math.exp(-14 * dt))
+      if (Math.abs(rawSy - smoothSy) < 0.15) smoothSy = rawSy
+      const smoothDy = smoothSy - prevSmoothSy
+      const instVel = smoothDy / dt
+      scrollVelocity += (instVel - scrollVelocity) * (1 - Math.exp(-6 * dt))
 
       ctx.clearRect(0, 0, vw, vh)
 
-      const heroEl = document.querySelector<HTMLElement>('[aria-labelledby="hero-heading"]')
-      const learnersEl = document.getElementById('learners')
-      const featuresEl = document.getElementById('ways-to-explore')
-      const closerBandEl = document.querySelector<HTMLElement>('[aria-labelledby="closer-band-heading"]')
-
-      const heroRect = heroEl?.getBoundingClientRect()
-      const heroBottom = heroRect ? heroRect.bottom : Math.max(0, vh - sy)
+      const heroBottom = layout.hasHero ? layout.heroBottom - smoothSy : Math.max(0, vh - smoothSy)
 
       // Visibility: fade in right as the visitor starts scrolling past the Hero top
-      const enterAlpha = smoothstep(24, 160, sy)
+      const enterAlpha = smoothstep(24, 160, smoothSy)
 
       // Fade out smoothly as the arrow glides behind "Your ideas deserve a place to grow."
       let exitAlpha = 1
-      if (closerBandEl) {
-        const cr = closerBandEl.getBoundingClientRect()
-        // When closer band top moves from 75% down viewport up to 20% down viewport, fade cleanly to 0
-        exitAlpha = 1 - smoothstep(vh * 0.72, vh * 0.16, cr.top)
+      if (layout.hasCloser) {
+        const closerTop = layout.closerTop - smoothSy
+        // Fade cleanly to 0 as the closer band enters the middle of the viewport (works on both tall mobile & desktop)
+        exitAlpha = 1 - smoothstep(vh * 0.92, vh * 0.45, closerTop)
       }
 
       const masterAlpha = enterAlpha * exitAlpha
@@ -164,33 +233,36 @@ export function ScrollArrowOverlay() {
       // arrives, stay out of view through the section, then swoop back in from the right
       // just as we enter `#ways-to-explore` ("One notebook...").
       let tuckRight = 0
-      if (learnersEl) {
-        const lr = learnersEl.getBoundingClientRect()
-        const enterLearners = smoothstep(vh * 1.15, vh * 0.55, lr.top)
-        const stillInLearners = 1 - smoothstep(vh * 0.85, vh * 0.35, lr.bottom)
+      if (layout.hasLearners) {
+        const lrTop = layout.learnersTop - smoothSy
+        const lrBottom = layout.learnersBottom - smoothSy
+        const enterLearners = smoothstep(vh * 1.15, vh * 0.55, lrTop)
+        const stillInLearners = 1 - smoothstep(vh * 0.85, vh * 0.35, lrBottom)
         tuckRight = enterLearners * stillInLearners
       }
 
       // Extra lively center weave when passing `#ways-to-explore` ("Notes that go further")
       let inFeatures = 0
-      if (featuresEl) {
-        const fr = featuresEl.getBoundingClientRect()
-        const enterF = smoothstep(vh * 0.9, vh * 0.3, fr.top)
-        const stillInF = 1 - smoothstep(vh * 0.85, vh * 0.25, fr.bottom)
+      if (layout.hasFeatures) {
+        const frTop = layout.featuresTop - smoothSy
+        const frBottom = layout.featuresBottom - smoothSy
+        const enterF = smoothstep(vh * 0.9, vh * 0.3, frTop)
+        const stillInF = 1 - smoothstep(vh * 0.85, vh * 0.25, frBottom)
         inFeatures = enterF * stillInF
       }
 
-      // Deliberate downward S-curve flight path tied directly to scroll position
-      const handoffMix = smoothstep(24, 280, sy)
+      // Deliberate downward S-curve flight path tied directly to smoothed scroll position
+      const handoffMix = smoothstep(24, 280, smoothSy)
       const startX = vw * heroArrowState.normX
-      const waveAmp = vw * (0.11 + inFeatures * 0.09)
-      const centerWeaveX = vw * 0.5 + Math.sin(sy * 0.0028) * waveAmp
+      const compact = vw < 640
+      const waveAmp = vw * ((compact ? 0.08 : 0.11) + inFeatures * (compact ? 0.06 : 0.09))
+      const centerWeaveX = vw * 0.5 + Math.sin(smoothSy * 0.0028) * waveAmp
       const baseX = startX * (1 - handoffMix) + centerWeaveX * handoffMix
       const tuckedX = vw + 90
       const targetX = baseX * (1 - tuckRight) + tuckedX * tuckRight
 
       // Vertical position stays gracefully in the upper-middle of the viewport, emerging right out of the Hero bottom
-      const cruiseY = vh * (0.42 + Math.sin(sy * 0.0018) * 0.06)
+      const cruiseY = vh * (0.42 + Math.sin(smoothSy * 0.0018) * 0.055)
       const targetY = Math.max(heroBottom + 18, cruiseY)
 
       // Smoothly chase target position
@@ -200,25 +272,25 @@ export function ScrollArrowOverlay() {
       x += (targetX - x) * follow
       y += (targetY - y) * follow
 
-      // Compute true flight heading (pointing downward when scrolling down, upward if scrolling up fast)
+      // Compute smooth flight heading (damped so mobile touch momentum never causes rotation jitter)
       const vx = (x - prevX) / dt
-      const vyVisual = (y - prevY) / dt + Math.max(-520, Math.min(520, scrollVelocity * 0.45)) + 110
+      const vyVisual = (y - prevY) / dt + Math.max(-420, Math.min(420, scrollVelocity * 0.38)) + 125
       const targetAngle = Math.atan2(vyVisual, vx)
       let diff = targetAngle - angle
       while (diff > Math.PI) diff -= Math.PI * 2
       while (diff < -Math.PI) diff += Math.PI * 2
-      angle += diff * (1 - Math.exp(-10 * dt))
+      angle += diff * (1 - Math.exp(-7.5 * dt))
 
-      // Record breeze trail points (shifted slightly upward with page scroll so trail streams behind the arrow!)
+      // Record breeze trail points (shifted smoothly with smoothed scroll so trail never jitters on touch)
       for (const pt of trail) {
-        pt.y -= dyScroll * 0.55
+        pt.y -= smoothDy * 0.55
       }
       trail.push({ x, y })
       if (trail.length > 22) trail.shift()
 
       // Spawn crisp light-blue cartoon puffs behind the arrow as it moves (paused while off-screen)
       poofCooldown -= dt
-      const movingFast = Math.abs(dyScroll) > 1.2 || Math.hypot(x - prevX, y - prevY) > 0.8
+      const movingFast = Math.abs(smoothDy) > 1.2 || Math.hypot(x - prevX, y - prevY) > 0.8
       if (tuckRight < 0.92 && movingFast && poofCooldown <= 0) {
         poofCooldown = 0.14
         poofSide = -poofSide
@@ -251,7 +323,7 @@ export function ScrollArrowOverlay() {
           continue
         }
         p.x += p.vx * dt
-        p.y += p.vy * dt - dyScroll * 0.45
+        p.y += p.vy * dt - smoothDy * 0.45
         p.vx *= Math.exp(-2 * dt)
         p.vy *= Math.exp(-2 * dt)
         p.rot += p.vRot * dt
@@ -300,7 +372,9 @@ export function ScrollArrowOverlay() {
     raf = requestAnimationFrame(tick)
     return () => {
       cancelAnimationFrame(raf)
-      window.removeEventListener('resize', syncSize)
+      if (layoutRaf) cancelAnimationFrame(layoutRaf)
+      bodyObserver?.disconnect()
+      window.removeEventListener('resize', onResize)
     }
   }, [])
 
@@ -308,7 +382,7 @@ export function ScrollArrowOverlay() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[1] h-full w-full"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[1] h-[100lvh] w-full"
     />
   )
 }

@@ -7,7 +7,7 @@ type ProductShowcasePart = { children?: ReactNode }
 
 function Frame({ children }: ProductShowcasePart) {
   return (
-    <section className="relative z-[2] scroll-mt-8 bg-transparent px-4 pb-20 pt-[clamp(4.5rem,10vw,8rem)] sm:px-8" id="product" aria-labelledby="product-heading">
+    <section className="relative z-[2] scroll-mt-8 overflow-x-clip bg-transparent px-4 pb-20 pt-[clamp(4.5rem,10vw,8rem)] sm:px-8" id="product" aria-labelledby="product-heading">
       {children}
     </section>
   )

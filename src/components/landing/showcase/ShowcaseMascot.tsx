@@ -101,10 +101,10 @@ export function ShowcaseMascot({ inView, sceneTab, phase, touring }: ShowcaseMas
   }
 
   return (
-    <div className="inline-flex items-center gap-2.5">
-      <div className="hidden rounded-full border border-[#99CDFC]/70 bg-raised/95 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-[0_2px_10px_rgba(43,98,217,0.08)] sm:inline-flex sm:items-center sm:gap-2">
-        <span className="size-1.5 rounded-full bg-[#38A1F8]" aria-hidden="true" />
-        <span>{caption}</span>
+    <div className="inline-flex max-w-full items-center gap-2 sm:gap-2.5">
+      <div className="inline-flex min-w-0 items-center gap-2 rounded-full border border-[#99CDFC]/70 bg-raised/95 px-3 py-1.5 text-xs font-medium text-foreground shadow-[0_2px_10px_rgba(43,98,217,0.08)] sm:px-3.5">
+        <span className="size-1.5 shrink-0 rounded-full bg-[#38A1F8]" aria-hidden="true" />
+        <span className="truncate">{caption}</span>
       </div>
       <button
         type="button"
@@ -115,7 +115,7 @@ export function ShowcaseMascot({ inView, sceneTab, phase, touring }: ShowcaseMas
         }}
         aria-label="Incantly mascot waving. Click to wave back."
         title="Click to wave!"
-        className="relative grid size-[5.5rem] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
+        className="relative grid size-14 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 sm:size-[5.5rem]"
       >
         <div ref={mascotRef} className="h-full w-full drop-shadow-[0_6px_14px_rgba(30,86,178,0.22)]">
           <Incantly incantly={store} framing="bust" className="h-full w-full" />
