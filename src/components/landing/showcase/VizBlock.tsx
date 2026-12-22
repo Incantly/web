@@ -1,109 +1,216 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AppIcon, type IconName } from '../../product/AppIcon'
-import { sceneConfigs, type Readout, type SceneController, type VisualKind } from './scenes'
-import type { ViewName } from './stage'
+import { useEffect, useRef, useState } from 'react'
+import { createApp, hasClock, type MountedApp } from '@incantly/sdk'
+import { AppIcon } from '../../product/AppIcon'
+import { sceneConfigs, type VisualKind } from './scenes'
 
 export type { VisualKind } from './scenes'
 export type VisualPhase = 'idle' | 'generating' | 'live'
-export type VisualState = { phase: VisualPhase; playing: boolean; view: ViewName; param: number | null; sound: boolean }
-
-/** A fresh, un-generated visual for a scene, keeping the visitor's sound choice. */
-export const freshVisual = (kind: VisualKind, sound: boolean, live: boolean): VisualState =>
-  ({ phase: live ? 'live' : 'idle', playing: true, view: 'iso', param: sceneConfigs[kind].param?.initial ?? null, sound })
-
-const stageButton = 'inline-flex shrink-0 whitespace-nowrap min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-viz-label transition-colors hover:bg-viz-grid hover:text-viz-guide aria-pressed:bg-viz-grid aria-pressed:text-viz-guide'
-
-function StageButton({ icon, label, pressed, onClick, demo, children }: { icon?: IconName; label: string; pressed?: boolean; onClick: () => void; demo?: string; children?: ReactNode }) {
-  const named = children !== undefined && children !== label
-  return <button type="button" onClick={onClick} aria-pressed={pressed} aria-label={children === undefined || named ? label : undefined} title={children === undefined || named ? label : undefined} data-demo={demo} className={stageButton}>
-    {icon ? <AppIcon name={icon} className="size-4" /> : null}{children}
-  </button>
+export type VisualState = {
+  phase: VisualPhase
+  playing: boolean
+  param: number | null
 }
 
-const Divider = () => <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-viz-grid" />
+/** A fresh visual state for a scene. */
+export const freshVisual = (kind: VisualKind, live: boolean): VisualState => ({
+  phase: live ? 'live' : 'idle',
+  playing: true,
+  param: sceneConfigs[kind].param?.initial ?? null,
+})
 
-export function VizBlock({ kind, state, update, onVisualize, prompt }: { kind: VisualKind; state: VisualState; update: (patch: Partial<VisualState>) => void; onVisualize: () => void; prompt: string }) {
+const presetBtn =
+  'inline-flex min-h-8 items-center justify-center rounded-md border border-default bg-raised px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 aria-pressed:border-[#2B62D9] aria-pressed:bg-[#2B62D9]/10 aria-pressed:text-[#2B62D9]'
+
+export function VizBlock({
+  kind,
+  state,
+  update,
+  onVisualize,
+  prompt,
+}: {
+  kind: VisualKind
+  state: VisualState
+  update: (patch: Partial<VisualState>) => void
+  onVisualize: () => void
+  prompt: string
+}) {
   const config = sceneConfigs[kind]
-  const host = useRef<HTMLDivElement>(null)
-  const controller = useRef<SceneController | null>(null)
-  const [failed, setFailed] = useState(false)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const appRef = useRef<MountedApp | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [ready, setReady] = useState(0)
-  const [readouts, setReadouts] = useState<Readout[]>([])
   const live = state.phase === 'live'
 
   useEffect(() => {
-    if (!live || !host.current) return
-    const element = host.current
+    if (!live || !hostRef.current) return
+    const container = hostRef.current
+    appRef.current?.destroy()
+    appRef.current = null
+    container.replaceChildren()
+
     let cancelled = false
-    // Scenes report every frame; show the latest values a few times a second.
-    let latest: Readout[] | null = null
-    let flush = 0
-    const sink = (rows: Readout[]) => {
-      latest = rows
-      if (!flush) flush = window.setTimeout(() => { flush = 0; if (!cancelled && latest) setReadouts(latest) }, 150)
-    }
-    config.load(element, sink).then((created) => {
-      if (cancelled) { created.dispose(); return }
-      controller.current = created
-      setFailed(false)
-      setReady((count) => count + 1)
-    }).catch(() => { if (!cancelled) setFailed(true) })
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    void createApp({
+      container,
+      mode: config.mode,
+      size: { width: 'fill', height: 380 },
+      ui: {
+        fileFeatures: false,
+        menu: false,
+        undoRedo: false,
+        resetButton: false,
+        zoomButtons: false,
+        clockBar: true,
+        autoplay: !reduced && state.playing,
+        loop: true,
+        dragPoints: true,
+        panAndZoom: true,
+        borderColor: 'none',
+        axes: config.axes,
+        grid: config.grid,
+      },
+    }).then(
+      (app) => {
+        if (cancelled) {
+          app.destroy()
+          return
+        }
+        appRef.current = app
+        app.view.keepRatio(config.keepRatio ?? true)
+        const results = app.run(config.script)
+        const firstErr = results.find((item) => !item.ok)
+        setError(firstErr && !firstErr.ok ? firstErr.message : null)
+        if (config.param && state.param !== null) {
+          app.setValue(config.param.varName, state.param, 'slider')
+        }
+        if (hasClock(app.figure)) {
+          if (!reduced && state.playing) app.clock.play()
+          else app.clock.pause()
+        }
+        setReady((count) => count + 1)
+      },
+      () => {
+        if (!cancelled) setError('Could not load this interactive figure.')
+      },
+    )
+
     return () => {
       cancelled = true
-      window.clearTimeout(flush)
-      controller.current?.dispose()
-      controller.current = null
+      appRef.current?.destroy()
+      appRef.current = null
+      container.replaceChildren()
     }
+    // Re-mount cleanly only when switching scene or entering live phase
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, live])
 
-  // Mirror the controls into the running scene once it has loaded.
-  useEffect(() => { controller.current?.setPlaying(state.playing) }, [ready, state.playing])
-  useEffect(() => { controller.current?.setView(state.view) }, [ready, state.view])
-  useEffect(() => { if (state.param !== null) controller.current?.setParam?.(state.param) }, [ready, state.param])
-  useEffect(() => { controller.current?.setSound?.(state.sound) }, [ready, state.sound])
+  // Sync play/pause into the mounted `@incantly/sdk` clock
+  useEffect(() => {
+    const app = appRef.current
+    if (!app || !hasClock(app.figure)) return
+    if (state.playing) app.clock.play()
+    else app.clock.pause()
+  }, [ready, state.playing])
+
+  // Sync interactive parameter into the mounted `@incantly/sdk` figure
+  useEffect(() => {
+    const app = appRef.current
+    if (!app || !config.param || state.param === null) return
+    app.setValue(config.param.varName, state.param, 'slider')
+  }, [ready, config.param, state.param])
 
   if (state.phase === 'idle') {
-    return <div className="mt-6 flex flex-col gap-3 rounded-xl border border-dashed border-default bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="m-0 flex items-start gap-2 text-sm text-muted"><AppIcon name="sparkles" className="mt-0.5 size-4 shrink-0 text-foreground" />{prompt}</p>
-      <button type="button" onClick={onVisualize} data-demo="visualize" className="gloss-btn gloss-btn--fill inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-button px-4 text-sm font-medium text-inverse hover:bg-button-hover">
-        <AppIcon name="sparkles" className="size-4" />Visualize
-      </button>
-    </div>
+    return (
+      <div className="mt-6 flex flex-col gap-3 rounded-xl border border-dashed border-default bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="m-0 flex items-start gap-2 text-sm text-muted">
+          <AppIcon name="sparkles" className="mt-0.5 size-4 shrink-0 text-foreground" />
+          {prompt}
+        </p>
+        <button
+          type="button"
+          onClick={onVisualize}
+          data-demo="visualize"
+          className="gloss-btn gloss-btn--fill inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-button px-4 text-sm font-medium text-inverse hover:bg-button-hover"
+        >
+          <AppIcon name="sparkles" className="size-4" />
+          Visualize
+        </button>
+      </div>
+    )
   }
 
-  return <figure className="m-0 mt-6 overflow-hidden rounded-xl bg-viz-stage" aria-label={config.label}>
-    <div className="relative aspect-[4/3] w-full sm:aspect-[16/10]">
-      {state.phase === 'generating'
-        ? <div className="absolute inset-0 grid place-items-center" role="status">
-          <span className="flex items-center gap-2 text-sm text-viz-label"><AppIcon name="sparkles" className="size-4 animate-pulse motion-reduce:animate-none" />Building the visual from this note…</span>
+  return (
+    <figure className="incantly-figure-view m-0 mt-6" aria-label={config.label}>
+      <div className="incantly-figure-view__frame overflow-hidden rounded-xl border border-default bg-raised">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-default/80 bg-surface/60 px-3 py-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+            <span className="size-1.5 rounded-full bg-[#2B62D9]" aria-hidden="true" />
+            {config.modeLabel}
+          </span>
+          {live && config.param ? (
+            <div role="group" aria-label={config.param.label} className="flex flex-wrap items-center gap-1.5">
+              {config.param.options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={state.param === option.value}
+                  title={option.description}
+                  data-demo={`param-${option.value}`}
+                  onClick={() => update({ param: option.value })}
+                  className={presetBtn}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
-        : <div ref={host} className="absolute inset-0" />}
-      {failed ? <p className="absolute inset-0 m-0 grid place-items-center p-6 text-center text-sm text-viz-label">This visual needs WebGL, which this browser has turned off.</p> : null}
-      {live && readouts.length ? <dl className="pointer-events-none absolute left-3 top-3 m-0 grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 rounded-lg bg-viz-stage/80 px-3 py-2 text-[0.6875rem] text-viz-label">
-        {readouts.map((row) => <div key={row.label} className="contents">
-          <dt>{row.label}</dt><dd className={`m-0 text-right tabular-nums ${row.accent ? 'text-viz-3' : 'text-viz-guide'}`}>{row.value}</dd>
-        </div>)}
-      </dl> : null}
-    </div>
-    {live ? <figcaption className="flex items-center gap-1 overflow-x-auto border-t border-viz-grid px-2 py-1 sm:flex-wrap">
-      <StageButton icon={state.playing ? 'pause' : 'play'} label={state.playing ? 'Pause' : 'Play'} onClick={() => update({ playing: !state.playing })} demo="play" />
-      <StageButton icon="restore" label="Restart" onClick={() => controller.current?.restart()} />
-      <Divider />
-      <div role="group" aria-label="Camera view" className="flex shrink-0 sm:flex-wrap">
-        {config.views.map((view) => <StageButton key={view.name} label={view.label} pressed={state.view === view.name} onClick={() => update({ view: view.name })} demo={`view-${view.name}`}>{view.label}</StageButton>)}
+
+        <div className="relative min-h-[380px] w-full bg-raised">
+          {state.phase === 'generating' ? (
+            <div className="absolute inset-0 grid place-items-center" role="status">
+              <span className="flex items-center gap-2 text-sm text-muted">
+                <AppIcon name="sparkles" className="size-4 animate-pulse text-[#2B62D9] motion-reduce:animate-none" />
+                Building the visual from this note…
+              </span>
+            </div>
+          ) : (
+            <div
+              ref={hostRef}
+              className="incantly-figure-view__stage min-h-[380px] w-full"
+              onMouseDown={(event) => event.stopPropagation()}
+            />
+          )}
+          {error ? (
+            <div className="incantly-figure-view__error-bar">{error}</div>
+          ) : null}
+        </div>
+
+        {live && config.param && state.param !== null ? (
+          <div className="flex flex-wrap items-center gap-3 border-t border-default/80 bg-surface/40 px-3.5 py-2.5">
+            <label className="flex min-w-[12rem] flex-1 items-center gap-3 text-xs font-medium text-muted">
+              <span className="shrink-0">{config.param.label}</span>
+              <input
+                type="range"
+                min={config.param.min}
+                max={config.param.max}
+                step={config.param.step}
+                value={state.param}
+                onChange={(event) => update({ param: Number(event.target.value) })}
+                className="h-1.5 flex-1 cursor-pointer accent-[#2B62D9]"
+              />
+              <span className="w-10 text-right font-mono text-xs tabular-nums text-foreground">
+                {Number(state.param.toFixed(2))}
+              </span>
+            </label>
+          </div>
+        ) : null}
       </div>
-      {config.param ? <>
-        <Divider />
-        <div role="group" aria-label={config.param.label} className="flex shrink-0 items-center sm:flex-wrap">
-          {config.param.options.map((option) => <StageButton key={option.value} label={option.description} pressed={state.param === option.value} onClick={() => update({ param: option.value })} demo={`param-${option.value}`}>{option.label}</StageButton>)}
-        </div>
-      </> : null}
-      {config.sound ? <>
-        <span className="ml-auto" />
-        <StageButton icon="audio" label={state.sound ? 'Sound on' : 'Sound off'} pressed={state.sound} onClick={() => update({ sound: !state.sound })}>{state.sound ? 'Sound on' : 'Sound off'}</StageButton>
-      </> : null}
-    </figcaption> : null}
-  </figure>
+    </figure>
+  )
 }

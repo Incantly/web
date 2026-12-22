@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { notesApi, type NoteDto, type TrashNoteDto } from '../../../lib/api/notes'
+import { notesApi, type NoteDto, type PurgeTrashInput, type TrashNoteDto } from '../../../lib/api/notes'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import type { Page } from '../../../lib/api/types'
 
@@ -83,14 +83,50 @@ export function useTrashList(userId: string) {
   return { ...query, trashed }
 }
 
-/** Removes one note from the cached trash without refetching every page. */
+/** Removes notes from the cached trash without refetching every page. */
 export function useTrashCache(userId: string) {
   const client = useQueryClient()
   return useMemo(() => ({
     remove(noteId: string) {
       client.setQueryData<TrashPages>(trashKey(userId), (data) => data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== noteId) })) })
     },
+    removeMany(noteIds: string[]) {
+      const set = new Set(noteIds)
+      client.setQueryData<TrashPages>(trashKey(userId), (data) => data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((item) => !set.has(item.id)) })) })
+    },
+    clear() {
+      client.setQueryData<TrashPages>(trashKey(userId), (data) => data && { ...data, pages: data.pages.map((page) => ({ ...page, items: [], nextCursor: null })) })
+    },
   }), [client, userId])
+}
+
+/** Permanently deletes one trashed note asynchronously (`DELETE /v1/notes/trash/{id}`). */
+export function usePurgeTrashNote(userId: string) {
+  const client = useQueryClient()
+  const trash = useTrashCache(userId)
+  return useMutation({
+    mutationFn: (noteId: string) => notesApi.purgeTrashNote(noteId),
+    onSuccess: (_result, noteId) => {
+      trash.remove(noteId)
+      void client.invalidateQueries({ queryKey: trashKey(userId) })
+    },
+    meta: { silentErrors: true },
+  })
+}
+
+/** Permanently deletes selected trashed notes or empties Trash asynchronously (`POST /v1/notes/trash/purge`). */
+export function usePurgeTrash(userId: string) {
+  const client = useQueryClient()
+  const trash = useTrashCache(userId)
+  return useMutation({
+    mutationFn: (body: PurgeTrashInput) => notesApi.purgeTrash(body),
+    onSuccess: (_result, body) => {
+      if ('all' in body) trash.clear()
+      else trash.removeMany(body.noteIds)
+      void client.invalidateQueries({ queryKey: trashKey(userId) })
+    },
+    meta: { silentErrors: true },
+  })
 }
 
 /**

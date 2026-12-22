@@ -35,34 +35,39 @@ dialog.gloss-panel::backdrop {
 .gloss-caret[data-side="above"] { background: color-mix(in srgb, var(--ui-folder-menu) 97%, transparent); box-shadow: 0.5px 0.5px 0 color-mix(in srgb, var(--ui-folder-key-low) 16%, transparent); }
 
 /* The board toolbar folding into its box and opening from it (origin set inline at the box). */
-.dock-grow { animation: dock-grow .2s cubic-bezier(.32, .72, 0, 1) both; }
-@keyframes dock-grow { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+.dock-grow { animation: dock-grow .2s cubic-bezier(.23, 1, .32, 1) both; }
+@keyframes dock-grow { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
 
-/* The fold: the bar narrows slowly from the side away from the box, down to the box's size, then fades. */
-.dock-fold { pointer-events: none; }
-.dock-fold--left { animation: dock-fold-left .7s cubic-bezier(.45, 0, .2, 1) both; }
-.dock-fold--right { animation: dock-fold-right .7s cubic-bezier(.45, 0, .2, 1) both; }
-@keyframes dock-fold-left {
-  0% { clip-path: inset(0 0 0 0 round 1rem); opacity: 1; }
-  80% { clip-path: inset(0 0 0 calc(100% - 3rem) round 1rem); opacity: 1; }
-  100% { clip-path: inset(0 0 0 calc(100% - 3rem) round 1rem); opacity: 0; }
+/* The fold: compresses the glass pill width (horizontal) or height (vertical) down to 48px on frame 1. */
+.dock-fold {
+  pointer-events: none;
+  overflow: hidden;
+  will-change: width;
+  animation: dock-fold .75s linear both;
 }
-@keyframes dock-fold-right {
-  0% { clip-path: inset(0 0 0 0 round 1rem); opacity: 1; }
-  80% { clip-path: inset(0 calc(100% - 3rem) 0 0 round 1rem); opacity: 1; }
-  100% { clip-path: inset(0 calc(100% - 3rem) 0 0 round 1rem); opacity: 0; }
+@keyframes dock-fold {
+  0% { width: var(--dock-w); animation-timing-function: linear; }
+  62% { width: var(--dock-mid); animation-timing-function: cubic-bezier(.55, .05, .85, .25); }
+  100% { width: 48px; }
+}
+.dock-fold-v {
+  pointer-events: none;
+  overflow: hidden;
+  will-change: height;
+  animation: dock-fold-v .75s linear both;
+}
+@keyframes dock-fold-v {
+  0% { height: var(--dock-h); animation-timing-function: linear; }
+  62% { height: var(--dock-mid-h); animation-timing-function: cubic-bezier(.55, .05, .85, .25); }
+  100% { height: 48px; }
 }
 
-/* The box lands: a little shake, then one turn. */
-.dock-land { animation: dock-land .75s cubic-bezier(.3, .7, .3, 1) both; }
+/* The box hits at full opacity (brief impact squeeze), then rotates cleanly into place. */
+.dock-land { animation: dock-land .62s cubic-bezier(.23, 1, .32, 1) both; will-change: transform; }
 @keyframes dock-land {
-  0% { opacity: 0; transform: scale(.85); }
-  12% { opacity: 1; transform: scale(1.06); }
-  22% { transform: translateX(-4px) rotate(-8deg); }
-  32% { transform: translateX(4px) rotate(8deg); }
-  42% { transform: translateX(-3px) rotate(-5deg); }
-  52% { transform: translateX(0) rotate(0); }
-  100% { transform: rotate(360deg); }
+  0% { transform: scale(.92, 1.05) rotate(0deg); }
+  16% { transform: scale(1.06, .96) rotate(24deg); }
+  100% { transform: scale(1, 1) rotate(360deg); }
 }
 
 /* The box is bold so it is easy to find: a bright colour ring and a soft glow. */
@@ -78,9 +83,11 @@ dialog.gloss-panel::backdrop {
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   padding: 3px;
 }
-.dock-box:hover { box-shadow: 0 0 0 3px var(--ui-surface-raised), 0 12px 32px color-mix(in srgb, var(--ui-button) 50%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .dock-box:hover { box-shadow: 0 0 0 3px var(--ui-surface-raised), 0 12px 32px color-mix(in srgb, var(--ui-button) 50%, transparent); }
+}
 
-@media (prefers-reduced-motion: reduce) { .dock-grow, .dock-fold, .dock-land { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dock-grow, .dock-fold, .dock-fold-v, .dock-land { animation: none; } }
 
 /* ---- lit buttons ------------------------------------------------------------ */
 /* Any filled button in the app gets the finish too, so no button is left on the old flat style. */
