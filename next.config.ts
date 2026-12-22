@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
+const isDev = process.env.NODE_ENV !== 'production';
+
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   async headers() {
@@ -27,8 +29,9 @@ const nextConfig: NextConfig = {
               "style-src 'self' 'unsafe-inline' https:",
               "img-src 'self' data: blob: https:",
               "font-src 'self' data: https:",
-              "connect-src 'self' https: wss:",
-              "media-src 'self' blob: https:",
+              `connect-src 'self' https: wss:${isDev ? ' http://localhost:9000' : ''}`,
+              `media-src 'self' blob: https:${isDev ? ' http://localhost:9000' : ''}`,
+              `frame-src 'self' blob: https:${isDev ? ' http://localhost:9000' : ''}`,
               "worker-src 'self' blob:",
               "object-src 'none'",
               "base-uri 'self'",
