@@ -21,7 +21,7 @@ export const freshVisual = (kind: VisualKind, live: boolean): VisualState => ({
 })
 
 const presetBtn =
-  'inline-flex min-h-8 items-center justify-center rounded-md border border-default bg-raised px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 aria-pressed:border-[#2B62D9] aria-pressed:bg-[#2B62D9]/10 aria-pressed:text-[#2B62D9]'
+  'inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-md border border-default bg-raised px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 aria-pressed:border-[#2B62D9] aria-pressed:bg-[#2B62D9]/10 aria-pressed:text-[#2B62D9]'
 
 export function VizBlock({
   kind,
@@ -55,10 +55,12 @@ export function VizBlock({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+    const stageHeight = typeof window !== 'undefined' && window.innerWidth < 640 ? 280 : 380
+
     void createApp({
       container,
       mode: config.mode,
-      size: { width: 'fill', height: 380 },
+      size: { width: 'fill', height: stageHeight },
       ui: {
         fileFeatures: false,
         menu: false,
@@ -171,9 +173,9 @@ export function VizBlock({
           ) : null}
         </div>
 
-        <div className="relative min-h-[380px] w-full bg-raised">
+        <div className="relative min-h-[280px] w-full bg-raised sm:min-h-[380px]">
           {state.phase === 'generating' ? (
-            <div className="absolute inset-0 grid place-items-center" role="status">
+            <div className="absolute inset-0 grid place-items-center px-4 text-center" role="status">
               <span className="flex items-center gap-2 text-sm text-muted">
                 <AppIcon name="sparkles" className="size-4 animate-pulse text-[#2B62D9] motion-reduce:animate-none" />
                 Building the visual from this note…
@@ -182,7 +184,7 @@ export function VizBlock({
           ) : (
             <div
               ref={hostRef}
-              className="incantly-figure-view__stage min-h-[380px] w-full"
+              className="incantly-figure-view__stage min-h-[280px] w-full sm:min-h-[380px]"
               onMouseDown={(event) => event.stopPropagation()}
             />
           )}
@@ -193,8 +195,8 @@ export function VizBlock({
 
         {live && config.param && state.param !== null ? (
           <div className="flex flex-wrap items-center gap-3 border-t border-default/80 bg-surface/40 px-3.5 py-2.5">
-            <label className="flex min-w-[12rem] flex-1 items-center gap-3 text-xs font-medium text-muted">
-              <span className="shrink-0">{config.param.label}</span>
+            <label className="flex min-w-0 flex-1 items-center gap-3 text-xs font-medium text-muted">
+              <span className="shrink-0 whitespace-nowrap">{config.param.label}</span>
               <input
                 type="range"
                 min={config.param.min}
@@ -202,9 +204,9 @@ export function VizBlock({
                 step={config.param.step}
                 value={state.param}
                 onChange={(event) => update({ param: Number(event.target.value) })}
-                className="h-1.5 flex-1 cursor-pointer accent-[#2B62D9]"
+                className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#2B62D9]"
               />
-              <span className="w-10 text-right font-mono text-xs tabular-nums text-foreground">
+              <span className="w-10 shrink-0 whitespace-nowrap text-right font-mono text-xs tabular-nums text-foreground">
                 {Number(state.param.toFixed(2))}
               </span>
             </label>

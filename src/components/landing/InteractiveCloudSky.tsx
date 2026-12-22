@@ -385,7 +385,7 @@ export function InteractiveCloudSky({ className = '' }: { className?: string }) 
     const drawFrame = (dt: number, elapsed: number) => {
       ctx.drawImage(skyBg, 0, 0)
 
-      const sy = typeof window !== 'undefined' ? window.scrollY : 0
+      const sy = typeof window !== 'undefined' ? Math.max(0, window.scrollY) : 0
       const diving = !reduceMotion && sy > 12
       heroArrowState.diving = diving
       diveMix += ((diving ? 1 : 0) - diveMix) * (1 - Math.exp(-9 * dt))

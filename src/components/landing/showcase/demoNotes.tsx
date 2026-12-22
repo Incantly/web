@@ -36,7 +36,7 @@ const tex = (source: string, displayMode = false) => katex.renderToString(source
 const TeX = ({ source, display = false, demo }: { source: string; display?: boolean; demo?: string }) =>
   // KaTeX output is generated from the constant strings in this file, never from user input.
   display
-    ? <div data-type="block-math" data-demo={demo} className="overflow-x-auto rounded-lg py-1 text-[0.8em] transition-colors sm:text-base" dangerouslySetInnerHTML={{ __html: tex(source, true) }} />
+    ? <div data-type="block-math" data-demo={demo} className="overflow-x-auto rounded-lg px-1 py-1 text-[0.72em] transition-colors sm:text-base" dangerouslySetInnerHTML={{ __html: tex(source, true) }} />
     : <span dangerouslySetInnerHTML={{ __html: tex(source) }} />
 
 export type DemoNote = { kind: VisualKind; noteId: string; spaceId: string; title: string; tab: string; prompt: string; body: ReactNode }

@@ -53,7 +53,7 @@ function HeroArtwork() {
 function HeroContent() {
   return (
     <div className="relative z-[1] flex w-full max-w-[47rem] flex-col items-center pt-0 text-center lg:max-w-[64rem]">
-      <h1 id="hero-heading" className="m-0 font-display text-[clamp(3rem,7vw,5.25rem)] font-normal leading-[0.96] tracking-[-0.06em] text-white drop-shadow-[0_3px_18px_rgba(20,48,96,0.52)] text-balance">A notebook for everything <span className="lg:block">your ideas can become.</span></h1>
+      <h1 id="hero-heading" className="m-0 font-display text-[clamp(2.5rem,7vw,5.25rem)] font-normal leading-[0.96] tracking-[-0.06em] text-white drop-shadow-[0_3px_18px_rgba(20,48,96,0.52)] text-balance">A notebook for everything <span className="lg:block">your ideas can become.</span></h1>
       <p className="mt-6 max-w-[35rem] text-[clamp(1rem,1.5vw,1.125rem)] leading-[1.6] text-white/95 drop-shadow-[0_2px_12px_rgba(20,48,96,0.45)] text-pretty sm:mt-7">
         Write a thought. Follow a question. Turn what you are learning into visuals
         and interactive experiences, all inside your notes.
