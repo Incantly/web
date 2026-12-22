@@ -7,6 +7,7 @@ import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { spacesApi, type CreateSpace, type SpaceDto, type UpdateSpace, type UpdateSpaceSource } from '../../../lib/api/spaces'
 import type { Page } from '../../../lib/api/types'
 import { toSpaceRecord } from './model'
+import { notesKey } from './useNotes'
 
 export const spacesKey = (userId: string) => ['spaces', userId] as const
 export const spaceNotesKey = (spaceId: string) => ['space-notes', spaceId] as const
@@ -83,11 +84,11 @@ export function useSpaceActions(userId: string) {
   const addNote = useMutation({
     mutationFn: ({ spaceId, noteId }: { spaceId: string; noteId: string }) => spacesApi.addNote(spaceId, noteId),
     // A move takes the note out of its old Space (and clears that Space's home pointer): refresh them all.
-    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['space-notes'] }), refreshSpaces()]),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['space-notes'] }), client.invalidateQueries({ queryKey: notesKey(userId) }), refreshSpaces()]),
   })
   const removeNote = useMutation({
     mutationFn: ({ spaceId, noteId }: { spaceId: string; noteId: string }) => spacesApi.removeNote(spaceId, noteId),
-    onSuccess: (_result, { spaceId }) => Promise.all([refreshNotes(spaceId), refreshSpaces()]),
+    onSuccess: (_result, { spaceId }) => Promise.all([refreshNotes(spaceId), client.invalidateQueries({ queryKey: notesKey(userId) }), refreshSpaces()]),
   })
   const setHome = useMutation({
     mutationFn: ({ spaceId, noteId }: { spaceId: string; noteId: string }) => spacesApi.setHomeNote(spaceId, noteId),

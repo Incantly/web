@@ -6,12 +6,14 @@ import { useCurrentUser } from '../SessionGate'
 import { firstName, greeting } from '../../../lib/identity'
 import type { NoteRecord, SpaceRecord } from './model'
 import { updatedLabel } from './SpaceViews'
-import { confirmTargetReducer, DELETE_NOTE_COPY, deleteNoteTitle } from './trashModel'
+import { confirmTargetReducer, DELETE_NOTE_COPY, deleteNoteTitle, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle } from './trashModel'
 import { apiErrorMessage } from '../../../lib/api/errors'
+import type { SharedWithMeItemDto } from '../../../lib/api/notes'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useBoards } from '@/hooks/use-boards'
 import { useNotes } from '@/hooks/use-notes'
 import { useNoteIntent } from '@/hooks/use-note-prefetch'
+import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useSharing } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useHome } from '@/hooks/use-home'
@@ -19,6 +21,7 @@ import { KIND_ICON, KIND_LABEL, showSeeAll } from './homeModel'
 import { GlassFile } from './GlassFile'
 import { boardThumbnailUrl } from '../../../lib/api/boards'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
+import { PickerDialog } from './dialogs'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
 
 /** Loading state of the server notes list. */
@@ -28,8 +31,41 @@ function spaceName(spaces: SpaceRecord[], id: string | null) {
   return id ? spaces.find((space) => space.id === id)?.name : undefined
 }
 
-function NoteRowMenu({ note, onShare, onRequestDelete }: { note: NoteRecord; onShare: () => void; onRequestDelete: () => void }) {
+type NoteOwnerInfo = { label: string; avatarUrl: string | null }
+
+function OwnerCell({ owner }: { owner: NoteOwnerInfo }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-2 text-xs text-muted" title={owner.label}>
+      {owner.avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={owner.avatarUrl} alt="" className="size-6 shrink-0 rounded-full object-cover" />
+      ) : (
+        <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-muted">
+          <AppIcon name="user" className="size-3.5" />
+        </span>
+      )}
+      <span className="truncate">{owner.label}</span>
+    </span>
+  )
+}
+
+function NoteRowMenu({
+  note,
+  onMoveToSpace,
+  moveDisabled,
+  moveHint,
+  onShare,
+  onRequestDelete,
+}: {
+  note: NoteRecord
+  onMoveToSpace?: () => void
+  moveDisabled?: boolean
+  moveHint?: string
+  onShare: () => void
+  onRequestDelete: () => void
+}) {
   return <ActionMenu label={`Actions for ${note.title || 'note'}`} items={[
+    ...(onMoveToSpace ? [{ label: 'Move to Space', icon: 'space' as const, onSelect: onMoveToSpace, disabled: moveDisabled, hint: moveHint }] : []),
     { label: 'Share', icon: 'share', onSelect: onShare },
     { label: 'Delete', icon: 'trash', destructive: true, onSelect: onRequestDelete },
   ]} />
@@ -111,15 +147,26 @@ export function HomeView() {
 }
 
 export function NotesView() {
+  const user = useCurrentUser()
   const { notes, status: notesStatus, createNote, deleteNote } = useNotes()
-  const { spaces } = useSpaces()
+  const { shared, leaveSharedNote } = useSharedNotes()
+  const { spaces, addNoteToSpace } = useSpaces()
   const { navigate } = useNavigation()
   const { openShareDialog } = useSharing()
   const noteIntent = useNoteIntent()
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
   const [query, setQuery] = useState('')
+  const [movingNote, setMovingNote] = useState<NoteRecord | null>(null)
+  const [movingNoteId, setMovingNoteId] = useState<string | null>(null)
+  const [assignedSpaces, setAssignedSpaces] = useState<Record<string, string>>({})
   const [deleteState, dispatchDelete] = useReducer(confirmTargetReducer<NoteRecord>, { phase: 'idle' })
+  const [removeSharedState, dispatchRemoveShared] = useReducer(confirmTargetReducer<SharedWithMeItemDto>, { phase: 'idle' })
   const onNewNote = () => createNote()
+  const activeSpaces = spaces.filter((space) => space.status === 'ACTIVE')
+  const resolvedSpaceId = (note: NoteRecord) => assignedSpaces[note.id] ?? note.spaceId
+  const moveTargets = movingNote
+    ? activeSpaces.filter((space) => space.id !== resolvedSpaceId(movingNote))
+    : activeSpaces
   const onConfirmDelete = async () => {
     if (deleteState.phase !== 'confirming') return
     const target = deleteState.target
@@ -130,15 +177,50 @@ export function NotesView() {
       dispatchDelete({ type: 'DONE' })
     }
   }
-  const sorted = notes.slice().sort((a, b) => b.updatedAt - a.updatedAt)
+  const onConfirmRemoveShared = async () => {
+    if (removeSharedState.phase !== 'confirming') return
+    const target = removeSharedState.target
+    dispatchRemoveShared({ type: 'SUBMIT' })
+    try {
+      await leaveSharedNote(target.note.id, target.id)
+    } finally {
+      dispatchRemoveShared({ type: 'DONE' })
+    }
+  }
+  const ownIds = new Set(notes.map((note) => note.id))
+  const entries = [
+    ...notes.map((note) => ({
+      note,
+      owner: { label: user.email || user.name || 'You', avatarUrl: null } as NoteOwnerInfo,
+      sharedGrant: null as SharedWithMeItemDto | null,
+    })),
+    ...shared
+      .filter((item) => !ownIds.has(item.note.id))
+      .map((item) => {
+        const ownerObj = item.note.owner as typeof item.note.owner & { email?: string | null }
+        const note: NoteRecord = {
+          id: item.note.id,
+          title: item.note.title,
+          updatedAt: Date.parse(item.note.updatedAt) || 0,
+          spaceId: null,
+          currentRevisionId: null,
+          shared: true,
+        }
+        return {
+          note,
+          owner: { label: ownerObj.email || ownerObj.name || 'Shared user', avatarUrl: ownerObj.avatarUrl ?? null } as NoteOwnerInfo,
+          sharedGrant: item,
+        }
+      }),
+  ].sort((a, b) => b.note.updatedAt - a.note.updatedAt)
   const trimmedQuery = query.trim().toLowerCase()
   const filtered = trimmedQuery
-    ? sorted.filter((note) => {
+    ? entries.filter(({ note, owner }) => {
         const title = (note.title || 'Untitled note').toLowerCase()
-        const space = (spaceName(spaces, note.spaceId) ?? '').toLowerCase()
-        return title.includes(trimmedQuery) || space.includes(trimmedQuery)
+        const space = (spaceName(spaces, resolvedSpaceId(note)) ?? '').toLowerCase()
+        return title.includes(trimmedQuery) || space.includes(trimmedQuery) || owner.label.toLowerCase().includes(trimmedQuery)
       })
-    : sorted
+    : entries
   return <PageFrame wide>
     <PageHeading
       title="Notes"
@@ -190,7 +272,7 @@ export function NotesView() {
       }
     />
     <div className="mt-6">
-      {sorted.length ? (
+      {entries.length ? (
         <div className="relative mb-6 max-w-md">
           <AppIcon
             name="search"
@@ -200,7 +282,7 @@ export function NotesView() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search notes or Spaces…"
+            placeholder="Search notes, owners or Spaces…"
             aria-label="Search notes"
             className="min-h-11 w-full rounded-xl border border-default bg-raised pl-10 pr-9 text-sm text-foreground placeholder:text-subtle transition-colors focus:border-button focus:outline-none focus:ring-2 focus:ring-button/20 [&::-webkit-search-cancel-button]:hidden"
           />
@@ -218,42 +300,62 @@ export function NotesView() {
       ) : null}
       {notesStatus.loading ? <ListSkeleton rows={6} label="Loading notes" />
         : notesStatus.error ? <ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} />
-        : sorted.length ? (
+        : entries.length ? (
           filtered.length ? <>
             {viewMode === 'grid' ? (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {filtered.map((note) => (
-                  <li key={note.id} className="min-w-0">
-                    <GlassFile
-                      id={note.id}
-                      name={note.title || 'Untitled note'}
-                      meta={[KIND_LABEL.note, spaceName(spaces, note.spaceId), `Edited ${updatedLabel(note.updatedAt)}`].filter(Boolean).join(' · ')}
-                      icon={KIND_ICON.note}
-                      onOpen={() => navigate(`note:${note.id}`)}
-                      intent={noteIntent(note.id)}
-                      badge={note.shared ? <SharedBadge /> : null}
-                      actions={<NoteRowMenu note={note} onShare={() => openShareDialog(note.id)} onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })} />}
-                    />
-                  </li>
-                ))}
+                {filtered.map(({ note, owner, sharedGrant }) => {
+                  const currentSpaceId = resolvedSpaceId(note)
+                  const hasMoveTargets = activeSpaces.some((item) => item.id !== currentSpaceId)
+                  return (
+                    <li key={note.id} className="min-w-0">
+                      <GlassFile
+                        id={note.id}
+                        name={note.title || 'Untitled note'}
+                        meta={[owner.label, spaceName(spaces, currentSpaceId), `Edited ${updatedLabel(note.updatedAt)}`].filter(Boolean).join(' · ')}
+                        icon={KIND_ICON.note}
+                        onOpen={() => navigate(`note:${note.id}`)}
+                        intent={noteIntent(note.id)}
+                        badge={note.shared ? <SharedBadge /> : null}
+                        actions={
+                          <NoteRowMenu
+                            note={note}
+                            onMoveToSpace={sharedGrant ? undefined : () => setMovingNote(note)}
+                            moveDisabled={movingNoteId === note.id || !hasMoveTargets}
+                            moveHint={!activeSpaces.length ? 'No Spaces yet' : !hasMoveTargets ? 'No other Spaces' : undefined}
+                            onShare={() => openShareDialog(note.id)}
+                            onRequestDelete={() =>
+                              sharedGrant
+                                ? dispatchRemoveShared({ type: 'OPEN', target: sharedGrant })
+                                : dispatchDelete({ type: 'OPEN', target: note })
+                            }
+                          />
+                        }
+                      />
+                    </li>
+                  )
+                })}
               </ul>
             ) : (
               <div>
-                <div className="hidden grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid">
+                <div className="hidden grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid md:grid-cols-[minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem]">
                   <span>Name</span>
+                  <span className="hidden md:block">Owner</span>
                   <span>Space</span>
                   <span>Updated</span>
                   <span className="sr-only">Actions</span>
                 </div>
                 <ul className="divide-y divide-default/60">
-                  {filtered.map((note) => {
-                    const space = spaces.find((item) => item.id === note.spaceId)
+                  {filtered.map(({ note, owner, sharedGrant }) => {
+                    const currentSpaceId = resolvedSpaceId(note)
+                    const space = spaces.find((item) => item.id === currentSpaceId)
+                    const hasMoveTargets = activeSpaces.some((item) => item.id !== currentSpaceId)
                     const title = note.title || 'Untitled note'
                     const updated = updatedLabel(note.updatedAt)
                     return (
                       <li
                         key={note.id}
-                        className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem]"
+                        className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem]"
                       >
                         <button
                           type="button"
@@ -269,11 +371,15 @@ export function NotesView() {
                               <span className="truncate text-sm font-medium text-foreground">{title}</span>
                               {note.shared ? <SharedBadge /> : null}
                             </span>
-                            <span className="mt-0.5 block truncate text-xs text-muted sm:hidden">
-                              {[space?.name, `Updated ${updated}`].filter(Boolean).join(' · ')}
+                            <span className="mt-0.5 block truncate text-xs text-muted md:hidden">
+                              {[owner.label, space?.name, `Updated ${updated}`].filter(Boolean).join(' · ')}
                             </span>
                           </span>
                         </button>
+
+                        <div className="hidden min-w-0 md:block">
+                          <OwnerCell owner={owner} />
+                        </div>
 
                         <div className="hidden min-w-0 sm:block">
                           {space ? (
@@ -293,8 +399,15 @@ export function NotesView() {
                         <div className="flex justify-end">
                           <NoteRowMenu
                             note={note}
+                            onMoveToSpace={sharedGrant ? undefined : () => setMovingNote(note)}
+                            moveDisabled={movingNoteId === note.id || !hasMoveTargets}
+                            moveHint={!activeSpaces.length ? 'No Spaces yet' : !hasMoveTargets ? 'No other Spaces' : undefined}
                             onShare={() => openShareDialog(note.id)}
-                            onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })}
+                            onRequestDelete={() =>
+                              sharedGrant
+                                ? dispatchRemoveShared({ type: 'OPEN', target: sharedGrant })
+                                : dispatchDelete({ type: 'OPEN', target: note })
+                            }
                           />
                         </div>
                       </li>
@@ -314,6 +427,33 @@ export function NotesView() {
           )
         ) : <EmptyState icon="document" title="No notes yet" body="Write your first note, then organize it into a Space whenever you like." action={<button type="button" onClick={onNewNote} className={buttonPrimary}>New note</button>} />}
     </div>
+    <PickerDialog
+      open={movingNote !== null}
+      onClose={() => setMovingNote(null)}
+      title={`Move “${movingNote?.title || 'Untitled note'}”`}
+      description="A note belongs to one Space. Pick the Space you want to move it to."
+      items={moveTargets}
+      empty={activeSpaces.length ? 'This note is already in your only active Space.' : 'Create a Space first to move notes into it.'}
+      render={(space) => (
+        <>
+          <SpaceGlyph icon={space.icon} size="sm" />
+          <span className="min-w-0 flex-1 truncate text-sm text-foreground">{space.name}</span>
+        </>
+      )}
+      onPick={(space) => {
+        if (!movingNote) return
+        const target = movingNote
+        setMovingNoteId(target.id)
+        void addNoteToSpace(space.id, target.id)
+          .then(() => {
+            setAssignedSpaces((current) => ({ ...current, [target.id]: space.id }))
+          })
+          .catch(() => {})
+          .finally(() => {
+            setMovingNoteId((current) => (current === target.id ? null : current))
+          })
+      }}
+    />
     <ConfirmDialog
       open={deleteState.phase !== 'idle'}
       onClose={() => dispatchDelete({ type: 'CANCEL' })}
@@ -322,6 +462,15 @@ export function NotesView() {
       title={deleteNoteTitle(deleteState.phase === 'idle' ? '' : deleteState.target.title)}
       body={DELETE_NOTE_COPY.body}
       onConfirm={() => { void onConfirmDelete() }}
+    />
+    <ConfirmDialog
+      open={removeSharedState.phase !== 'idle'}
+      onClose={() => dispatchRemoveShared({ type: 'CANCEL' })}
+      destructive
+      confirmLabel={LEAVE_SHARED_NOTE_COPY.confirmLabel}
+      title={leaveSharedNoteTitle(removeSharedState.phase === 'idle' ? '' : removeSharedState.target.note.title)}
+      body={LEAVE_SHARED_NOTE_COPY.body}
+      onConfirm={() => { void onConfirmRemoveShared() }}
     />
   </PageFrame>
 }
