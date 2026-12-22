@@ -16,34 +16,80 @@ export function PlanComparison() {
       {canManageBilling ? <button type="button" disabled={busy} onClick={manageBilling} className="gloss-btn gloss-btn--light inline-flex min-h-11 items-center rounded-[0.625rem] border border-default bg-canvas px-4 text-sm font-medium text-foreground hover:border-strong hover:bg-surface disabled:opacity-60">Manage billing</button> : null}
     </div>
 
-    <div role="region" aria-label="Plan comparison" tabIndex={0} className="mt-8 overflow-x-auto rounded-[1.15rem] border border-default focus-visible:outline-2 focus-visible:outline-focus">
-      <table className="w-full min-w-[38rem] border-collapse text-left text-sm">
-        <thead className="bg-surface">
-          <tr>
-            <th scope="col" className="w-[40%] px-4 py-3 font-semibold text-foreground"><span className="sr-only">Feature</span></th>
-            {planNames.map((name) => <th key={name} scope="col" className="px-4 py-3 font-display text-lg font-normal text-foreground">{name}</th>)}
+    <div role="region" aria-label="Plan comparison" tabIndex={0} className="mt-8 overflow-x-auto rounded-lg border border-default bg-raised shadow-[0_1px_2px_rgba(15,35,66,0.04)] focus-visible:outline-2 focus-visible:outline-focus">
+      <table className="w-full min-w-[40rem] border-collapse text-left text-sm md:table-fixed">
+        <thead>
+          <tr className="border-b border-default bg-surface">
+            <th scope="col" className="w-[40%] px-5 py-4 text-xs font-bold uppercase tracking-[0.07em] text-foreground">
+              Features
+            </th>
+            {planNames.map((name, index) => (
+              <th
+                key={name}
+                scope="col"
+                className={`w-[20%] border-l border-default/80 px-5 py-4 text-center font-display text-lg font-semibold text-foreground ${
+                  index === 1 ? 'bg-surface' : ''
+                }`}
+              >
+                {name}
+              </th>
+            ))}
           </tr>
         </thead>
-        {sections.map((section) => <Fragment key={section.id}>
-          <tbody>
-            <tr className="border-t border-default">
-              <th scope="colgroup" colSpan={planNames.length + 1} className="px-4 pb-2 pt-6 text-left">
-                <span className="block font-display text-xl font-normal text-foreground">{section.title}</span>
-                {section.note ? <span className="mt-1 block max-w-[40rem] text-sm font-normal leading-6 text-muted">{section.note}</span> : null}
-              </th>
-            </tr>
-            {section.rows.map((row) => <tr key={row.label} className="border-t border-default align-top">
-              <th scope="row" className="px-4 py-3 font-normal leading-6 text-foreground">
-                {row.label}
-                {row.soon ? <span className="ml-2 inline-block rounded-full bg-surface px-2 py-0.5 align-middle text-xs font-medium text-muted">Coming soon</span> : null}
-              </th>
-              {row.values.map((value, index) => <td key={planNames[index]} className="px-4 py-3 leading-6 text-muted">
-                {value === '✓' ? <><span aria-hidden="true" className="text-accent">✓</span><span className="sr-only">Included</span></>
-                  : value === '–' ? <><span aria-hidden="true">–</span><span className="sr-only">Not included</span></> : value}
-              </td>)}
-            </tr>)}
-          </tbody>
-        </Fragment>)}
+        {sections.map((section) => (
+          <Fragment key={section.id}>
+            <tbody>
+              <tr className="border-t border-default bg-surface/75">
+                <th scope="colgroup" colSpan={planNames.length + 1} className="px-5 py-3.5 text-left">
+                  <span className="block font-display text-lg font-semibold tracking-[-0.01em] text-foreground">
+                    {section.title}
+                  </span>
+                  {section.note ? (
+                    <span className="mt-1 block max-w-[46rem] text-xs font-normal leading-5 text-muted">
+                      {section.note}
+                    </span>
+                  ) : null}
+                </th>
+              </tr>
+              {section.rows.map((row) => (
+                <tr key={row.label} className="border-t border-default/80 align-middle odd:bg-raised even:bg-surface/30">
+                  <th scope="row" className="px-5 py-3.5 font-medium leading-6 text-foreground">
+                    <span>{row.label}</span>
+                    {row.soon ? (
+                      <span className="ml-2 inline-block rounded-full border border-default bg-surface px-2 py-0.5 align-middle text-[0.7rem] font-semibold text-muted">
+                        Coming soon
+                      </span>
+                    ) : null}
+                  </th>
+                  {row.values.map((value, index) => (
+                    <td
+                      key={planNames[index]}
+                      className={`border-l border-default/80 px-5 py-3.5 text-center leading-6 ${
+                        index === 1 ? 'bg-surface/40 font-semibold text-foreground' : 'text-muted'
+                      }`}
+                    >
+                      {value === '✓' ? (
+                        <>
+                          <span aria-hidden="true" className="inline-flex size-5 items-center justify-center rounded-full bg-surface text-xs font-bold text-accent">
+                            ✓
+                          </span>
+                          <span className="sr-only">Included</span>
+                        </>
+                      ) : value === '–' ? (
+                        <>
+                          <span aria-hidden="true" className="text-subtle">—</span>
+                          <span className="sr-only">Not included</span>
+                        </>
+                      ) : (
+                        value
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </Fragment>
+        ))}
       </table>
     </div>
     <p className="mt-4 text-sm leading-6 text-muted">Prices are in US dollars, before tax. Tax for your country is added at checkout.</p>
