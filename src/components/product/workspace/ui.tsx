@@ -150,7 +150,7 @@ export function Dialog({ open, onClose, title, description, children, footer, va
 
   return <dialog ref={ref} aria-labelledby={titleId} onClose={(event) => { if (event.target === event.currentTarget) onClose() }} onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); onClose() }}
     onClick={(event) => { if (event.target === ref.current) onClose() }}
-    className={`${shape} gloss-panel p-0 text-foreground open:flex open:flex-col open:gloss-pop`}>
+    className={`${shape} gloss-panel p-0 text-left text-foreground open:flex open:flex-col open:gloss-pop`}>
     {bare ? <><h2 id={titleId} className="sr-only">{title}</h2>{children}</> : <>
     <header className="flex items-start justify-between gap-3 border-b border-default px-5 pb-4 pt-[max(1.1rem,env(safe-area-inset-top))]">
       <div className="min-w-0">
