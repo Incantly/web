@@ -23,7 +23,8 @@ import type { Artifact } from '../../../lib/api/artifacts'
 import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { boardRows } from './boardModel'
-import { BoardPicture } from './GlassFile'
+import { BoardPicture, GlassFile } from './GlassFile'
+import { SourceGlassFile } from './SourceGlassFile'
 import { boardThumbnailUrl } from '../../../lib/api/boards'
 import { useBoards } from '@/hooks/use-boards'
 import { KIND_ICON, KIND_LABEL, SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
@@ -46,7 +47,7 @@ function SortHeader({ label, active, dir, onClick }: { label: string; active: bo
     </span>
   </button>
 }
-import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, SplitButton, StatusChip, Tabs, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, SplitButton, StatusChip, Tabs, ViewModeToggle, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
 import { Select } from '@/components/product/workspace/Select'
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
@@ -60,22 +61,59 @@ export function updatedLabel(time: number) {
 
 export function SpacesView() {
   const { spaces, status: listStatus } = useSpaces()
+  const { navigate } = useNavigation()
   const { openDialog } = useWorkspaceUI()
   const onNewSpace = () => openDialog('space')
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const listed = spaces.filter((space) => space.status === status)
   return <PageFrame wide>
-    <PageHeading title="Spaces" subtitle="Each Space gathers the notes and Library sources for one course, topic or project." actions={<NewSpaceKey onClick={onNewSpace} />} />
+    <PageHeading
+      title="Spaces"
+      subtitle="Each Space gathers the notes and Library sources for one course, topic or project."
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <ViewModeToggle value={viewMode} onChange={setViewMode} label="Spaces layout" />
+          <NewSpaceKey onClick={onNewSpace} />
+        </div>
+      }
+    />
     <div className="mt-8">
       <Tabs label="Space status" value={status} onChange={setStatus} tabs={[{ id: 'ACTIVE', label: 'Active', count: spaces.filter((s) => s.status === 'ACTIVE').length }, { id: 'ARCHIVED', label: 'Archived', count: spaces.filter((s) => s.status === 'ARCHIVED').length }]} />
     </div>
     <div className="mt-6">
       {listStatus.loading ? <ListSkeleton rows={3} label="Loading Spaces" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
-        : listed.length ? <ul className="grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {listed.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={Math.min(index, 5) * 140} /></li>)}
-        {status === 'ACTIVE' ? <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={onNewSpace} appearDelay={Math.min(listed.length, 5) * 140} /></li> : null}
-      </ul> : status === 'ACTIVE'
+        : listed.length ? (
+          viewMode === 'list' ? (
+            <ul className="divide-y divide-default/60">
+              {listed.map((space) => (
+                <li key={space.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`space:${space.id}`)}
+                    className="grid min-h-[4.25rem] w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(8rem,1fr)_1.25rem]"
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <SpaceGlyph icon={space.icon} size="md" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-foreground">{space.name}</span>
+                        {space.description ? <span className="mt-0.5 block truncate text-xs text-muted">{space.description}</span> : null}
+                      </span>
+                    </span>
+                    <span className="hidden truncate text-xs text-muted sm:block">Updated {updatedLabel(space.updatedAt)}</span>
+                    <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {listed.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={Math.min(index, 5) * 140} /></li>)}
+              {status === 'ACTIVE' ? <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={onNewSpace} appearDelay={Math.min(listed.length, 5) * 140} /></li> : null}
+            </ul>
+          )
+        ) : status === 'ACTIVE'
         ? <EmptyState icon="space" title="No Spaces yet" body="Create a Space for a course, topic or project, then add notes and Library sources to it." action={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
         : <EmptyState icon="archive" title="No archived Spaces" body="Archived Spaces stay readable and can be restored any time." />}
     </div>
@@ -89,7 +127,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const userId = currentUser.id
   const { notes, createNote } = useNotes()
   const { sources } = useLibrary()
-  const { navigate, openNote: onOpenNote, openBoard, studySpaceId, clearStudy } = useNavigation()
+  const { navigate, openNote: onOpenNote, openBoard, openSource, studySpaceId, clearStudy } = useNavigation()
   const { boards, createBoard, updateBoard, trashBoard } = useBoards()
   const noteIntent = useNoteIntent()
   const { openDialog } = useWorkspaceUI()
@@ -114,6 +152,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
 
   const [sort, setSort] = useState<{ by: SpaceNoteSort; dir: SortDirection }>({ by: 'updated', dir: 'desc' })
   const [sourceSort, setSourceSort] = useState<{ by: 'name' | 'created'; dir: SortDirection }>({ by: 'created', dir: 'desc' })
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
   const spaceBoards = boardRows(boards, space.id)
   // Notes and boards in one table, sorted together; a board row carries its board.
   const listedNotes = sortSpaceNotes<(typeof spaceNotes.notes)[number] & { board?: undefined } | (typeof spaceBoards)[number]>([...spaceNotes.notes, ...spaceBoards], space.homeNoteId, sort.by, sort.dir)
@@ -159,12 +198,60 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         ]} />
       </>} />
 
-    <div className="mt-8"><Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length + spaceBoards.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} /></div>
+    <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+      <Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length + spaceBoards.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} />
+      {tab !== 'study' ? <ViewModeToggle value={viewMode} onChange={setViewMode} label="Space items layout" /> : null}
+    </div>
 
     {tab === 'notes' ? <section className="mt-5" aria-label="Notes in this Space">
       {spaceNotes.isPending ? <ListSkeleton rows={3} label="Loading notes" />
         : spaceNotes.isError ? <ErrorState message={apiErrorMessage(spaceNotes.error)} onRetry={() => void spaceNotes.refetch()} />
         : listedNotes.length ? <>
+        {viewMode === 'grid' ? (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {listedNotes.map((note) => {
+              if (note.board) {
+                const board = note.board
+                return (
+                  <li key={note.id} className="min-w-0">
+                    <GlassFile
+                      id={board.id}
+                      name={note.title}
+                      meta={`${KIND_LABEL[board.kind]} · ${shortDate(note.updatedAt)}`}
+                      icon={KIND_ICON[board.kind]}
+                      art={board.kind === 'notebook' ? 'lines' : 'dots'}
+                      picture={board.thumbnailRevision != null ? boardThumbnailUrl(board.id, board.thumbnailRevision) : null}
+                      onOpen={() => openBoard(board.id)}
+                      actions={archived ? null : <ActionMenu label={`Actions for ${note.title}`} items={[
+                        { label: 'Remove from Space', icon: 'unlink', onSelect: () => void updateBoard(board.id, { spaceId: null }).catch(() => {}) },
+                        { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(board.id).catch(() => {}) },
+                      ]} />}
+                    />
+                  </li>
+                )
+              }
+              const home = note.id === space.homeNoteId
+              const noteArchived = note.status === 'ARCHIVED'
+              return (
+                <li key={note.id} className="min-w-0">
+                  <GlassFile
+                    id={note.id}
+                    name={note.title || 'Untitled note'}
+                    meta={`Edited ${shortDate(note.updatedAt)}`}
+                    icon={home ? 'pin' : 'document'}
+                    onOpen={() => onOpenNote(note.id, space.id)}
+                    intent={noteIntent(note.id)}
+                    actions={archived ? null : <ActionMenu label={`Actions for ${note.title || 'note'}`} items={[
+                      home ? { label: 'Clear home note', icon: 'pin', onSelect: () => actions.clearHome.mutate(space.id) }
+                        : { label: 'Set as home note', icon: 'pin', onSelect: () => actions.setHome.mutate({ spaceId: space.id, noteId: note.id }), disabled: noteArchived, hint: noteArchived ? 'Archived' : undefined },
+                      { label: 'Remove from Space', icon: 'unlink', onSelect: () => actions.removeNote.mutate({ spaceId: space.id, noteId: note.id }) },
+                    ]} />}
+                  />
+                </li>
+              )
+            })}
+          </ul>
+        ) : <>
         {/* Drive-style table: click a column to sort by it, click again to flip the arrow. */}
         <div role="row" className="grid min-h-12 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 border-b border-default text-sm text-muted sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
           {SPACE_NOTE_SORTS.filter((column) => column.id === 'name').map((column) => <SortHeader key={column.id} label={column.label} active={sort.by === column.id} dir={sort.dir} onClick={() => setSort(nextSort(sort, column.id))} />)}
@@ -212,6 +299,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
           </li>
         })}
       </ul>
+        </>}
         {spaceNotes.hasNextPage ? <div className="mt-4 flex justify-center"><button type="button" onClick={() => void spaceNotes.fetchNextPage()} disabled={spaceNotes.isFetchingNextPage} className={buttonSecondary}>{spaceNotes.isFetchingNextPage ? 'Loading…' : 'Load more notes'}</button></div> : null}
       </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Use New note at the top to write one here, or its arrow to move an existing note in.'} />}
     </section> : tab === 'study' ? <StudySection study={study} archived={archived} />
@@ -219,7 +307,38 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
       {!archived && atLinkLimit ? <p role="status" className="mb-3 text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</p> : null}
       {spaceSources.isPending ? <ListSkeleton rows={3} label="Loading sources" />
         : spaceSources.isError ? <ErrorState message={apiErrorMessage(spaceSources.error)} onRetry={() => void spaceSources.refetch()} />
-        : links.length ? <>
+        : links.length ? (
+          viewMode === 'grid' ? (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {sortSourceLinks(links, sourceSort.by, sourceSort.dir).map((link) => {
+                const matched = sources.find((s) => s.id === link.sourceId)
+                const record: SourceRecord = matched ?? {
+                  id: link.sourceId,
+                  kind: link.source.kind as SourceRecord['kind'],
+                  title: link.source.title,
+                  status: link.source.status as SourceRecord['status'],
+                  sensitivity: link.source.sensitivity as SourceRecord['sensitivity'],
+                  updatedAt: Date.parse(link.createdAt) || 0,
+                  stage: null,
+                  failureCode: null,
+                  partialReason: null,
+                  assetId: null,
+                }
+                return (
+                  <li key={link.sourceId} className="min-w-0">
+                    <SourceGlassFile
+                      source={record}
+                      metaText={`${sourceKindMeta(record.kind).label} · ${shortDate(link.createdAt)}`}
+                      onOpen={() => openSource(link.sourceId)}
+                      actions={archived ? null : <ActionMenu label={`Actions for ${record.title}`} items={[
+                        { label: 'Remove from Space', icon: 'unlink', onSelect: () => actions.unlink.mutate({ spaceId: space.id, sourceId: link.sourceId }) },
+                      ]} />}
+                    />
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <>
         {/* Same table as Notes: one header row, the same row height and columns that sort. */}
         <div role="row" className={`${SOURCE_COLUMNS} min-h-12 border-b border-default text-sm text-muted`}>
           <SortHeader label="Name" active={sourceSort.by === 'name'} dir={sourceSort.dir} onClick={() => setSourceSort(nextSourceSort(sourceSort, 'name'))} />
@@ -234,7 +353,8 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
           onToggle={(enabledByDefault) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { enabledByDefault } })}
           onPriority={(priority) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { priority } })}
           onUnlink={() => actions.unlink.mutate({ spaceId: space.id, sourceId: link.sourceId })} />)}
-      </ul></> : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." />}
+      </ul></>
+        ) : <EmptyState icon="library" title="No sources linked" body="Link Library sources so this Space’s notes and questions can draw on them. Linking never copies the file." />}
     </section>}
 
     <SpaceFormDialog open={editing} onClose={() => setEditing(false)} initial={space} onSubmit={save} />
