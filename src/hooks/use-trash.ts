@@ -6,7 +6,7 @@ import { createFeatureContext, useFeatureContext } from '@/components/product/fe
 import type { NoteDto, TrashNoteDto } from '@/lib/api/notes'
 import { notesApi } from '@/lib/api/notes'
 import { isApiError } from '@/lib/api/errors'
-import { useNotesCache, useRestoreTrashNote, useTrashCache, useTrashList } from '@/components/product/workspace/useNotes'
+import { useNotesCache, usePurgeTrash, usePurgeTrashNote, useRestoreTrashNote, useTrashCache, useTrashList } from '@/components/product/workspace/useNotes'
 import type { ListStatus } from '@/components/product/workspace/views'
 
 export type TrashValue = {
@@ -22,24 +22,42 @@ export type TrashValue = {
   /** The most recently restored note, so the view can offer to open it. */
   restored: NoteDto | null
   clearRestored: () => void
+  /** The note id a permanent delete is running for, if any. */
+  purgingId: string | null
+  /** True while a bulk purge or Empty Trash is in flight. */
+  emptyingTrash: boolean
+  /** Permanently delete one trashed note (asynchronous background purge). */
+  purgeNote: (noteId: string) => Promise<void>
+  /** Permanently delete selected trashed notes (asynchronous background purge). */
+  purgeSelected: (noteIds: string[]) => Promise<void>
+  /** Permanently delete all trashed notes (asynchronous background purge). */
+  emptyTrash: () => Promise<void>
+  /** The last permanent-delete failure, if any. */
+  purgeError: unknown
+  clearPurgeError: () => void
 }
 
 export const TrashContext = createFeatureContext<TrashValue>('Trash')
 
-/** `GET /v1/notes/trash` plus the bodyless trash restore. Runs once, in `TrashProvider`. */
+/** `GET /v1/notes/trash`, restore, and async permanent delete. Runs once, in `TrashProvider`. */
 export function useTrashState(): TrashValue {
   const user = useCurrentUser()
   const query = useTrashList(user.id)
   const { isPending, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = query
   const restore = useRestoreTrashNote(user.id)
+  const purgeOne = usePurgeTrashNote(user.id)
+  const purgeBatch = usePurgeTrash(user.id)
   const notes = useNotesCache(user.id)
   const trash = useTrashCache(user.id)
   const [restoringId, setRestoringId] = useState<string | null>(null)
   const [restoreError, setRestoreError] = useState<unknown>(null)
   const [restored, setRestored] = useState<NoteDto | null>(null)
+  const [purgingId, setPurgingId] = useState<string | null>(null)
+  const [emptyingTrash, setEmptyingTrash] = useState(false)
+  const [purgeError, setPurgeError] = useState<unknown>(null)
 
   const restoreNote = useCallback(async (noteId: string) => {
-    if (restoringId) return
+    if (restoringId || purgingId || emptyingTrash) return
     setRestoringId(noteId)
     setRestoreError(null)
     setRestored(null)
@@ -64,10 +82,54 @@ export function useTrashState(): TrashValue {
     } finally {
       setRestoringId(null)
     }
-  }, [restoringId, restore, notes, trash])
+  }, [restoringId, purgingId, emptyingTrash, restore, notes, trash])
+
+  const purgeNote = useCallback(async (noteId: string) => {
+    if (restoringId || purgingId || emptyingTrash) return
+    setPurgingId(noteId)
+    setPurgeError(null)
+    try {
+      await purgeOne.mutateAsync(noteId)
+    } catch (failure) {
+      if (isApiError(failure, 'NOTE_NOT_FOUND')) {
+        trash.remove(noteId)
+        return
+      }
+      setPurgeError(failure)
+    } finally {
+      setPurgingId(null)
+    }
+  }, [restoringId, purgingId, emptyingTrash, purgeOne, trash])
+
+  const purgeSelected = useCallback(async (noteIds: string[]) => {
+    if (!noteIds.length || restoringId || purgingId || emptyingTrash) return
+    setEmptyingTrash(true)
+    setPurgeError(null)
+    try {
+      await purgeBatch.mutateAsync({ noteIds })
+    } catch (failure) {
+      setPurgeError(failure)
+    } finally {
+      setEmptyingTrash(false)
+    }
+  }, [restoringId, purgingId, emptyingTrash, purgeBatch])
+
+  const emptyTrash = useCallback(async () => {
+    if (restoringId || purgingId || emptyingTrash) return
+    setEmptyingTrash(true)
+    setPurgeError(null)
+    try {
+      await purgeBatch.mutateAsync({ all: true })
+    } catch (failure) {
+      setPurgeError(failure)
+    } finally {
+      setEmptyingTrash(false)
+    }
+  }, [restoringId, purgingId, emptyingTrash, purgeBatch])
 
   const clearRestoreError = useCallback(() => setRestoreError(null), [])
   const clearRestored = useCallback(() => setRestored(null), [])
+  const clearPurgeError = useCallback(() => setPurgeError(null), [])
 
   return useMemo<TrashValue>(() => ({
     trashed: query.trashed,
@@ -78,10 +140,17 @@ export function useTrashState(): TrashValue {
     clearRestoreError,
     restored,
     clearRestored,
-  }), [query.trashed, isPending, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage, restoringId, restoreNote, restoreError, clearRestoreError, restored, clearRestored])
+    purgingId,
+    emptyingTrash,
+    purgeNote,
+    purgeSelected,
+    emptyTrash,
+    purgeError,
+    clearPurgeError,
+  }), [query.trashed, isPending, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage, restoringId, restoreNote, restoreError, clearRestoreError, restored, clearRestored, purgingId, emptyingTrash, purgeNote, purgeSelected, emptyTrash, purgeError, clearPurgeError])
 }
 
-/** `GET /v1/notes/trash`: soft-deleted notes and restoring them. Must be used inside `WorkspaceProviders`. */
+/** `GET /v1/notes/trash`: soft-deleted notes, restoring them, and async permanent deletion. Must be used inside `WorkspaceProviders`. */
 export function useTrash(): TrashValue {
   return useFeatureContext(TrashContext)
 }
