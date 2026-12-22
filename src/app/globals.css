@@ -326,6 +326,111 @@ code {
   to { opacity: 1; transform: none; }
 }
 
+/* Reply mascot head entrance: starts tiny, pops slightly larger, then settles compactly. */
+@keyframes mascot-pop-in {
+  0% { opacity: 0; transform: scale(0.18); }
+  58% { opacity: 1; transform: scale(1.22); }
+  82% { opacity: 1; transform: scale(0.95); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* Thinking states (transitions.dev): glyph-clipped shimmer + vertical cross-blur swap. */
+:root {
+  --think-swap: 150ms;
+  --think-gap: 50ms;
+  --think-distance: 8px;
+  --think-blur: 2px;
+  --think-shimmer: 2000ms;
+  --think-band: 400%;
+  --think-ease: ease-in-out;
+  --think-base: color-mix(in srgb, var(--ui-text-muted) 72%, transparent);
+  --think-highlight: var(--ui-text);
+}
+
+.t-think {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35rem;
+}
+
+.t-think-sizer {
+  display: block;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.t-think-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: block;
+  color: var(--think-base);
+  white-space: nowrap;
+  transform: translateY(0);
+  filter: blur(0);
+  opacity: 1;
+  transition:
+    transform var(--think-swap) var(--think-ease),
+    filter var(--think-swap) var(--think-ease),
+    opacity var(--think-swap) var(--think-ease);
+  will-change: transform, filter, opacity;
+}
+
+.t-think-text::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    transparent 40%,
+    var(--think-highlight) 50%,
+    transparent 60%,
+    transparent 100%
+  );
+  background-size: var(--think-band) 100%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: t-think-shimmer var(--think-shimmer) linear infinite;
+}
+
+@keyframes t-think-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}
+
+.t-think-text.is-exit {
+  transform: translateY(calc(var(--think-distance) * -1));
+  filter: blur(var(--think-blur));
+  opacity: 0;
+}
+
+.t-think-text.is-enter-start {
+  transition: none;
+  transform: translateY(var(--think-distance));
+  filter: blur(var(--think-blur));
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-think-text {
+    transition: none;
+  }
+  .t-think-text::before {
+    animation: none;
+    background-image: none;
+  }
+}
+
 /* The workspace is an app shell: no rubber-band bounce that drags the whole page (and its pinned
    top bar) away from the edge on trackpads and touch. The content box opts out separately. */
 html:has(main[data-workspace]),

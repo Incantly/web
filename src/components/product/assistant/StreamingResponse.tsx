@@ -16,7 +16,7 @@ function ResponseAction({ label, onClick, children }: { label: string; onClick: 
   </button>
 }
 
-export function StreamingResponse({ children, status = 'streaming', copyText, onRetry, sources = [], sourcesOpen, onSourcesOpenChange, sourceIdPrefix, announce = true, className = '' }: {
+export function StreamingResponse({ children, status = 'streaming', copyText, onRetry, sources = [], sourcesOpen, onSourcesOpenChange, highlightedSourceId, sourceIdPrefix, announce = true, className = '' }: {
   children: ReactNode
   status?: StreamingResponseStatus
   /** Plain-text value copied by the copy action. */
@@ -25,6 +25,8 @@ export function StreamingResponse({ children, status = 'streaming', copyText, on
   sources?: CitationItem[]
   sourcesOpen?: boolean
   onSourcesOpenChange?: (open: boolean) => void
+  /** Citation id briefly highlighted when an inline marker was clicked. */
+  highlightedSourceId?: string | null
   /** Must match the `idPrefix` used by inline `Citation` markers. */
   sourceIdPrefix: string
   /** Set false when a surrounding log already announces the text. */
@@ -62,7 +64,7 @@ export function StreamingResponse({ children, status = 'streaming', copyText, on
           <AppIcon name="chevron" className={`size-3 transition-transform duration-200 motion-reduce:transition-none ${open ? '-rotate-90' : 'rotate-90'}`} />
         </button> : null}
       </div>
-      {sources.length ? <Disclosure id={contentId} open={open}><CitationList citations={sources} idPrefix={sourceIdPrefix} className="mt-2 rounded-xl bg-surface p-1.5" /></Disclosure> : null}
+      {sources.length ? <Disclosure id={contentId} open={open}><CitationList citations={sources} idPrefix={sourceIdPrefix} highlightedId={highlightedSourceId} className="mt-1.5" /></Disclosure> : null}
     </div> : null}
   </div>
 }
