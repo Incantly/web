@@ -63,6 +63,56 @@ export function SpaceGlyph({ icon, size = 'md' }: { icon: string | null; size?: 
   </span>
 }
 
+export function ViewModeToggle({
+  value,
+  onChange,
+  label = 'Layout',
+}: {
+  value: 'list' | 'grid'
+  onChange: (next: 'list' | 'grid') => void
+  label?: string
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex min-h-11 items-center rounded-[0.625rem] border border-default bg-surface p-1"
+    >
+      <button
+        type="button"
+        aria-pressed={value === 'list'}
+        aria-label="List view"
+        title="List view"
+        onClick={() => onChange('list')}
+        className={`grid size-9 place-items-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+          value === 'list' ? 'bg-raised text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
+        }`}
+      >
+        <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+          <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        aria-pressed={value === 'grid'}
+        aria-label="Grid view"
+        title="Grid view"
+        onClick={() => onChange('grid')}
+        className={`grid size-9 place-items-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+          value === 'grid' ? 'bg-raised text-foreground shadow-2xs' : 'text-muted hover:text-foreground'
+        }`}
+      >
+        <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3.5" y="3.5" width="5" height="5" rx="1" />
+          <rect x="11.5" y="3.5" width="5" height="5" rx="1" />
+          <rect x="3.5" y="11.5" width="5" height="5" rx="1" />
+          <rect x="11.5" y="11.5" width="5" height="5" rx="1" />
+        </svg>
+      </button>
+    </div>
+  )
+}
+
 export function EmptyState({ icon, title, body, action }: { icon: IconName; title: string; body?: string; action?: ReactNode }) {
   return <div className="flex flex-col items-center rounded-[1.15rem] border border-dashed border-default px-6 py-12 text-center">
     <span className="grid size-12 place-items-center rounded-full bg-surface text-muted"><AppIcon name={icon} className="size-5" /></span>
@@ -110,10 +160,10 @@ export function OfflineBanner({ reconnected = false }: { reconnected?: boolean }
 const statusStyles: Record<SourceStatus, { label: string; className: string; icon: IconName }> = {
   PENDING: { label: 'Waiting', className: 'bg-surface text-muted', icon: 'clock' },
   PROCESSING: { label: 'Processing', className: 'bg-surface text-muted', icon: 'clock' },
-  READY: { label: 'Ready', className: 'bg-feature-research text-accent', icon: 'checkCircle' },
-  PARTIALLY_READY: { label: 'Partly ready', className: 'bg-feature-research text-accent', icon: 'checkCircle' },
+  READY: { label: 'Ready', className: 'bg-[#2B62D9] text-white', icon: 'check' },
+  PARTIALLY_READY: { label: 'Partly ready', className: 'bg-[#F59E0B]/15 text-[#D97706]', icon: 'checkCircle' },
   FAILED: { label: 'Failed', className: 'bg-danger-surface text-danger', icon: 'alert' },
-  QUARANTINED: { label: 'Blocked', className: 'bg-danger-surface text-danger', icon: 'alert' },
+  QUARANTINED: { label: 'Blocked', className: 'bg-danger-surface text-danger', icon: 'close' },
   ARCHIVED: { label: 'Archived', className: 'bg-surface text-subtle', icon: 'archive' },
   DELETED: { label: 'Deleted', className: 'bg-surface text-subtle', icon: 'trash' },
 }
@@ -123,11 +173,44 @@ export function SharedBadge() {
   return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs text-muted"><AppIcon name="share" className="size-3.5" />Shared</span>
 }
 
-/** Source status; while processing it names the stage, and images parked without a processor read "Not searchable". */
+/**
+ * Compact icon-only source status indicator with distinct icon/color per stage and hover tooltip:
+ * - READY: Incantly-blue circle with checkmark (matching the sidebar header status icon).
+ * - PROCESSING: animated blue spinner ring.
+ * - PARTIALLY_READY: warm amber partial-check badge.
+ * - PENDING / FAILED / QUARANTINED / ARCHIVED / DELETED / AWAITING_PROCESSOR: distinct stage icons.
+ */
 export function StatusChip({ status, stage }: { status: SourceStatus; stage?: string | null }) {
   const style = statusStyles[status] ?? statusStyles.PENDING
-  const label = stage === 'AWAITING_PROCESSOR' ? 'Not searchable' : status === 'PROCESSING' ? stageLabel(stage) ?? style.label : style.label
-  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${stage === 'AWAITING_PROCESSOR' ? 'bg-surface text-muted' : style.className}`}><AppIcon name={stage === 'AWAITING_PROCESSOR' ? 'checkCircle' : style.icon} className="size-3.5" />{label}</span>
+  const awaiting = stage === 'AWAITING_PROCESSOR'
+  const processing = !awaiting && status === 'PROCESSING'
+  const label = awaiting ? 'Not searchable' : processing ? stageLabel(stage) ?? style.label : style.label
+  const circleClass = awaiting ? 'bg-surface text-subtle' : style.className
+
+  return (
+    <span className="group/st relative inline-flex shrink-0 items-center" title={label} aria-label={label}>
+      <span
+        aria-hidden="true"
+        className={`grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-200 ${circleClass}`}
+      >
+        {processing ? (
+          <span className="size-3.5 animate-spin rounded-full border-2 border-default border-t-[#2B62D9] motion-reduce:animate-none" />
+        ) : awaiting ? (
+          <AppIcon name="minus" className="size-3.5" strokeWidth={2.2} />
+        ) : status === 'READY' ? (
+          <AppIcon name="check" className="size-3.5" strokeWidth={2.5} />
+        ) : (
+          <AppIcon name={style.icon} className="size-3.5" strokeWidth={2} />
+        )}
+      </span>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 w-max rounded-lg border border-default bg-raised px-2 py-1 text-xs font-medium text-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/st:opacity-100"
+      >
+        {label}
+      </span>
+    </span>
+  )
 }
 
 /**

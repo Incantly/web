@@ -9,28 +9,7 @@ import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { poll } from '../../../lib/api/poll'
 import { createdArtifacts } from './studyCardModel'
 import { activitySteps, clarifyKey, eventLabel, failureMessage, isNoteAssist, isWebSearchFinished, touchesApprovals, touchesClarification, type ActivityStep, type AssistantTurn, type ScopeChoice, type Turn } from './aiModel'
-
-const MAX_KEPT = 60
-
-function storageKey(userId: string, thread: string) {
-  return `incantly:assistant:${userId}:${thread}`
-}
-
-/** The thread lives in this tab's session storage so a reload resumes running jobs. */
-function load(userId: string, thread: string): Turn[] {
-  try {
-    const raw = sessionStorage.getItem(storageKey(userId, thread))
-    const turns = raw ? (JSON.parse(raw) as Turn[]) : []
-    // A request that never got a job cannot be resumed.
-    return Array.isArray(turns) ? turns.map((turn) => (turn.role === 'assistant' && turn.state === 'sending' ? { ...turn, state: 'failed', error: 'That request was interrupted. Ask again.' } : turn)) : []
-  } catch {
-    return []
-  }
-}
-
-function save(userId: string, thread: string, turns: Turn[]) {
-  try { sessionStorage.setItem(storageKey(userId, thread), JSON.stringify(turns.slice(-MAX_KEPT))) } catch { /* storage full or blocked: the thread just won't survive a reload */ }
-}
+import { loadThreadTurns, saveThreadTurns } from './chatThreads'
 
 function errorCopy(error: unknown) {
   if (isApiError(error, 'AI_JOB_NOT_FOUND')) return 'This answer is no longer available.'
@@ -48,9 +27,9 @@ type Request = AssistantTurn['request']
  * `thread`). Each question becomes a background job: submit, poll its events for
  * progress, then read the result and its cited passages (frontend-api-integration.md, "AI assistant API").
  */
-export function useAssistantChat(userId: string, thread: string, { onLimitReached }: { onLimitReached?: () => void } = {}) {
+export function useAssistantChat(userId: string, scopeKey: string, threadId: string, { onLimitReached }: { onLimitReached?: () => void } = {}) {
   // The workspace renders only on the client (behind the session gate), so storage is readable here.
-  const [turns, setTurns] = useState<Turn[]>(() => load(userId, thread))
+  const [turns, setTurns] = useState<Turn[]>(() => loadThreadTurns(userId, scopeKey, threadId))
   const controllers = useRef(new Map<string, AbortController>())
   const cancelRequested = useRef(new Set<string>())
   const client = useQueryClient()
@@ -179,7 +158,7 @@ export function useAssistantChat(userId: string, thread: string, { onLimitReache
     return () => { for (const controller of live.values()) controller.abort(); live.clear() }
   }, [follow])
 
-  useEffect(() => { save(userId, thread, turns) }, [userId, thread, turns])
+  useEffect(() => { saveThreadTurns(userId, scopeKey, threadId, turns) }, [userId, scopeKey, threadId, turns])
 
   /**
    * `selection` (with its display `quote`) attaches text picked in the note; it needs the NOTE scope.

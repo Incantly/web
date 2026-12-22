@@ -129,6 +129,16 @@ dialog.gloss-panel::backdrop {
     0 8px 16px -10px color-mix(in srgb, var(--ui-folder-key-low) 32%, transparent);
 }
 
+/* ~20% flatter variant of light glass for subtle secondary actions (e.g. Open file). */
+.gloss-btn--soft {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ui-folder-glass) 98%, transparent) 0%, color-mix(in srgb, var(--ui-folder-key-glass) 91%, transparent) 100%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 82%, transparent),
+    inset 0 -1.5px 3px color-mix(in srgb, var(--ui-folder-key-low) 4.5%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--ui-folder-key-low) 12%, transparent),
+    0 6px 12px -9px color-mix(in srgb, var(--ui-folder-key-low) 24%, transparent);
+}
+
 /* Ink (the black key): the folder's dark + button. */
 .gloss-btn--ink {
   color: var(--ui-folder-glass);

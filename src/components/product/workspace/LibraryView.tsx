@@ -17,10 +17,11 @@ import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { SidePanel } from './sidePanel'
+import { SourceGlassFile } from './SourceGlassFile'
 import { WavyAudioPlayer } from './WavyAudioPlayer'
 import { IndexStatusView } from './ContextSearch'
 import { useSourceIndexStatus } from '@/hooks/use-context-search'
-import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
+import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, ViewModeToggle, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
 import { Select } from '@/components/product/workspace/Select'
 
 const statusFilters: { value: SourceStatus | 'ALL'; label: string }[] = [
@@ -53,6 +54,7 @@ export function LibraryView() {
   const [kind, setKind] = useState<SourceKind | 'ALL'>('ALL')
   const [status, setStatus] = useState<SourceStatus | 'ALL'>('ALL')
   const [query, setQuery] = useState('')
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
   const trimmedQuery = query.trim().toLowerCase()
   const visible = sources.filter((source) => {
     if (kind !== 'ALL' && source.kind !== kind) return false
@@ -64,8 +66,16 @@ export function LibraryView() {
   })
 
   return <PageFrame wide>
-    <PageHeading title="Library" subtitle="Everything you study from: files, recordings, captions, web pages and text. Add a source once and use it in any Space or note."
-      actions={<button type="button" onClick={onAdd} className={buttonPrimary}><AppIcon name="upload" className="size-4" />Add to Library</button>} />
+    <PageHeading
+      title="Library"
+      subtitle="Everything you study from: files, recordings, captions, web pages and text. Add a source once and use it in any Space or note."
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <ViewModeToggle value={viewMode} onChange={setViewMode} label="Library layout" />
+          <button type="button" onClick={onAdd} className={buttonPrimary}><AppIcon name="upload" className="size-4" />Add to Library</button>
+        </div>
+      }
+    />
 
     <div className="mt-6 space-y-3">
       {sources.length ? (
@@ -107,6 +117,22 @@ export function LibraryView() {
       {listStatus.loading ? <ListSkeleton rows={5} label="Loading Library" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
         : visible.length ? (
+          viewMode === 'grid' ? (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {visible.map((source) => {
+                const meta = sourceKindMeta(source.kind)
+                return (
+                  <li key={source.id} className="min-w-0">
+                    <SourceGlassFile
+                      source={source}
+                      metaText={`${meta.label} · ${updatedLabel(source.updatedAt)}`}
+                      onOpen={() => onOpenSource(source.id)}
+                    />
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
           <div>
             <div className="hidden grid-cols-[minmax(0,2fr)_minmax(7rem,0.9fr)_minmax(7.5rem,0.8fr)_minmax(6.5rem,0.7fr)_1.25rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid">
               <span>Name</span>
@@ -153,6 +179,7 @@ export function LibraryView() {
               })}
             </ul>
           </div>
+          )
         ) : sources.length
         ? <EmptyState icon="search" title="Nothing matches these filters" action={<button type="button" onClick={() => { setKind('ALL'); setStatus('ALL'); setQuery('') }} className={buttonSecondary}>Clear filters</button>} />
         : <EmptyState icon="library" title="Your Library is empty" body="Add PDFs, lecture recordings, YouTube captions, web pages or pasted text. They become searchable study material for your notes and Spaces." action={<button type="button" onClick={onAdd} className={buttonPrimary}><AppIcon name="upload" className="size-4" />Add to Library</button>} />}
@@ -351,7 +378,7 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
                 <button
                   type="button"
                   onClick={() => void openFile()}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-default bg-raised px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface"
+                  className={`${buttonSecondary} gloss-btn--soft`}
                 >
                   <AppIcon name="file" className="size-4" />
                   {isPdfLike ? 'Open in new tab' : 'Open file'}
