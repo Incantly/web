@@ -5,12 +5,12 @@ import { eyebrowClass } from '../../lib/ui'
 export function IncantlyCloser() {
   return (
     <>
-      <section className="mx-auto max-w-[46rem] scroll-mt-8 bg-canvas px-4 pb-[clamp(3.5rem,8vw,5.5rem)] pt-[clamp(4.5rem,10vw,7rem)] text-center" aria-labelledby="closer-heading">
+      <section className="relative z-[2] mx-auto max-w-[46rem] scroll-mt-8 bg-transparent px-4 pb-[clamp(3.5rem,8vw,5.5rem)] pt-[clamp(4.5rem,10vw,7rem)] text-center" aria-labelledby="closer-heading">
         <p className={`${eyebrowClass} text-accent`}>A place for the next question</p>
         <h2 id="closer-heading" className="mt-3 font-display text-[clamp(2rem,6vw,3.75rem)] font-normal leading-[1.05] tracking-[-0.045em] text-foreground text-balance">The best part of a note is where it can take you next.</h2>
         <p className="mt-4 text-base leading-[1.6] text-muted">Keep following the thought.</p>
       </section>
-      <section className="relative overflow-hidden bg-surface text-foreground" aria-labelledby="closer-band-heading">
+      <section className="relative z-[2] overflow-hidden bg-surface/80 text-foreground" aria-labelledby="closer-band-heading">
         <div aria-hidden="true" className="absolute inset-0 hidden opacity-90 motion-safe:block [mask-image:radial-gradient(115%_100%_at_50%_50%,black_55%,transparent_100%)]">
           <GrowthShader />
         </div>

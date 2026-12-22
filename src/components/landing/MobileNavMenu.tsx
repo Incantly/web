@@ -4,21 +4,21 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { HeaderAccount } from './HeaderAccount'
 
-export type NavSection = { readonly label: string; readonly hash: string }
+export type NavItem = { readonly label: string; readonly href: string; readonly hash: boolean }
 
 /**
  * Responsive hamburger menu shown below `lg` (< 1024px). Holds all navigation
- * links (Product, How it works, For learners, About, Pricing) plus account
+ * links (Product, How it works, Pricing, About) plus account
  * actions (Open app / Sign in / Join waitlist) so narrow screens never show a
  * lone link or cramped buttons in the header bar.
  */
 export function MobileNavMenu({
-  sections,
+  items,
   home,
   current,
   tone = 'default',
 }: {
-  sections: readonly NavSection[]
+  items: readonly NavItem[]
   home: boolean
   current?: 'home' | 'pricing'
   tone?: 'default' | 'hero'
@@ -75,24 +75,21 @@ export function MobileNavMenu({
           className="gloss-panel gloss-pop absolute right-0 top-[calc(100%+0.5rem)] z-50 w-64 rounded-2xl p-2"
         >
           <nav className="flex flex-col" aria-label="Mobile navigation">
-            {sections.map((section) => (
-              <Link
-                key={section.hash}
-                href={home ? section.hash : `/${section.hash}`}
-                onClick={close}
-                className="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-foreground no-underline transition-colors hover:bg-foreground/[0.06] hover:text-button"
-              >
-                {section.label}
-              </Link>
-            ))}
-            <Link
-              href="/pricing"
-              onClick={close}
-              aria-current={current === 'pricing' ? 'page' : undefined}
-              className="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-foreground no-underline transition-colors hover:bg-foreground/[0.06] hover:text-button aria-[current=page]:text-button"
-            >
-              Pricing
-            </Link>
+            {items.map((item) => {
+              const href = item.hash ? (home ? item.href : `/${item.href}`) : item.href
+              const isCurrent = !item.hash && current === 'pricing'
+              return (
+                <Link
+                  key={item.href}
+                  href={href}
+                  onClick={close}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className="flex min-h-11 items-center rounded-xl px-3 text-sm font-medium text-foreground no-underline transition-colors hover:bg-foreground/[0.06] hover:text-button aria-[current=page]:text-button"
+                >
+                  {item.label}
+                </Link>
+              )
+            })}
           </nav>
 
           <div className="my-2 h-px bg-foreground/10" />

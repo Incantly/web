@@ -101,10 +101,44 @@ export function HeroMascot() {
   })
 
   const [index, setIndex] = useState(0)
+  const [canvasReady, setCanvasReady] = useState(false)
+  const [inView, setInView] = useState(true)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const winkTimerRef = useRef<number | null>(null)
   const lastTouchRef = useRef(0)
   const moodIndexRef = useRef(0)
+
+  // Detect when WebGL canvas has painted its first frame so the SSR inline SVG hands off seamlessly
+  useEffect(() => {
+    let cancelled = false
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (cancelled) return
+        const canvas = wrapperRef.current?.querySelector('canvas')
+        const hasGl = Boolean(canvas && (canvas.width > 0 || canvas.getContext('webgl2') || canvas.getContext('webgl')))
+        if (hasGl) setCanvasReady(true)
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+    }
+  }, [])
+
+  // Pause background colour/shape timers while the hero is scrolled off-screen
+  useEffect(() => {
+    const el = buttonRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0.05 },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const clearWinkTimer = useCallback(() => {
     if (winkTimerRef.current !== null) {
@@ -167,8 +201,9 @@ export function HeroMascot() {
 
   useEffect(() => {
     if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      !inView ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     ) {
       return
     }
@@ -196,12 +231,13 @@ export function HeroMascot() {
       window.clearInterval(shapeTimer)
       clearWinkTimer()
     }
-  }, [clearWinkTimer, store])
+  }, [clearWinkTimer, inView, store])
 
   const currentFigure = HERO_FIGURES[index] ?? 'visitor'
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       onPointerEnter={() => triggerHappyShakeAndWink(false)}
       onClick={() => triggerHappyShakeAndWink(true)}
@@ -211,9 +247,41 @@ export function HeroMascot() {
     >
       <div
         ref={wrapperRef}
-        className="h-full w-full drop-shadow-[0_10px_24px_rgba(30,86,178,0.28)]"
+        className="relative h-full w-full drop-shadow-[0_10px_24px_rgba(30,86,178,0.28)]"
       >
-        <Incantly incantly={store} framing="face" className="h-full w-full" />
+        {/* Instant SSR inline SVG mascot head: paints at 0ms with zero blank flash, then fades out once WebGL mounts */}
+        <svg
+          viewBox="0 0 160 160"
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 ${
+            canvasReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <defs>
+            <linearGradient id="hero-mascot-ssr-grad" x1="25%" y1="10%" x2="75%" y2="95%">
+              <stop offset="0%" stopColor="#56A8FF" />
+              <stop offset="52%" stopColor="#8CD0FF" />
+              <stop offset="100%" stopColor="#D6EEFF" />
+            </linearGradient>
+          </defs>
+          <rect x="26" y="28" width="108" height="104" rx="52" fill="url(#hero-mascot-ssr-grad)" />
+          <rect x="52" y="72" width="14" height="7" rx="3.5" fill="#FFFFFF" />
+          <rect x="94" y="72" width="14" height="7" rx="3.5" fill="#FFFFFF" />
+          <path
+            d="M 62 93 Q 80 107 98 93"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="5.5"
+            strokeLinecap="round"
+          />
+        </svg>
+        <Incantly
+          incantly={store}
+          framing="face"
+          className={`relative z-10 h-full w-full transition-opacity duration-200 ${
+            canvasReady ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
       </div>
     </button>
   )

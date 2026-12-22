@@ -3,11 +3,11 @@ import Link from 'next/link'
 import { HeaderAccount } from './HeaderAccount'
 import { MobileNavMenu } from './MobileNavMenu'
 
-const sections = [
-  { label: 'Product', hash: '#product' },
-  { label: 'How it works', hash: '#how-it-works' },
-  { label: 'For learners', hash: '#learners' },
-  { label: 'About', hash: '#about' },
+const navItems = [
+  { label: 'Product', href: '#product', hash: true },
+  { label: 'How it works', href: '#how-it-works', hash: true },
+  { label: 'Pricing', href: '/pricing', hash: false },
+  { label: 'About', href: '#about', hash: true },
 ] as const
 
 const navLinkDefault = 'text-foreground no-underline underline-offset-4 transition-[background-color,color,transform] duration-[180ms] hover:text-button hover:underline hover:decoration-button hover:decoration-wavy focus-visible:text-button focus-visible:underline focus-visible:decoration-button focus-visible:decoration-wavy aria-[current=page]:text-button aria-[current=page]:underline aria-[current=page]:decoration-button aria-[current=page]:decoration-wavy'
@@ -49,15 +49,27 @@ export function SiteHeader({ current, tone = 'default' }: { current?: 'home' | '
       </Link>
 
       <nav className="hidden items-center gap-[clamp(1.5rem,2.8vw,2.5rem)] text-[0.875rem] lg:flex" aria-label="Primary navigation">
-        {sections.map((section) => <Link key={section.hash} className={navLinkClass} href={home ? section.hash : `/${section.hash}`}>{section.label}</Link>)}
-        <Link className={`inline-flex min-h-11 items-center ${navLinkClass}`} href="/pricing" aria-current={current === 'pricing' ? 'page' : undefined}>Pricing</Link>
+        {navItems.map((item) => {
+          const href = item.hash ? (home ? item.href : `/${item.href}`) : item.href
+          const isCurrent = !item.hash && current === 'pricing'
+          return (
+            <Link
+              key={item.href}
+              className={`inline-flex min-h-11 items-center ${navLinkClass}`}
+              href={href}
+              aria-current={isCurrent ? 'page' : undefined}
+            >
+              {item.label}
+            </Link>
+          )
+        })}
       </nav>
 
       <div className="flex flex-none items-center gap-2 sm:gap-3">
         <div className="hidden items-center gap-2 sm:gap-3 lg:flex">
           <HeaderAccount tone={tone} />
         </div>
-        <MobileNavMenu sections={sections} home={home} current={current} tone={tone} />
+        <MobileNavMenu items={navItems} home={home} current={current} tone={tone} />
       </div>
     </header>
   )

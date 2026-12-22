@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { heroArrowState } from './heroArrowState'
 
 type PuffSpec = {
   ox: number
@@ -244,6 +245,10 @@ export function InteractiveCloudSky({ className = '' }: { className?: string }) 
     let poofSide = 1
     let spawnCooldown = 0
     const trail: Array<{ x: number; y: number }> = []
+    let arrowX = CANVAS_W * 0.5
+    let arrowY = CANVAS_H * 0.47
+    let arrowAngle = 0
+    let diveMix = 0
 
     const arrowAt = (t: number) => {
       const x = CANVAS_W * 0.5 + Math.sin(t * 0.36) * (CANVAS_W * 0.44) + Math.sin(t * 0.14) * 55
@@ -380,16 +385,42 @@ export function InteractiveCloudSky({ className = '' }: { className?: string }) 
     const drawFrame = (dt: number, elapsed: number) => {
       ctx.drawImage(skyBg, 0, 0)
 
-      const pos = arrowAt(elapsed)
-      const next = arrowAt(elapsed + 0.04)
-      const vx = next.x - pos.x
-      const vy = next.y - pos.y
+      const sy = typeof window !== 'undefined' ? window.scrollY : 0
+      const diving = !reduceMotion && sy > 12
+      heroArrowState.diving = diving
+      diveMix += ((diving ? 1 : 0) - diveMix) * (1 - Math.exp(-9 * dt))
+
+      const freePos = arrowAt(elapsed)
+      const freeNext = arrowAt(elapsed + 0.04)
+      const targetX = diving ? arrowX : freePos.x
+      const targetY = diving ? CANVAS_H + 50 : freePos.y
+
+      const prevX = arrowX
+      const prevY = arrowY
+      if (diveMix < 0.02) {
+        arrowX = freePos.x
+        arrowY = freePos.y
+        heroArrowState.normX = Math.max(0.12, Math.min(0.88, arrowX / CANVAS_W))
+      } else {
+        const pull = 1 - Math.exp(-(diving ? 5.5 : 8) * dt)
+        arrowX += (targetX - arrowX) * pull
+        arrowY += (targetY - arrowY) * pull
+      }
+
+      const pos = { x: arrowX, y: arrowY }
+      const vx = diveMix < 0.02 ? freeNext.x - freePos.x : (arrowX - prevX) / Math.max(dt, 0.001)
+      const vy = diveMix < 0.02 ? freeNext.y - freePos.y : (arrowY - prevY) / Math.max(dt, 0.001)
       const vLen = Math.hypot(vx, vy) || 1
       const dirX = vx / vLen
       const dirY = vy / vLen
       const perpX = -dirY
       const perpY = dirX
-      const angle = Math.atan2(vy, vx)
+      const desiredAngle = Math.atan2(vy, vx)
+      let angDiff = desiredAngle - arrowAngle
+      while (angDiff > Math.PI) angDiff -= Math.PI * 2
+      while (angDiff < -Math.PI) angDiff += Math.PI * 2
+      arrowAngle += angDiff * (1 - Math.exp(-12 * dt))
+      const angle = arrowAngle
 
       if (!reduceMotion) {
         trail.push({ x: pos.x, y: pos.y })
@@ -533,14 +564,39 @@ export function InteractiveCloudSky({ className = '' }: { className?: string }) 
 
     let raf = 0
     let last = start
+    let visible = true
     const loop = (now: number) => {
+      if (!visible) {
+        raf = 0
+        return
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
       last = now
       drawFrame(dt, (now - start) / 1000)
       raf = requestAnimationFrame(loop)
     }
+
+    const observer =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              visible = entry.isIntersecting
+              if (visible && !raf) {
+                last = performance.now()
+                raf = requestAnimationFrame(loop)
+              }
+            },
+            { threshold: 0.01 },
+          )
+        : null
+    observer?.observe(canvas)
     raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
+
+    return () => {
+      visible = false
+      cancelAnimationFrame(raf)
+      observer?.disconnect()
+    }
   }, [])
 
   return (

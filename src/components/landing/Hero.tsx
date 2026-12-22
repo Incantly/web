@@ -10,7 +10,7 @@ type HeroFrameProps = {
 
 function HeroFrame({ children }: HeroFrameProps) {
   return (
-    <section className="relative flex min-h-svh flex-col overflow-hidden bg-[#7EBCFA]" aria-labelledby="hero-heading">
+    <section className="relative z-[2] flex min-h-svh flex-col overflow-hidden bg-[#7EBCFA]" aria-labelledby="hero-heading">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         <InteractiveCloudSky className="h-full w-full" />
         <div className="absolute inset-0 bg-gradient-to-b from-[#2b62d9]/14 via-[#2b62d9]/8 to-transparent" />

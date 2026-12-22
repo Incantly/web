@@ -144,7 +144,7 @@ function DesktopSequence() {
 
 export function IncantlyThinkingAudience() {
   return (
-    <section className="bg-canvas px-4 py-[clamp(4.5rem,10vw,8rem)] sm:px-8" id="learners" aria-labelledby="thinking-audience-heading">
+    <section className="relative z-[2] bg-transparent px-4 py-[clamp(4.5rem,10vw,8rem)] sm:px-8" id="learners" aria-labelledby="thinking-audience-heading">
       <div className="mx-auto max-w-[78rem]">
         <div className="max-w-[37rem]">
           <h2 id="thinking-audience-heading" className="m-0 font-display text-[clamp(2.5rem,6vw,4.75rem)] font-normal leading-[0.96] tracking-[-0.06em] text-foreground">Built for how you think</h2>
