@@ -124,17 +124,22 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
   const onKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => { if (event.key === 'Escape' && popover.anchor) return; dock.onToolbarKeyDown(event) }
 
   const isShrinking = dock.motion === 'shrink'
-  const foldFromLeft = isShrinking && !vertical && dock.foldSide === 'left'
-  const foldFromTop = isShrinking && vertical && dock.foldSide === 'top'
   // Keep a single BoardToolbar element across `top` and `at` so collapsing never remounts or glitches.
+  // While shrinking, anchor by the bar's midpoint so both opposite sides compress symmetrically into the centre box.
   const barStyle: CSSProperties | undefined =
     place.kind === 'at'
       ? {
-          ...(foldFromLeft && place.right !== undefined
-            ? { right: place.right }
+          ...(isShrinking && !vertical && place.width
+            ? {
+                left: place.left + place.width / 2,
+                transform: 'translateX(-50%)',
+              }
             : { left: place.left }),
-          ...(foldFromTop && place.bottom !== undefined
-            ? { bottom: place.bottom }
+          ...(isShrinking && vertical && place.height
+            ? {
+                top: place.top + place.height / 2,
+                transform: 'translateY(-50%)',
+              }
             : { top: place.top }),
           ...(vertical
             ? place.width
@@ -162,11 +167,11 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
     place.kind === 'top'
       ? 'left-2 top-2 max-w-[calc(100%-1rem)] sm:left-1/2 sm:-translate-x-1/2'
       : vertical
-        ? foldFromTop
-          ? 'justify-end max-h-[calc(100%-1rem)]'
+        ? isShrinking
+          ? 'justify-center max-h-[calc(100%-1rem)]'
           : 'max-h-[calc(100%-1rem)]'
-        : foldFromLeft
-          ? 'justify-end max-w-[calc(100%-1rem)]'
+        : isShrinking
+          ? 'justify-center max-w-[calc(100%-1rem)]'
           : 'max-w-[calc(100%-1rem)]'
 
   // Over the board's layers and bottom-left pages rail (z-10), under the top bar (z-20).
