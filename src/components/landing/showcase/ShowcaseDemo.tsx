@@ -43,7 +43,7 @@ function subscribeReducedMotion(callback: () => void) {
 }
 const useReducedMotion = () => useSyncExternalStore(subscribeReducedMotion, () => window.matchMedia('(prefers-reduced-motion: reduce)').matches, () => false)
 
-const tabClass = 'inline-flex min-h-9 items-center rounded-full px-3.5 py-1.5 text-[0.8125rem] font-medium text-muted transition-[background-color,color,box-shadow] duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 aria-pressed:bg-[#2B62D9] aria-pressed:text-white aria-pressed:shadow-[0_2px_10px_rgba(43,98,217,0.3)]'
+const tabClass = 'inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-full px-3.5 py-1.5 text-[0.8125rem] font-medium text-muted transition-[background-color,color,box-shadow] duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 aria-pressed:bg-[#2B62D9] aria-pressed:text-white aria-pressed:shadow-[0_2px_10px_rgba(43,98,217,0.3)]'
 const iconButton = 'grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface hover:text-foreground'
 const noop = () => {}
 
@@ -51,6 +51,8 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
   const reduced = useReducedMotion()
   const root = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLElement>(null)
+  const tabBarRef = useRef<HTMLDivElement>(null)
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const [sceneIndex, setSceneIndex] = useState(0)
   const [step, setStep] = useState(0)
   const [touring, setTouring] = useState(true)
@@ -137,6 +139,15 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
     return () => { seen.disconnect(); resize.disconnect() }
   }, [locate])
 
+  useEffect(() => {
+    const bar = tabBarRef.current
+    const activeTab = tabRefs.current[sceneIndex]
+    if (!bar || !activeTab || bar.scrollWidth <= bar.clientWidth) return
+    const targetLeft = activeTab.offsetLeft - (bar.clientWidth - activeTab.offsetWidth) / 2
+    const maxLeft = bar.scrollWidth - bar.clientWidth
+    bar.scrollTo({ left: Math.max(0, Math.min(maxLeft, targetLeft)), behavior: 'smooth' })
+  }, [sceneIndex])
+
   const takeOver = (event: { isTrusted: boolean }) => { if (event.isTrusted && touring) setTouring(false) }
   const openScene = (index: number) => {
     setTouring(false)
@@ -174,15 +185,23 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
   }
 
   return <>
-    <div className="mx-auto mt-10 flex max-w-[78rem] flex-wrap items-center justify-between gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="mx-auto mt-8 flex max-w-[78rem] flex-col gap-3 sm:mt-10 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:flex-nowrap">
         <div
+          ref={tabBarRef}
           role="group"
           aria-label="Sample notes"
-          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-default/90 bg-surface/90 p-1 shadow-[0_2px_12px_rgba(35,72,127,0.06)] backdrop-blur"
+          className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-full border border-default/90 bg-surface/90 p-1 shadow-[0_2px_12px_rgba(35,72,127,0.06)] backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {demoScenes.map((item, index) => (
-            <button key={item.noteId} type="button" aria-pressed={index === sceneIndex} onClick={() => openScene(index)} className={tabClass}>
+            <button
+              key={item.noteId}
+              ref={(node) => { tabRefs.current[index] = node }}
+              type="button"
+              aria-pressed={index === sceneIndex}
+              onClick={() => openScene(index)}
+              className={tabClass}
+            >
               {item.tab}
             </button>
           ))}
@@ -191,7 +210,7 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
           <button
             type="button"
             onClick={replay}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-default bg-raised px-3.5 py-1.5 text-[0.8125rem] font-medium text-foreground shadow-xs transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-default bg-raised px-3.5 py-1.5 text-[0.8125rem] font-medium text-foreground shadow-xs transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
           >
             <AppIcon name="play" className="size-3.5 text-[#2B62D9]" />
             Replay tour
@@ -199,7 +218,9 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
         ) : null}
       </div>
 
-      <ShowcaseMascot inView={inView} sceneTab={scene.tab} phase={shownVisual.phase} touring={autoplay} />
+      <div className="flex justify-end lg:shrink-0">
+        <ShowcaseMascot inView={inView} sceneTab={scene.tab} phase={shownVisual.phase} touring={autoplay} />
+      </div>
     </div>
 
     <div className="relative mx-auto mt-5 max-w-[78rem] overflow-hidden rounded-[1.25rem] border border-default bg-surface p-[clamp(0.5rem,3vw,2rem)]">
@@ -218,9 +239,9 @@ export function ShowcaseDemo({ backdrop }: { backdrop?: ReactNode }) {
           <div className="min-w-0 flex-1 p-1.5 sm:p-2 lg:pl-0">
             <section ref={scroller} aria-label="Note" className="h-full rounded-[1.15rem] border border-default bg-raised lg:overflow-y-auto">
               <div className="flex min-h-12 items-center gap-1.5 px-2 pt-1 sm:px-4">
-                <span className={iconButton} aria-hidden="true"><AppIcon name="panel" className="size-5" /></span>
+                <span className={`${iconButton} hidden sm:grid`} aria-hidden="true"><AppIcon name="panel" className="size-5" /></span>
                 <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-                  {space ? <><span className="flex min-h-11 max-w-[40%] shrink items-center gap-1.5 px-1.5 text-muted"><SpaceGlyph icon={space.icon} size="sm" /><span className="truncate">{space.name}</span></span><span aria-hidden="true" className="text-subtle">/</span></> : null}
+                  {space ? <><span className="flex min-h-11 max-w-[42%] shrink items-center gap-1.5 px-1.5 text-muted"><SpaceGlyph icon={space.icon} size="sm" /><span className="truncate">{space.name}</span></span><span aria-hidden="true" className="text-subtle">/</span></> : null}
                   <span className="min-w-0 truncate font-display text-base text-foreground">{scene.title}</span>
                 </nav>
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
