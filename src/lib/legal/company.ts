@@ -18,7 +18,7 @@ export const legalEntity = {
   /** Courts for disputes not covered by mandatory consumer rules. */
   courts: 'the courts of Lagos State, Nigeria',
   minimumAge: 13,
-  lastUpdated: '25 October 2026',
+  lastUpdated: '22 December 2026',
   /** The same date for machines (sitemap). */
-  lastUpdatedIso: '2026-10-25',
+  lastUpdatedIso: '2026-12-22',
 }
