@@ -60,6 +60,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
     <NodeViewWrapper
       as="figure"
       data-incantly-figure=""
+      data-figure-id={figureId ?? undefined}
       data-incantly-node="figure"
       data-layout={fig.layout}
       data-mode={fig.rawMode}

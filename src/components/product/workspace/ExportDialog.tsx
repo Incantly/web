@@ -50,8 +50,30 @@ export function ExportDialog({ state, onOpenPageSetup }: { state: NoteExportStat
         </div>
         {state.preview.status === 'error' ? <p role="alert" className="mt-1.5 rounded-xl border border-danger bg-danger-surface px-3.5 py-2.5 text-sm text-danger">{state.preview.message}</p> : null}
         <div ref={attachFrame} className="incantly-export-preview mt-1.5 max-h-[24rem] overflow-y-auto overscroll-contain rounded-xl border border-default bg-canvas p-3" data-ready={state.preview.status === 'ready' || undefined}>
-          <div style={{ zoom: state.preview.status === 'ready' ? state.previewScale : 1 }}>
-            <div ref={attachPreview} />
+          <div
+            className="mx-auto overflow-hidden"
+            style={
+              state.preview.status === 'ready' && state.preview.pageWidth && state.preview.totalHeight
+                ? {
+                    width: Math.ceil(state.preview.pageWidth * state.previewScale),
+                    height: Math.ceil(state.preview.totalHeight * state.previewScale),
+                  }
+                : undefined
+            }
+          >
+            <div
+              style={
+                state.preview.status === 'ready'
+                  ? {
+                      transform: `scale(${state.previewScale})`,
+                      transformOrigin: 'top left',
+                      width: state.preview.pageWidth,
+                    }
+                  : undefined
+              }
+            >
+              <div ref={attachPreview} />
+            </div>
           </div>
         </div>
         <p className="mt-1.5 text-xs leading-5 text-muted">In the print window, choose <span className="font-medium text-foreground">Save as PDF</span> as the destination.</p>

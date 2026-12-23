@@ -1764,6 +1764,7 @@ a.incantly-asset__button {
 /* Export preview: print pages drawn as sheets, hidden until laid out (then shrunk to fit). */
 .incantly-export-preview {
   min-height: 10rem;
+  scrollbar-gutter: stable;
 }
 
 .incantly-export-preview:not([data-ready]) > div {
@@ -1776,13 +1777,46 @@ a.incantly-asset__button {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
+  gap: 16px;
 }
 
 .incantly-export-preview .incantly-print-page {
   flex: none;
   border: 1px solid var(--ui-border);
   box-shadow: 0 1px 2px color-mix(in srgb, var(--ui-text) 6%, transparent), 0 4px 16px color-mix(in srgb, var(--ui-text) 6%, transparent);
+}
+
+.incantly-export-math-inline {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+.incantly-export-math-block {
+  margin: 0.75rem 0;
+  text-align: center;
+  overflow-x: auto;
+}
+
+.incantly-export-figure {
+  margin: 1rem 0;
+  text-align: center;
+  break-inside: avoid;
+}
+
+.incantly-export-figure img,
+.incantly-export-figure__svg svg {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.incantly-export-figure figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  color: #5b6068;
 }
 
 /* Printing an export preview prints its pages only (see printPagedPreview). */
