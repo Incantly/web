@@ -17,6 +17,7 @@ import { BoardSelectionBar } from './BoardSelectionBar'
 import { BoardToolIcon } from './BoardToolIcon'
 import { BoardToolbarDock } from './BoardToolbar'
 import { BoardTutorMascotDock } from './BoardTutorMascot'
+import { BoardViewportBar } from './BoardViewportBar'
 import { PAGE_SIZES, PAPERS, ZOOM_ACTIONS } from './boardToolbarModel'
 import { railTiles } from './boardPageRailModel'
 import { boardBackTarget, boardLabel, boardSettings, KIND_NOUN, type BoardRecord } from './boardModel'
@@ -157,6 +158,7 @@ export function BoardRoute({ boardId }: { boardId: string }) {
       <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
       {controls.ready ? <BoardToolbarDock key={board.kind} kind={board.kind} board={editor.instance} controls={controls} style={style} /> : null}
       {controls.ready ? <BoardSelectionBar board={editor.instance} /> : null}
+      {controls.ready ? <BoardViewportBar board={editor.instance} controls={controls} notebook={notebook} /> : null}
       {/* Bottom left: a notebook's pages, kept small and out of the way of the drawing. */}
       {controls.ready && notebook ? <div className="pointer-events-none absolute bottom-2 left-2 top-[4.25rem] z-10 flex items-end sm:bottom-3 sm:left-3">
         <BoardPageRail tiles={tiles} actions={{

@@ -1,17 +1,17 @@
 'use client'
 
-import { useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEventHandler, type ReactNode, type Ref } from 'react'
+import { createPortal } from 'react-dom'
 import type { Board } from '@incantly/board'
 import type { BoardControls } from '@/hooks/use-board-controls'
 import type { BoardStyleControls } from '@/hooks/use-board-style'
 import { useBoardDock } from '@/hooks/use-board-dock'
 import { useBoardStylePopover, type BoardStylePopover } from '@/hooks/use-board-style-popover'
 import { BoardStylePopover as StylePopover } from './BoardStylePanel'
-import { SELECTION_ANCHOR } from './boardStylePopoverModel'
+import { placePopover, SELECTION_ANCHOR, type Placement } from './boardStylePopoverModel'
 import { BoardToolIcon } from './BoardToolIcon'
 import type { DockOrientation } from './boardDockModel'
 import type { ToolLike } from './boardToolbarModel'
-import { ActionMenu } from './ui'
 
 /** One flat key on the glossy bar: just the icon at rest, a soft tinted square while it is the chosen tool. */
 export const boardKey = (pressed: boolean, display = 'grid') =>
@@ -50,24 +50,145 @@ const Divider = ({ vertical = false }: { vertical?: boolean }) => (
   />
 )
 
-/** Every other tool and action of the board, with icons and labels. Picking one runs it. */
-function MoreMenu({ controls, close }: { controls: BoardControls; close: () => void }) {
+/** Every other tool and action of the board, opening beside the bar when vertical (left/right) or below/above when horizontal. */
+function MoreMenu({ controls, close, orientation }: { controls: BoardControls; close: () => void; orientation: DockOrientation }) {
   const imageInput = useRef<HTMLInputElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState<Placement | null>(null)
   const firstAction = controls.overflow.findIndex((entry) => entry.kind === 'action')
+
+  useLayoutEffect(() => {
+    if (!open || !triggerRef.current || !menuRef.current) {
+      setPlacement(null)
+      return
+    }
+    const update = () => {
+      if (!triggerRef.current || !menuRef.current) return
+      const rect = triggerRef.current.getBoundingClientRect()
+      setPlacement(
+        placePopover(
+          rect,
+          { width: menuRef.current.offsetWidth, height: menuRef.current.offsetHeight },
+          { width: window.innerWidth, height: window.innerHeight },
+          orientation,
+        ),
+      )
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(menuRef.current)
+    window.addEventListener('resize', update)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [open, orientation])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+        triggerRef.current?.focus({ preventScroll: true })
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [open])
+
+  const sheet = placement?.sheet === true
+  const at = placement && !placement.sheet ? placement : null
+
   return <>
-    <ActionMenu label="More tools" align="left" triggerClassName={boardKey(false)}
-      items={controls.overflow.map((entry, at) => ({
-        label: entry.label,
-        glyph: <BoardToolIcon id={entry.id} className="size-[1.125rem] shrink-0" />,
-        section: at === 0 ? 'Tools' : at === firstAction ? 'Insert' : undefined,
-        checked: entry.kind === 'tool' && controls.tool === entry.id,
-        hint: controls.keyOf(entry.id),
-        onSelect: () => {
-          if (entry.kind === 'tool') { close(); controls.setTool(entry.id, true) }
-          else if (entry.id === 'image') imageInput.current?.click()
-          else controls.runAction(entry.id, entry.mode)
-        },
-      }))} />
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-label="More tools"
+      aria-haspopup="menu"
+      aria-expanded={open}
+      title="More tools"
+      onClick={() => {
+        if (!open) close()
+        setOpen((current) => !current)
+      }}
+      className={boardKey(open)}
+    >
+      <span aria-hidden="true" className="text-lg leading-none tracking-tight">···</span>
+    </button>
+    {open && typeof document !== 'undefined'
+      ? createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label="More tools"
+            style={at ? { left: at.left, top: at.top } : undefined}
+            className={`gloss-panel gloss-pop fixed z-50 flex flex-col p-1.5 motion-reduce:animate-none ${
+              sheet
+                ? 'inset-x-0 bottom-0 max-h-[60svh] rounded-t-2xl pb-[max(0.75rem,env(safe-area-inset-bottom))]'
+                : `w-56 rounded-2xl ${at ? '' : 'invisible left-0 top-0'}`
+            }`}
+          >
+            {at ? (
+              'arrowX' in at ? (
+                <span aria-hidden="true" style={{ left: at.arrowX }} data-side={at.side} className={`gloss-caret absolute size-3 -translate-x-1/2 rotate-45 ${at.side === 'below' ? '-top-1.5' : '-bottom-1.5'}`} />
+              ) : (
+                <span aria-hidden="true" style={{ top: at.arrowY }} data-side={at.side} className={`gloss-caret absolute size-3 -translate-y-1/2 rotate-45 ${at.side === 'right' ? '-left-1.5' : '-right-1.5'}`} />
+              )
+            ) : null}
+            <div className={sheet ? 'overflow-y-auto overscroll-contain' : 'max-h-[calc(100svh-2.5rem)] overflow-y-auto overscroll-contain'}>
+              {controls.overflow.map((entry, atIdx) => {
+                const section = atIdx === 0 ? 'Tools' : atIdx === firstAction ? 'Insert' : undefined
+                const checked = entry.kind === 'tool' && controls.tool === entry.id
+                const hint = controls.keyOf(entry.id)
+                return (
+                  <div key={entry.id}>
+                    {section ? (
+                      <div className={`px-2.5 pb-1 text-[0.65rem] font-semibold uppercase tracking-[0.06em] text-subtle ${atIdx > 0 ? 'mt-1.5 border-t border-foreground/10 pt-2' : 'pt-1'}`}>
+                        {section}
+                      </div>
+                    ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setOpen(false)
+                        if (entry.kind === 'tool') {
+                          close()
+                          controls.setTool(entry.id, true)
+                        } else if (entry.id === 'image') {
+                          imageInput.current?.click()
+                        } else {
+                          controls.runAction(entry.id, entry.mode)
+                        }
+                      }}
+                      className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors ${
+                        checked ? 'bg-button/15 font-medium text-button' : 'text-foreground hover:bg-foreground/[0.06]'
+                      }`}
+                    >
+                      <BoardToolIcon id={entry.id} className="size-[1.125rem] shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                      {hint ? <span className="shrink-0 text-[0.68rem] uppercase text-subtle">{hint}</span> : null}
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </div>,
+          document.body,
+        )
+      : null}
     <input ref={imageInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden="true"
       onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) controls.insertImage(file) }} />
   </>
@@ -91,7 +212,7 @@ export function BoardToolbar({ controls, popover, barRef, trailing, orientation 
       <button type="button" aria-label="Redo" title={controls.hint('redo', 'Redo')} disabled={!controls.canRedo} onClick={(event) => controls.redo(event.detail > 0)} className={boardKey(false)}><BoardToolIcon id="redo" className="size-5" /></button>
     </div>
     <Divider vertical={vertical} />
-    <MoreMenu controls={controls} close={popover.close} />
+    <MoreMenu controls={controls} close={popover.close} orientation={orientation} />
     {trailing}
   </div>
 }
@@ -186,7 +307,7 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
           orientation={dock.orientation}
           onKeyDown={onKeyDown}
           style={barStyle}
-          className={`pointer-events-auto absolute ${barPosition} ${motion}`}
+          className={`pointer-events-auto absolute ${barPosition} ${motion} ${dock.ready ? '' : 'invisible'}`}
         />
       )}
       {dock.box ? <button ref={boxButton} type="button" aria-label={`Open board tools (${toolName})`} title="Open the toolbar. Drag, or use the arrow keys, to move it"

@@ -18,6 +18,90 @@ function formatSliderValue(value: number): string {
   return Number(value.toFixed(2)).toString()
 }
 
+function IconTipButton({
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  label: string
+  active?: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <span className="incantly-figure-view__tip-wrap">
+      <button
+        type="button"
+        className="incantly-figure-view__icon-btn"
+        aria-label={label}
+        data-active={active ? 'true' : undefined}
+        onClick={onClick}
+      >
+        {children}
+      </button>
+      <span role="tooltip" className="incantly-figure-view__tip">
+        {label}
+      </span>
+    </span>
+  )
+}
+
+function FigurePresetIcon({ kind }: { kind: 'cartesian' | 'first_quadrant' | 'frameless' | 'sm' | 'md' | 'lg' | 'full' | 'half' }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-4"
+    >
+      {kind === 'cartesian' ? (
+        <>
+          <path d="M9 2.5v13M2.5 9h13" />
+          <path d="M5 13c2-6 6-6 8-8" strokeOpacity={0.65} />
+        </>
+      ) : null}
+      {kind === 'first_quadrant' ? (
+        <>
+          <path d="M3.5 2.5v12h12" />
+          <path d="M5.5 12.5c2-5 5-7 8.5-7.5" strokeOpacity={0.7} />
+        </>
+      ) : null}
+      {kind === 'frameless' ? (
+        <>
+          <rect x="3" y="3" width="12" height="12" rx="2.5" strokeDasharray="2.5 2.5" strokeOpacity={0.55} />
+          <circle cx="9" cy="9" r="3" />
+        </>
+      ) : null}
+      {kind === 'sm' ? (
+        <rect x="3" y="6.5" width="12" height="5" rx="1.5" />
+      ) : null}
+      {kind === 'md' ? (
+        <rect x="3" y="4.5" width="12" height="9" rx="1.5" />
+      ) : null}
+      {kind === 'lg' ? (
+        <rect x="3" y="2.5" width="12" height="13" rx="1.5" />
+      ) : null}
+      {kind === 'full' ? (
+        <>
+          <rect x="2.5" y="4" width="13" height="10" rx="1.5" />
+          <path d="M6.5 9h5M5.5 9l1.5-1.5M5.5 9l1.5 1.5M12.5 9L11 7.5M12.5 9L11 10.5" />
+        </>
+      ) : null}
+      {kind === 'half' ? (
+        <>
+          <rect x="2.5" y="4" width="6" height="10" rx="1.5" fill="currentColor" fillOpacity={0.18} />
+          <rect x="10.5" y="4" width="5" height="10" rx="1.5" strokeDasharray="2 2" strokeOpacity={0.55} />
+        </>
+      ) : null}
+    </svg>
+  )
+}
+
 /** Draw-only TipTap NodeView for `incantlyFigure`. All SDK & state logic lives in `useSolutusFigure`. */
 export function SolutusFigureView({ node, selected, editor, deleteNode, updateAttributes }: ReactNodeViewProps) {
   const editable = editor.isEditable
@@ -93,6 +177,15 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               onMouseDown={(event) => event.stopPropagation()}
             />
           )}
+          {fig.drawing ? (
+            <div className="incantly-figure-view__ai-overlay" role="status" aria-live="polite">
+              <div className="incantly-figure-view__ai-shimmer" aria-hidden="true" />
+              <span className="incantly-figure-view__ai-pill">
+                <span className="incantly-figure-view__ai-dot" aria-hidden="true" />
+                Updating graph…
+              </span>
+            </div>
+          ) : null}
           {fig.renderError ? <div className="incantly-figure-view__error-bar">{fig.renderError}</div> : null}
         </div>
       ) : (
@@ -246,65 +339,65 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               <div className="incantly-figure-view__sizes" role="group" aria-label="Figure size, graph type, and width">
                 {!fig.isControlsOnly ? (
                   <>
-                    <button
-                      type="button"
-                      className="incantly-figure-view__btn"
-                      data-active={fig.graphStyle === 'cartesian' ? 'true' : undefined}
+                    <IconTipButton
+                      label="Cartesian axes"
+                      active={fig.graphStyle === 'cartesian'}
                       onClick={() => fig.setGraphStyle('cartesian')}
                     >
-                      Cartesian
-                    </button>
-                    <button
-                      type="button"
-                      className="incantly-figure-view__btn"
-                      data-active={fig.graphStyle === 'first_quadrant' ? 'true' : undefined}
+                      <FigurePresetIcon kind="cartesian" />
+                    </IconTipButton>
+                    <IconTipButton
+                      label="First quadrant"
+                      active={fig.graphStyle === 'first_quadrant'}
                       onClick={() => fig.setGraphStyle('first_quadrant')}
                     >
-                      First quadrant
-                    </button>
-                    <button
-                      type="button"
-                      className="incantly-figure-view__btn"
-                      data-active={fig.graphStyle === 'frameless' ? 'true' : undefined}
+                      <FigurePresetIcon kind="first_quadrant" />
+                    </IconTipButton>
+                    <IconTipButton
+                      label="Frameless"
+                      active={fig.graphStyle === 'frameless'}
                       onClick={() => fig.setGraphStyle('frameless')}
                     >
-                      Frameless
-                    </button>
+                      <FigurePresetIcon kind="frameless" />
+                    </IconTipButton>
+                    <span className="incantly-figure-view__sep" aria-hidden="true" />
                   </>
                 ) : null}
-                {!fig.isControlsOnly ? FIGURE_HEIGHT_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className="incantly-figure-view__btn"
-                    data-active={fig.height === preset.height ? 'true' : undefined}
-                    onClick={() => fig.setHeight(preset.height)}
-                  >
-                    {preset.label}
-                  </button>
-                )) : null}
-                <button
-                  type="button"
-                  className="incantly-figure-view__btn"
-                  data-active={fig.layout === 'half' ? 'true' : undefined}
+                {!fig.isControlsOnly ? FIGURE_HEIGHT_PRESETS.map((preset) => {
+                  const iconKind = preset.id === 'compact' ? 'sm' : preset.id === 'tall' ? 'lg' : 'md'
+                  return (
+                    <IconTipButton
+                      key={preset.id}
+                      label={`Height: ${preset.label}`}
+                      active={fig.height === preset.height}
+                      onClick={() => fig.setHeight(preset.height)}
+                    >
+                      <FigurePresetIcon kind={iconKind} />
+                    </IconTipButton>
+                  )
+                }) : null}
+                {!fig.isControlsOnly ? <span className="incantly-figure-view__sep" aria-hidden="true" /> : null}
+                <IconTipButton
+                  label={fig.layout === 'half' ? 'Half width (switch to full)' : 'Full width (switch to half)'}
+                  active={fig.layout === 'half'}
                   onClick={fig.toggleLayout}
                 >
-                  {fig.layout === 'half' ? 'Half width' : 'Full width'}
-                </button>
+                  <FigurePresetIcon kind={fig.layout === 'half' ? 'half' : 'full'} />
+                </IconTipButton>
               </div>
               <div className="flex items-center gap-2">
                 {confirmDelete ? (
                   <>
                     <button
                       type="button"
-                      className="incantly-figure-view__btn"
+                      className="incantly-figure-view__cancel-link"
                       onClick={() => setConfirmDelete(false)}
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
-                      className="incantly-figure-view__btn incantly-figure-view__corner-btn--danger"
+                      className="incantly-figure-view__delete-link incantly-figure-view__delete-link--confirm"
                       onClick={fig.removeFigure}
                     >
                       Confirm delete
@@ -313,7 +406,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
                 ) : (
                   <button
                     type="button"
-                    className="incantly-figure-view__btn incantly-figure-view__corner-btn--danger"
+                    className="incantly-figure-view__delete-link"
                     aria-label="Delete figure"
                     onClick={() => setConfirmDelete(true)}
                   >
@@ -323,10 +416,18 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
                 <button
                   type="button"
                   disabled={fig.saving}
-                  className="gloss-btn gloss-btn--fill incantly-figure-view__btn incantly-figure-view__btn--primary"
-                  onClick={fig.applyScript}
+                  className="gloss-btn gloss-btn--light incantly-figure-view__btn incantly-figure-view__btn--action"
+                  onClick={fig.runScript}
                 >
-                  {fig.saving ? 'Saving…' : 'Run & Save'}
+                  Run
+                </button>
+                <button
+                  type="button"
+                  disabled={fig.saving}
+                  className="gloss-btn gloss-btn--fill incantly-figure-view__btn incantly-figure-view__btn--action incantly-figure-view__btn--primary"
+                  onClick={fig.saveScript}
+                >
+                  {fig.saving ? 'Saving…' : 'Save'}
                 </button>
               </div>
             </div>

@@ -2264,12 +2264,176 @@ a.incantly-asset__button {
   color: var(--ui-danger, var(--ui-text));
 }
 
+.incantly-document-editor .incantly-figure-view__tip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.incantly-document-editor .incantly-figure-view__tip {
+  pointer-events: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  border-radius: 0.5rem;
+  background: var(--ui-text);
+  color: var(--ui-inverse, #ffffff);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  opacity: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  transition: opacity 100ms ease;
+}
+
+.incantly-document-editor .incantly-figure-view__tip-wrap:hover .incantly-figure-view__tip,
+.incantly-document-editor .incantly-figure-view__tip-wrap:focus-within .incantly-figure-view__tip {
+  opacity: 1;
+}
+
+.incantly-document-editor .incantly-figure-view__btn--action {
+  min-width: 4.5rem;
+  height: 2.125rem;
+  padding: 0 0.875rem;
+  border-radius: 0.65rem;
+  font-weight: 600;
+}
+
+.incantly-document-editor .incantly-figure-view__icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-text-muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.incantly-document-editor .incantly-figure-view__icon-btn:hover {
+  background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+  color: var(--ui-text);
+}
+
+.incantly-document-editor .incantly-figure-view__icon-btn[data-active='true'] {
+  background: color-mix(in srgb, var(--ui-button) 14%, transparent);
+  color: var(--ui-button);
+  border-color: color-mix(in srgb, var(--ui-button) 28%, transparent);
+}
+
+.incantly-document-editor .incantly-figure-view__sep {
+  display: inline-block;
+  width: 1px;
+  height: 1.15rem;
+  margin: 0 0.15rem;
+  background: color-mix(in srgb, var(--ui-text) 12%, transparent);
+}
+
+.incantly-document-editor .incantly-figure-view__delete-link,
+.incantly-document-editor .incantly-figure-view__cancel-link {
+  border: none;
+  background: transparent;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 0.375rem;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.incantly-document-editor .incantly-figure-view__delete-link {
+  color: color-mix(in srgb, var(--ui-danger) 85%, var(--ui-text-muted));
+}
+
+.incantly-document-editor .incantly-figure-view__delete-link:hover {
+  color: var(--ui-danger);
+  background: color-mix(in srgb, var(--ui-danger) 8%, transparent);
+}
+
+.incantly-document-editor .incantly-figure-view__delete-link--confirm {
+  font-weight: 600;
+  color: var(--ui-danger);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.incantly-document-editor .incantly-figure-view__cancel-link {
+  color: var(--ui-text-muted);
+}
+
+.incantly-document-editor .incantly-figure-view__cancel-link:hover {
+  color: var(--ui-text);
+}
+
+.incantly-document-editor .incantly-figure-view__ai-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ui-surface-raised, #ffffff) 58%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.incantly-document-editor .incantly-figure-view__ai-shimmer {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    110deg,
+    transparent 32%,
+    color-mix(in srgb, var(--ui-button, #2563eb) 18%, transparent) 48%,
+    color-mix(in srgb, var(--ui-button, #2563eb) 28%, transparent) 52%,
+    transparent 68%
+  );
+  animation: incantly-figure-shimmer 1.4s ease-in-out infinite;
+}
+
+.incantly-document-editor .incantly-figure-view__ai-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 9999px;
+  background: var(--ui-surface-raised, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--ui-button, #2563eb) 28%, transparent);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--ui-button, #2563eb) 16%, transparent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ui-button, #2563eb);
+}
+
+.incantly-document-editor .incantly-figure-view__ai-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: var(--ui-button, #2563eb);
+  animation: pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes incantly-figure-shimmer {
+  0% {
+    transform: translateX(-45%);
+  }
+  100% {
+    transform: translateX(45%);
+  }
+}
+
 .incantly-document-editor .incantly-figure-view__drawer {
   margin-top: 0.5rem;
   border: 1px solid var(--ui-border);
   border-radius: 0.225rem;
   background: var(--ui-surface, var(--ui-bg));
-  overflow: hidden;
+  overflow: visible;
 }
 
 .incantly-document-editor .incantly-figure-view__axes-row {

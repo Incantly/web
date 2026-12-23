@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useReducer, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import katex from 'katex'
 import {
   alignShapes,
@@ -16,6 +16,12 @@ import {
   ungroupShapes,
   type Board,
 } from '@incantly/board'
+import {
+  apply3DCameraToScript,
+  CAMERA_3D_PRESETS,
+  is3DFigureMode,
+  type Camera3DViewId,
+} from '@/lib/board-3d-camera'
 import {
   getLatexMeta,
   normalizeLatexForDisplay,
@@ -89,6 +95,43 @@ function formatSliderVal(value: number): string {
   return Number(value.toFixed(2)).toString()
 }
 
+function Camera3DIcon({ view }: { view: Camera3DViewId }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.45}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-[1.125rem]"
+    >
+      {/* Outer isometric cube silhouette */}
+      <path d="M10 2.5 16.5 6.25v7.5L10 17.5 3.5 13.75v-7.5L10 2.5Z" />
+      <path d="M10 10 16.5 6.25M10 10 3.5 6.25M10 10v7.5" strokeOpacity={view === 'back' ? 0.35 : 0.75} />
+      {view === 'iso' ? (
+        <>
+          <polygon points="10,2.5 16.5,6.25 10,10 3.5,6.25" fill="currentColor" fillOpacity={0.14} stroke="none" />
+          <polygon points="10,10 16.5,6.25 16.5,13.75 10,17.5" fill="currentColor" fillOpacity={0.28} stroke="none" />
+        </>
+      ) : null}
+      {view === 'top' ? (
+        <polygon points="10,2.5 16.5,6.25 10,10 3.5,6.25" fill="currentColor" fillOpacity={0.45} stroke="none" />
+      ) : null}
+      {view === 'front' ? (
+        <polygon points="3.5,6.25 10,10 10,17.5 3.5,13.75" fill="currentColor" fillOpacity={0.45} stroke="none" />
+      ) : null}
+      {view === 'side' ? (
+        <polygon points="10,10 16.5,6.25 16.5,13.75 10,17.5" fill="currentColor" fillOpacity={0.45} stroke="none" />
+      ) : null}
+      {view === 'back' ? (
+        <path d="M10 2.5v7.5M10 10l6.5 3.75M10 10l-6.5 3.75" strokeDasharray="2 2" strokeWidth={1.6} />
+      ) : null}
+    </svg>
+  )
+}
+
 function TipButton({
   label,
   tip,
@@ -141,18 +184,28 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
   const [editingFormulaId, setEditingFormulaId] = useState<string | null>(null)
   const [formulaDraft, setFormulaDraft] = useState('')
   const [savingFormula, setSavingFormula] = useState(false)
+  const rafRef = useRef(0)
 
   useEffect(() => {
     if (!board) return
-    const stopSel = board.core.selection.on(() => {
-      bump()
-    })
+    const scheduleBump = () => {
+      if (rafRef.current) return
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0
+        bump()
+      })
+    }
+    const stopSel = board.core.selection.on(scheduleBump)
     const stopStore = board.core.store.on(() => {
-      if (board.core.selection.size > 0) bump()
+      if (board.core.selection.size > 0) scheduleBump()
     })
     return () => {
       stopSel()
       stopStore()
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current)
+        rafRef.current = 0
+      }
     }
   }, [board])
 
@@ -168,14 +221,31 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
     }
   }, [editingFormulaId, formulaDraft])
 
-  if (!board) return null
-  const core = board.core
-  const ids = core.selection.ids
+  const core = board?.core ?? null
+  const ids = core?.selection.ids ?? []
+  const records = core
+    ? ids.map((id) => core.store.get(id)).filter((r): r is NonNullable<typeof r> => Boolean(r))
+    : []
+  const singleFigure =
+    records.length === 1 && (records[0] as { kind?: string }).kind === 'figure'
+      ? (records[0] as {
+          id: string
+          x: number
+          y: number
+          props?: { script?: string; mode?: string; w?: number; h?: number }
+        })
+      : null
+  const is3DFigure = Boolean(singleFigure && is3DFigureMode(singleFigure.props?.mode))
+  const figureScript = singleFigure?.props?.script ?? ''
+  const figureSliders = useMemo(
+    () => (figureScript ? extractFigureSliders(figureScript) : []),
+    [figureScript],
+  )
+
+  if (!board || !core) return null
   if (ids.length === 0) return null
 
   const frame = () => board.view?.requestFrame()
-
-  const records = ids.map((id) => core.store.get(id)).filter((r): r is NonNullable<typeof r> => Boolean(r))
   // Find a selected KaTeX formula shape (either selected directly or inside a selected group)
   const latexTarget = (() => {
     for (const rec of records) {
@@ -224,18 +294,6 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
     records.every((record) => Boolean((record as { locked?: boolean }).locked))
   const canGroup = ids.length >= 2
 
-  // Check if a single Solutus figure card with manipulable parameters is selected
-  const singleFigure =
-    records.length === 1 && (records[0] as { kind?: string }).kind === 'figure'
-      ? (records[0] as {
-          id: string
-          x: number
-          y: number
-          props?: { script?: string; w?: number; h?: number }
-        })
-      : null
-  const figureScript = singleFigure?.props?.script ?? ''
-  const figureSliders = singleFigure ? extractFigureSliders(figureScript) : []
   const hasSliders = figureSliders.length > 0
   // Auto-open the glossy sliders panel whenever a figure with parameters is selected
   const slidersOpen = hasSliders && slidersDismissedId !== singleFigure?.id
@@ -244,16 +302,18 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
     setSlidersDismissedId((current) => (current === singleFigure.id ? null : singleFigure.id))
   }
 
-  // Compute screen-space position of the selected figure so sliders dock on its side(s)
+  // Compute screen-space position of the selected figure so sliders & 3D camera bar dock cleanly beside it
   const PANEL_W = 216
+  const CAM_BAR_W = 48
   const GAP = 12
   const MARGIN = 12
   let leftSliders: FigureSlider[] = []
   let rightSliders: FigureSlider[] = []
   let leftPos: { left: number; top: number } | null = null
   let rightPos: { left: number; top: number } | null = null
+  let camera3DPos: { left: number; top: number } | null = null
 
-  if (slidersOpen && singleFigure && core.camera) {
+  if (singleFigure && core.camera && (slidersOpen || is3DFigure)) {
     const fw = singleFigure.props?.w ?? 460
     const fh = singleFigure.props?.h ?? 320
     const tl = core.camera.toScreen(singleFigure.x, singleFigure.y)
@@ -262,35 +322,64 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
     const boxH = board.element?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 720)
     const centerY = Math.max(120, Math.min(boxH - 140, (tl.y + br.y) / 2))
 
-    if (figureSliders.length >= 4) {
-      const mid = Math.ceil(figureSliders.length / 2)
-      leftSliders = figureSliders.slice(0, mid)
-      rightSliders = figureSliders.slice(mid)
-      leftPos = {
-        left: Math.max(MARGIN, Math.min(boxW - PANEL_W - MARGIN, tl.x - PANEL_W - GAP)),
-        top: centerY,
+    if (is3DFigure) {
+      // Dock vertical 3D camera icons straight down the top-right side of the 3D figure
+      const fitsRight = br.x + GAP + CAM_BAR_W <= boxW - MARGIN
+      camera3DPos = {
+        left: fitsRight
+          ? Math.max(MARGIN, Math.min(boxW - CAM_BAR_W - MARGIN, br.x + GAP))
+          : Math.max(MARGIN, tl.x - CAM_BAR_W - GAP),
+        top: Math.max(56, Math.min(boxH - 220, tl.y)),
       }
-      rightPos = {
-        left: Math.max(MARGIN, Math.min(boxW - PANEL_W - MARGIN, br.x + GAP)),
-        top: centerY,
-      }
-    } else {
-      const fitsRight = br.x + GAP + PANEL_W <= boxW - MARGIN
-      const fitsLeft = tl.x - GAP - PANEL_W >= MARGIN
-      if (fitsRight || !fitsLeft) {
-        rightSliders = figureSliders
+    }
+
+    if (slidersOpen) {
+      if (is3DFigure) {
+        // Keep sliders on the opposite (left) side so the vertical 3D camera strip owns the right side
+        leftSliders = figureSliders
+        leftPos = {
+          left: Math.max(MARGIN, Math.min(boxW - PANEL_W - MARGIN, tl.x - PANEL_W - GAP)),
+          top: centerY,
+        }
+      } else if (figureSliders.length >= 4) {
+        const mid = Math.ceil(figureSliders.length / 2)
+        leftSliders = figureSliders.slice(0, mid)
+        rightSliders = figureSliders.slice(mid)
+        leftPos = {
+          left: Math.max(MARGIN, Math.min(boxW - PANEL_W - MARGIN, tl.x - PANEL_W - GAP)),
+          top: centerY,
+        }
         rightPos = {
           left: Math.max(MARGIN, Math.min(boxW - PANEL_W - MARGIN, br.x + GAP)),
           top: centerY,
         }
       } else {
-        leftSliders = figureSliders
-        leftPos = {
-          left: Math.max(MARGIN, tl.x - PANEL_W - GAP),
-          top: centerY,
+        const fitsRight = br.x + GAP + PANEL_W <= boxW - MARGIN
+        const fitsLeft = tl.x - GAP - PANEL_W >= MARGIN
+        if (fitsRight || !fitsLeft) {
+          rightSliders = figureSliders
+          rightPos = {
+            left: Math.max(MARGIN, Math.min(boxW - PANEL_W - MARGIN, br.x + GAP)),
+            top: centerY,
+          }
+        } else {
+          leftSliders = figureSliders
+          leftPos = {
+            left: Math.max(MARGIN, tl.x - PANEL_W - GAP),
+            top: centerY,
+          }
         }
       }
     }
+  }
+
+  const set3DCameraView = (view: Camera3DViewId) => {
+    if (!singleFigure) return
+    const nextScript = apply3DCameraToScript(figureScript, view)
+    if (nextScript === figureScript) return
+    patchShapes(core, new Map([[singleFigure.id, { props: { script: nextScript } }]]))
+    board.view?.figures.activate(singleFigure.id)
+    frame()
   }
 
   const updateFigureSlider = (name: string, nextValue: number) => {
@@ -394,6 +483,39 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
 
   return (
     <>
+      {is3DFigure && camera3DPos ? (
+        <div
+          role="toolbar"
+          aria-label="3D camera angles"
+          aria-orientation="vertical"
+          onPointerDown={(event) => event.stopPropagation()}
+          style={{
+            left: 0,
+            top: 0,
+            transform: `translate3d(${Math.round(camera3DPos.left)}px, ${Math.round(camera3DPos.top)}px, 0)`,
+          }}
+          className="gloss-panel pointer-events-auto absolute z-20 flex flex-col items-center gap-0.5 rounded-2xl p-1 will-change-transform"
+        >
+          {CAMERA_3D_PRESETS.map((preset) => (
+            <div key={preset.id} className="group/tip relative">
+              <button
+                type="button"
+                aria-label={`${preset.label} view`}
+                onClick={() => set3DCameraView(preset.id)}
+                className="grid size-9 place-items-center rounded-xl text-foreground transition-colors hover:bg-button/15 hover:text-button"
+              >
+                <Camera3DIcon view={preset.id} />
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-foreground px-2 py-1 text-[0.6875rem] font-medium text-inverse opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+              >
+                {preset.id === 'iso' ? 'Isometric view' : `${preset.label} view`}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
       {leftSliders.length > 0 && leftPos ? renderSliderPanel(leftSliders, leftPos, 'left') : null}
       {rightSliders.length > 0 && rightPos ? renderSliderPanel(rightSliders, rightPos, 'right') : null}
 

@@ -189,7 +189,7 @@ export function useSolutusFigure({
         autoplay: true,
         loop: true,
         dragPoints: true,
-        panAndZoom: !lockViewport,
+        panAndZoom: false,
         borderColor: 'none',
         axes,
         grid,
@@ -353,12 +353,20 @@ export function useSolutusFigure({
     })
   }, [noteParams, instanceId])
 
-  const applyScript = useCallback(() => {
+  const runScript = useCallback(() => {
+    if (!editable) return
+    setScript(draftScript)
+    setRunVersion((v) => v + 1)
+  }, [editable, draftScript])
+
+  const saveScript = useCallback(() => {
     if (!editable) return
     setScript(draftScript)
     setRunVersion((v) => v + 1)
     void persistPatch({ script: draftScript })
   }, [editable, draftScript, persistPatch])
+
+  const applyScript = saveScript
 
   const handleScriptKeyDown = useCallback((event: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
@@ -491,6 +499,8 @@ export function useSolutusFigure({
     saving,
     drawing,
     updateSlider,
+    runScript,
+    saveScript,
     applyScript,
     handleScriptKeyDown,
     setHeight,

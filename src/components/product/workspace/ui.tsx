@@ -259,6 +259,33 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, body, confirmLa
   </Dialog>
 }
 
+/** Grid of file-card skeletons matching `GlassFile` tiles on the Notes Home page. */
+export function NotesGridSkeleton({ count = 4, label = 'Loading' }: { count?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="gf-tile pointer-events-none select-none">
+          <div className="flex min-h-11 items-center gap-2.5 px-3 pt-1.5">
+            <span className="size-6 shrink-0 animate-pulse rounded-md bg-foreground/[0.08] motion-reduce:animate-none" />
+            <span className="h-3.5 w-2/3 animate-pulse rounded-md bg-foreground/[0.08] motion-reduce:animate-none" />
+          </div>
+          <div className="gf-tile-page">
+            <div className="space-y-2 px-4 pt-3.5">
+              <span className="block h-3 w-3/4 animate-pulse rounded bg-foreground/[0.08] motion-reduce:animate-none" />
+              <span className="block h-2 w-full animate-pulse rounded bg-foreground/[0.06] motion-reduce:animate-none" />
+              <span className="block h-2 w-5/6 animate-pulse rounded bg-foreground/[0.06] motion-reduce:animate-none" />
+              <span className="block h-2 w-2/3 animate-pulse rounded bg-foreground/[0.06] motion-reduce:animate-none" />
+            </div>
+          </div>
+          <div className="flex min-h-8 items-center px-3 pb-1">
+            <span className="h-2.5 w-1/2 animate-pulse rounded bg-foreground/[0.06] motion-reduce:animate-none" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Underline tabs with arrow-key navigation. The caller renders the active panel. */
 export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (id: T) => void; label: string }) {
   const refs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({})
@@ -271,11 +298,11 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
     onChange(next)
     refs.current[next]?.focus()
   }
-  return <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto">
+  return <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
     {tabs.map((tab) => {
       const selected = tab.id === value
       return <button key={tab.id} ref={(node) => { refs.current[tab.id] = node }} type="button" role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1} onClick={() => onChange(tab.id)} onKeyDown={onKey}
-        className={`-mb-px flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm transition-colors ${selected ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted hover:text-foreground'}`}>
+        className={`flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm transition-colors ${selected ? 'border-foreground font-medium text-foreground' : 'border-transparent text-muted hover:text-foreground'}`}>
         {tab.label}{tab.count !== undefined ? <span className="text-xs text-subtle">{tab.count}</span> : null}
       </button>
     })}
