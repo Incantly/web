@@ -268,7 +268,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
                 disabled={fig.drawing || !fig.aiPrompt.trim()}
                 className="gloss-btn gloss-btn--fill incantly-figure-view__btn incantly-figure-view__btn--primary"
               >
-                {fig.drawing ? 'Drawing…' : 'Apply AI'}
+                {fig.drawing ? 'Drawing…' : 'Apply'}
               </button>
             </form>
           ) : null}
