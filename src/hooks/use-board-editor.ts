@@ -119,7 +119,7 @@ export function useBoardEditor(boardId: string): BoardEditor {
       })
       if (!made.ok) { setMountError(made.message); return }
       const board = made.value
-      registerBoardEraserStyle(board, eraserCapture.getEraserStyle())
+      registerBoardEraserStyle(board, eraserCapture.box)
       boardRef.current = board
       setInstance(board)
       const { core } = board
