@@ -1,7 +1,14 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Incantly, createIncantly, defineFeeling, type FeelingName } from 'incantly-mascot'
+import {
+  buildMascotColours,
+  getMascotStops,
+  mascotColourKey,
+  mascotLookProp,
+  useMascotCustomization,
+} from '@/hooks/use-mascot-customization'
 
 const REPLY_MASCOT_COLOURS = {
   feelings: {
@@ -50,15 +57,34 @@ export type ReplyMascotMood = 'working' | 'searching' | 'happy' | 'error'
  * - Turns red and sad if the request fails (network/server error) or stops.
  */
 export function AssistantReplyMascot({ mood }: { mood: ReplyMascotMood }) {
-  const [store] = useState(() => {
+  const { config } = useMascotCustomization()
+  const colourKey = mascotColourKey(config)
+  const stops = getMascotStops(config)
+  const store = useMemo(() => {
     ensureErrorSadFeeling()
     return createIncantly({
-      figure: 'visitor',
+      head: config.head,
+      body: config.body,
       restingMood: 'warm',
+      spikiness: config.spikiness,
       followPointer: false,
-      colours: REPLY_MASCOT_COLOURS,
+      colours: buildMascotColours(config, true),
     })
-  })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial config only; live updates happen via effects below
+  }, [])
+
+  useEffect(() => {
+    store.setColours(buildMascotColours(config, true))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- colourKey tracks palette + customColor
+  }, [store, colourKey])
+
+  useEffect(() => {
+    store.character({ head: config.head, body: config.body })
+  }, [store, config.head, config.body])
+
+  useEffect(() => {
+    store.setSpikiness(config.spikiness)
+  }, [store, config.spikiness])
   const [canvasReady, setCanvasReady] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
 
@@ -121,9 +147,9 @@ export function AssistantReplyMascot({ mood }: { mood: ReplyMascotMood }) {
               </>
             ) : (
               <>
-                <stop offset="0%" stopColor="#56A8FF" />
-                <stop offset="52%" stopColor="#8CD0FF" />
-                <stop offset="100%" stopColor="#D6EEFF" />
+                <stop offset="0%" stopColor={stops[0]} />
+                <stop offset="52%" stopColor={stops[1]} />
+                <stop offset="100%" stopColor={stops[2]} />
               </>
             )}
           </linearGradient>
@@ -140,6 +166,9 @@ export function AssistantReplyMascot({ mood }: { mood: ReplyMascotMood }) {
       <Incantly
         incantly={store}
         framing="face"
+        look={mascotLookProp(config.style)}
+        lookAmount={config.lookAmount}
+        lookSize={config.lookSize}
         className={`relative z-10 h-full w-full transition-opacity duration-200 ${
           canvasReady ? 'opacity-100' : 'opacity-0'
         }`}
@@ -161,10 +190,12 @@ export function ThinkingStatus({
   label,
   compact = false,
   shimmer = true,
+  inheritColor = false,
 }: {
   label: string
   compact?: boolean
   shimmer?: boolean
+  inheritColor?: boolean
 }) {
   const [state, setState] = useState<{
     current: string
@@ -210,7 +241,7 @@ export function ThinkingStatus({
 
   return (
     <span
-      className={`t-think${compact ? ' t-think--sm' : ''}${shimmer ? '' : ' t-think--settled'}`}
+      className={`t-think${compact ? ' t-think--sm' : ''}${shimmer ? '' : ' t-think--settled'}${inheritColor ? ' t-think--inherit' : ''}`}
       role="status"
       aria-live="polite"
     >

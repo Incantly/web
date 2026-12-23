@@ -17,6 +17,7 @@ import {
 } from '@/components/product/workspace/figureModel'
 import { useFigureHostOrLocal, type DocumentFigureRecord } from '@/lib/document-editor/figureHost'
 import { useNoteParams } from '@/lib/document-editor/noteParams'
+import { apply3DCameraToScript, is3DFigureMode, type Camera3DViewId } from '@/lib/board-3d-camera'
 
 export type FigureLoadState =
   | { status: 'loading'; figureId: string | null }
@@ -473,6 +474,18 @@ export function useSolutusFigure({
     deleteNode()
   }, [editable, deleteNode])
 
+  const is3D = !isControlsOnly && (is3DFigureMode(rawMode) || is3DFigureMode(mode))
+
+  const set3DCameraView = useCallback((view: Camera3DViewId) => {
+    if (isControlsOnly) return
+    const nextScript = apply3DCameraToScript(script, view)
+    if (nextScript === script) return
+    setScript(nextScript)
+    setDraftScript(nextScript)
+    setRunVersion((v) => v + 1)
+    if (editable) void persistPatch({ script: nextScript })
+  }, [isControlsOnly, script, editable, persistPatch])
+
   const retryLoad = useCallback(() => {
     if (!figureId) return
     setLoadState({ status: 'loading', figureId })
@@ -483,6 +496,7 @@ export function useSolutusFigure({
     mountRef,
     loadState: effectiveLoadState,
     rawMode,
+    is3D,
     isControlsOnly,
     canAskAi,
     height,
@@ -507,6 +521,7 @@ export function useSolutusFigure({
     toggleLayout,
     setGraphStyle,
     setAxisFormat,
+    set3DCameraView,
     submitAskAi,
     removeFigure,
     retryLoad,
