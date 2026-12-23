@@ -30,7 +30,7 @@ const anchorIn = (toolbar: HTMLElement | null, id: string) => toolbar?.querySele
  * again, Esc, a press on the board or another tool closes it. `toolbar` is the toolbar's element: the anchor buttons carry
  * `data-style-anchor`. One element's state, so no provider.
  */
-export function useBoardStylePopover(board: Board | null, tool: string, target: string, toolIds: readonly string[], setTool: (id: string, fromPointer?: boolean) => void, toolbar: RefObject<HTMLElement | null>, moved: unknown): BoardStylePopover {
+export function useBoardStylePopover(board: Board | null, tool: string, target: string, toolIds: readonly string[], setTool: (id: string, fromPointer?: boolean) => void, toolbar: RefObject<HTMLElement | null>, moved: unknown, orientation: 'horizontal' | 'vertical' = 'horizontal'): BoardStylePopover {
   const [chosen, setChosen] = useState<string | null>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const popoverRef = useRef<HTMLElement | null>(null)
@@ -46,7 +46,11 @@ export function useBoardStylePopover(board: Board | null, tool: string, target: 
   const toolKey = toolIds.join(',')
   const styled = useMemo(() => {
     const set = new Set<string>()
-    if (board) for (const id of toolKey.split(',')) if (id && TOOL_STYLE_TARGETS.has(board.style(id).target)) set.add(id)
+    if (board) {
+      for (const id of toolKey.split(',')) {
+        if (id && (id === 'eraser' || TOOL_STYLE_TARGETS.has(board.style(id).target))) set.add(id)
+      }
+    }
     return set
   }, [board, toolKey])
 
@@ -93,14 +97,14 @@ export function useBoardStylePopover(board: Board | null, tool: string, target: 
       const button = anchorIn(toolbar.current, anchor)
       if (!button) return
       const rect = button.getBoundingClientRect()
-      setPlacement(placePopover(rect, { width: popover.offsetWidth, height: popover.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }))
+      setPlacement(placePopover(rect, { width: popover.offsetWidth, height: popover.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, orientation))
     }
     place()
     const watch = new ResizeObserver(place)
     watch.observe(popover)
     window.addEventListener('resize', place)
     return () => { watch.disconnect(); window.removeEventListener('resize', place) }
-  }, [anchor, toolbar, moved, mounted])
+  }, [anchor, toolbar, moved, mounted, orientation])
 
   // Opened from the keyboard: the first control takes focus.
   useEffect(() => {

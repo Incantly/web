@@ -45,4 +45,22 @@ describe('placePopover', () => {
   it('flips above when there is no room below', () => {
     expect(placePopover({ left: 500, top: 700, width: 44, height: 44 }, size, view)).toMatchObject({ side: 'above', top: 390 })
   })
+  it('opens to the right when vertical toolbar is on the left edge', () => {
+    expect(placePopover({ left: 12, top: 300, width: 44, height: 44 }, size, view, 'vertical')).toEqual({
+      sheet: false,
+      left: 66,
+      top: 172,
+      side: 'right',
+      arrowY: 150,
+    })
+  })
+  it('opens to the left when vertical toolbar is on the right edge', () => {
+    expect(placePopover({ left: 1144, top: 300, width: 44, height: 44 }, size, view, 'vertical')).toEqual({
+      sheet: false,
+      left: 934,
+      top: 172,
+      side: 'left',
+      arrowY: 150,
+    })
+  })
 })

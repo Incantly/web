@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { BOX_SIZE, DOCK_DEFAULT_SPOT, DRAG_SLOP, FOLD_MS, foldFrom, foldVerticalFrom, dockKey, orientationFor, parseDock, placeToolbar, pointToSpot, serializeDock, snapSpot, spotToPoint, stepSpot, transition, type DockEvent, type DockOrientation, type DockSpot, type DockState, type Point, type Size } from '@/components/product/workspace/boardDockModel'
 
 /** Where the toolbar is drawn: `top` is the usual row at the top, centred; `at` is a place over the board, from the box. */
@@ -10,6 +10,8 @@ export type ToolbarPlace =
 
 export type BoardDock = {
   phase: DockState['phase']
+  /** False for the single pre-layout tick when a docked spot hasn't been measured yet (prevents center flash). */
+  ready: boolean
   /** Vertical when leaning on the left or right wall; horizontal along top/bottom or default. */
   orientation: DockOrientation
   /** Where the toolbar goes while it is open or shrinking. */
@@ -62,8 +64,8 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
   const dragged = useRef(false)
   const timer = useRef<number | undefined>(undefined)
 
-  // The board's free space and the toolbar's size, for keeping both inside on a resize.
-  useEffect(() => {
+  // The board's free space and the toolbar's size, measured before paint so docked bars never flash at top-center.
+  useLayoutEffect(() => {
     const element = layer.current
     if (!element) return
     const measure = () => setArea(sizeOf(element))
@@ -74,7 +76,7 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
   }, [layer])
   // The toolbar is a new element when it moves between the top row and a place over the board.
   const placed = dock.spot !== null
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = bar.current
     if (!element || dock.phase === 'closed') return
     const measure = () => setBarSize({ width: element.offsetWidth, height: element.offsetHeight })
@@ -205,6 +207,7 @@ export function useBoardDock(kind: string, layer: RefObject<HTMLElement | null>,
     },
   }
 
+  const ready = dock.spot === null || area.width > 0
   const box = dock.phase === 'closed' && dock.spot && area.width > 0 ? dragAt ?? spotToPoint(dock.spot, area) : null
-  return { phase: dock.phase, orientation, place, motion, foldSide, box, dragging: dragAt !== null, collapse, onToolbarKeyDown, boxHandlers }
+  return { phase: dock.phase, ready, orientation, place, motion, foldSide, box, dragging: dragAt !== null, collapse, onToolbarKeyDown, boxHandlers }
 }

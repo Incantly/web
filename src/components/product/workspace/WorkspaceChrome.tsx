@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AppIcon } from '../AppIcon'
+import { AppIcon, type IconName } from '../AppIcon'
+import { ThinkingStatus } from '../assistant/ThinkingStates'
 import { InboxPopover } from '../InboxPopover'
 import { useAssistant } from '@/hooks/use-assistant'
 import { useBilling } from '@/hooks/use-billing'
@@ -13,6 +14,7 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { AssistantMascotButton } from './AssistantMascotButton'
 import { CommandSearch } from './CommandSearch'
+import { MascotCustomizerModal } from './MascotCustomizerModal'
 import { NotificationsBell } from './NotificationsBell'
 import { AddSourceDialog, SpaceFormDialog } from './dialogs'
 import { ImportDialog, ImportTray } from './imports'
@@ -23,10 +25,10 @@ import { PlansDialog } from './PlansDialog'
 import { OfflineBanner } from './ui'
 
 /**
- * Connection state for the banner. Background refreshes pause on their own while offline or hidden
+ * Connection state for the workspace. Background refreshes pause on their own while offline or hidden
  * (TanStack Query's online and focus managers) and resume on reconnect; note sync flushes then too.
  */
-function useOnline() {
+export function useOnline() {
   const [online, setOnline] = useState(true)
   const [backOnline, setBackOnline] = useState(false)
   useEffect(() => {
@@ -34,7 +36,7 @@ function useOnline() {
     let previous = true
     const update = () => {
       const next = navigator.onLine
-      if (next && !previous) { setBackOnline(true); window.clearTimeout(timer); timer = window.setTimeout(() => setBackOnline(false), 4000) }
+      if (next && !previous) { setBackOnline(true); window.clearTimeout(timer); timer = window.setTimeout(() => setBackOnline(false), 2000) }
       previous = next
       setOnline(next)
     }
@@ -44,6 +46,78 @@ function useOnline() {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); window.clearTimeout(timer) }
   }, [])
   return { online, backOnline }
+}
+
+/**
+ * Inline top-bar save & connection status:
+ * - When offline, replaces "Saved" with red "Offline" (no top banner bar).
+ * - When reconnecting, runs the sidebar AI shimmer-wave + cross-blur transition into green "Online",
+ *   then smoothly transitions to "Saved" (or the current save state).
+ */
+export function SaveStatusIndicator({
+  label,
+  icon,
+  tone = 'text-muted',
+}: {
+  label: string
+  icon: IconName
+  tone?: string
+}) {
+  const { online, backOnline } = useOnline()
+  const displayLabel = !online ? 'Offline' : backOnline ? 'Online' : label
+  const displayIcon: IconName = !online ? 'alert' : backOnline ? 'checkCircle' : icon
+  const displayTone = !online
+    ? 'text-red-600 dark:text-red-400'
+    : backOnline
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : tone
+  return (
+    <span
+      role="status"
+      aria-live="polite"
+      aria-label={displayLabel}
+      className={`flex min-h-11 items-center gap-1.5 px-2 text-xs transition-colors duration-200 ${displayTone}`}
+    >
+      <AppIcon name={displayIcon} className="size-4 shrink-0" />
+      <span className="hidden sm:inline-flex sm:items-center">
+        <ThinkingStatus
+          label={displayLabel}
+          compact
+          shimmer={backOnline}
+          inheritColor={!online || backOnline}
+        />
+      </span>
+    </span>
+  )
+}
+
+/**
+ * Inline top-bar connection status for non-note views (Home, Spaces, Library, All Notes, Shared):
+ * - Hidden while online.
+ * - When offline, shows red "Offline".
+ * - When reconnecting, runs the same shimmer-wave + cross-blur transition into green "Online", then hides.
+ */
+export function ConnectionStatusIndicator() {
+  const { online, backOnline } = useOnline()
+  if (online && !backOnline) return null
+  const displayLabel = !online ? 'Offline' : 'Online'
+  const displayIcon: IconName = !online ? 'alert' : 'checkCircle'
+  const displayTone = !online
+    ? 'text-red-600 dark:text-red-400'
+    : 'text-emerald-600 dark:text-emerald-400'
+  return (
+    <span
+      role="status"
+      aria-live="polite"
+      aria-label={displayLabel}
+      className={`flex min-h-11 items-center gap-1.5 px-2 text-xs transition-colors duration-200 ${displayTone}`}
+    >
+      <AppIcon name={displayIcon} className="size-4 shrink-0" />
+      <span className="hidden sm:inline-flex sm:items-center">
+        <ThinkingStatus label={displayLabel} compact shimmer={backOnline} inheritColor />
+      </span>
+    </span>
+  )
 }
 
 /** Offline notice (or a brief "back online"), shown above the top bar. */
@@ -65,13 +139,29 @@ export function TopBarLeading() {
   </>
 }
 
-/** Chat (on a note only), notifications and inbox at the end of the top bar. */
+/** Chat (on a note), mascot customizer (on Home), notifications and inbox at the end of the top bar. */
 export function TopBarTrailing() {
   const { toggleAssistant, inbox } = useWorkspaceUI()
   const { available, open } = useAssistant()
+  const { view } = useNavigation()
   const { createNote } = useNotes()
+  const [customizerOpen, setCustomizerOpen] = useState(false)
+  const showCustomizer = !available && view === 'home'
   return <>
     {available ? <AssistantMascotButton open={open} onClick={toggleAssistant} /> : null}
+    {showCustomizer ? (
+      <>
+        <AssistantMascotButton
+          open={customizerOpen}
+          onClick={() => setCustomizerOpen(true)}
+          label="Customize mascot"
+        />
+        <MascotCustomizerModal
+          open={customizerOpen}
+          onClose={() => setCustomizerOpen(false)}
+        />
+      </>
+    ) : null}
     <NotificationsBell />
     <InboxPopover items={inbox.items} createFrom={(item) => { createNote({ title: item.title }); inbox.dismiss(item.id) }} dismiss={inbox.dismiss} />
   </>

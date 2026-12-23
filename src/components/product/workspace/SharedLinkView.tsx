@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSharedLink } from '@/hooks/use-shared-link'
 import { AppIcon } from '../AppIcon'
-import { ConnectionBanner, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
+import { ConnectionStatusIndicator, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
 import { EmptyState, ErrorState, PageFrame, TopBar, buttonPrimary, buttonSecondary } from './ui'
 
 const DocumentEditor = dynamic(
@@ -24,10 +24,11 @@ export function SharedLinkRoute({ token }: { token: string }) {
   const onBack = () => navigate('notes')
 
   return <>
-    <TopBar banner={<ConnectionBanner />}>
+    <TopBar>
       <TopBarLeading />
       <span className="min-w-0 flex-1 truncate px-1.5 font-display text-base text-foreground">{title}</span>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <ConnectionStatusIndicator />
         <span role="status" aria-label="View only" className="flex min-h-11 shrink-0 items-center gap-1.5 px-2 text-xs text-muted">
           <AppIcon name="link" className="size-4 shrink-0" /><span className="hidden sm:inline">View only</span>
         </span>

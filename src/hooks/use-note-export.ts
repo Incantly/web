@@ -7,11 +7,11 @@ import { exportFormats, exportSummary, type NoteExportFormat } from '@/component
 import { currentPageSetup } from '@/components/product/workspace/pageSetupModel'
 import { proseMirrorToIncantlyDocument } from '@/lib/document-editor/conversion'
 import { documentMetadata } from '@/lib/document-editor/documentMetadata'
-import { downloadExport, exportDocumentWeb, printPagedPreview, renderPagedPreview } from '@/lib/document-editor/exporters'
+import { collectLiveFigureSnapshots, downloadExport, exportDocumentWeb, printPagedPreview, renderPagedPreview } from '@/lib/document-editor/exporters'
 import { hasHeaderFooter, pageMetrics } from '@/lib/document-editor/pageChrome'
 import { exportAfterVersion, recordExportVersion } from '@/lib/notes/exportVersion'
 
-type Preview = { status: 'idle' | 'rendering' | 'ready' | 'error'; pages: number; message?: string }
+type Preview = { status: 'idle' | 'rendering' | 'ready' | 'error'; pages: number; pageWidth?: number; totalHeight?: number; message?: string }
 
 /**
  * Export for the open note: the format, whether headers and footers print, a page preview for
@@ -51,14 +51,25 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
     const document = snapshot()
     if (!document) return
     let cancelled = false
+    const figureSnapshots = collectLiveFigureSnapshots(editor && !editor.isDestroyed ? editor.view.dom : null)
     // One render at a time: each draws into the same element.
-    const render = queue.current.then(() => cancelled ? null : renderPagedPreview(target, document, { headerFooter }))
+    const render = queue.current.then(() => cancelled ? null : renderPagedPreview(target, document, { headerFooter, figureSnapshots }))
     queue.current = render.then(() => undefined, () => undefined)
     render
-      .then((result) => { if (result && !cancelled) setPreview({ key: previewKey, status: 'ready', pages: result.totalPages }) })
+      .then((result) => {
+        if (result && !cancelled) {
+          setPreview({
+            key: previewKey,
+            status: 'ready',
+            pages: result.totalPages,
+            pageWidth: result.pageWidth,
+            totalHeight: result.totalHeight,
+          })
+        }
+      })
       .catch((reason: unknown) => { if (!cancelled) setPreview({ key: previewKey, status: 'error', pages: 0, message: reason instanceof Error ? reason.message : 'The preview couldn’t be drawn.' }) })
     return () => { cancelled = true }
-  }, [previewKey, target, headerFooter, snapshot])
+  }, [previewKey, target, headerFooter, snapshot, editor])
   const shownPreview: Preview = !previewKey ? { status: 'idle', pages: 0 } : preview.key === previewKey ? preview : { status: 'rendering', pages: 0 }
 
   // Pages are drawn full size, then shrunk to fit the dialog.

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { AppIcon } from '../AppIcon'
 
-const BAR_COUNT = 54
+const BAR_COUNT = 44
 
 function formatClock(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00'
@@ -13,7 +13,7 @@ function formatClock(seconds: number): string {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
 }
 
-/** Deterministic organic voice-waveform fallback (0.12..1.0) when raw PCM isn't decoded yet. */
+/** Deterministic organic voice-waveform fallback (0.14..1.0) when raw PCM isn't decoded yet. */
 function fallbackPeaks(seedText: string): number[] {
   let hash = 2166136261
   for (let i = 0; i < seedText.length; i += 1) {
@@ -29,22 +29,22 @@ function fallbackPeaks(seedText: string): number[] {
   const peaks: number[] = []
   for (let i = 0; i < BAR_COUNT; i += 1) {
     const t = i / (BAR_COUNT - 1)
-    // Natural speech-like clusters with quiet pauses between phrases
     const phrase =
       Math.abs(Math.sin(t * Math.PI * 3.4 + 0.35)) * 0.65 +
       Math.abs(Math.sin(t * Math.PI * 7.8 + 1.1)) * 0.35
-    const edgeFade = Math.sin(Math.min(1, t * 7) * (Math.PI / 2)) * Math.sin(Math.min(1, (1 - t) * 7) * (Math.PI / 2))
+    const edgeFade =
+      Math.sin(Math.min(1, t * 7) * (Math.PI / 2)) *
+      Math.sin(Math.min(1, (1 - t) * 7) * (Math.PI / 2))
     const jitter = 0.72 + nextRand() * 0.48
-    peaks.push(Math.max(0.12, Math.min(1, phrase * edgeFade * jitter * 1.15)))
+    peaks.push(Math.max(0.14, Math.min(1, phrase * edgeFade * jitter * 1.15)))
   }
   return peaks
 }
 
 /**
- * Minimalist voice-memo waveform player:
- * - Soft rounded card with uppercase monospace title + zero-padded MM:SS timer.
- * - Symmetrical vertical-bar waveform with a crisp red playhead line and subtle unplayed dots.
- * - Decodes real audio peaks via Web Audio API when CORS allows, with an organic fallback.
+ * Slim single-row voice-memo waveform player:
+ * - Play/pause button on the left, compact vertical-bar waveform in the center with an
+ *   Incantly-blue playhead, and zero-padded MM:SS timer on the right.
  */
 export function WavyAudioPlayer({ src, title }: { src: string; title?: string }) {
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -91,13 +91,13 @@ export function WavyAudioPlayer({ src, title }: { src: string; title?: string })
             if (avg > maxVal) maxVal = avg
             raw.push(avg)
           }
-          const normalized = raw.map((v) => Math.max(0.12, Math.min(1, Math.pow(v / maxVal, 0.72))))
+          const normalized = raw.map((v) => Math.max(0.14, Math.min(1, Math.pow(v / maxVal, 0.72))))
           if (!cancelled) setDecodedPeaks({ src, peaks: normalized })
         } finally {
           void ctx.close()
         }
       } catch {
-        // Fallback organic peaks stay active if CORS/codec prevents client-side decoding
+        // Organic fallback peaks stay active if CORS/codec prevents client-side decoding
       }
     })()
 
@@ -119,7 +119,6 @@ export function WavyAudioPlayer({ src, title }: { src: string; title?: string })
   }, [playing])
 
   const progress = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0
-  // Before playback starts, show the full waveform cleanly; once playing/scrubbing, split at playhead
   const hasProgress = currentTime > 0.01 || playing
   const splitIndex = hasProgress ? Math.round(progress * BAR_COUNT) : BAR_COUNT
 
@@ -163,14 +162,12 @@ export function WavyAudioPlayer({ src, title }: { src: string; title?: string })
     }
   }
 
-  const displayTitle = (title || 'Audio recording').replace(/\.[^.]+$/, '')
-
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <div
         role="region"
         aria-label={title ? `Audio player: ${title}` : 'Audio player'}
-        className="rounded-3xl border border-default bg-raised px-5 py-4"
+        className="flex items-center gap-3 rounded-2xl border border-default bg-raised px-3 py-2"
       >
         <audio
           ref={audioRef}
@@ -185,27 +182,17 @@ export function WavyAudioPlayer({ src, title }: { src: string; title?: string })
           onError={() => setError('Couldn’t load this audio file.')}
         />
 
-        {/* Minimalist uppercase mono header row */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={playing ? 'Pause audio' : 'Play audio'}
-              className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-surface text-foreground transition-colors hover:bg-foreground hover:text-inverse active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
-            >
-              <AppIcon name={playing ? 'pause' : 'play'} className={`size-3.5 ${playing ? '' : 'translate-x-[0.5px]'}`} />
-            </button>
-            <span className="truncate font-mono text-[0.72rem] font-medium uppercase tracking-[0.09em] text-subtle">
-              {displayTitle}
-            </span>
-          </div>
-          <span className="shrink-0 font-mono text-[0.75rem] font-medium tabular-nums tracking-[0.04em] text-subtle">
-            {formatClock(hasProgress ? currentTime : duration)}
-          </span>
-        </div>
+        {/* Left: compact Play/Pause button */}
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={playing ? 'Pause audio' : 'Play audio'}
+          className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-surface text-foreground transition-colors hover:bg-foreground hover:text-inverse active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
+        >
+          <AppIcon name={playing ? 'pause' : 'play'} className={`size-3.5 ${playing ? '' : 'translate-x-[0.5px]'}`} />
+        </button>
 
-        {/* Vertical-bar voice waveform with vibrant red playhead */}
+        {/* Center: slim vertical-bar waveform with Incantly-blue playhead */}
         <div
           ref={trackRef}
           role="slider"
@@ -232,24 +219,23 @@ export function WavyAudioPlayer({ src, title }: { src: string; title?: string })
               togglePlay()
             }
           }}
-          className="relative mt-5 flex h-16 w-full cursor-pointer touch-none select-none items-center justify-between gap-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/50 focus-visible:rounded-xl"
+          className="relative flex h-8 min-w-0 flex-1 cursor-pointer touch-none select-none items-center justify-between gap-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/50 focus-visible:rounded-lg"
         >
           {peaks.map((amp, index) => {
             const played = index < splitIndex
-            const heightPct = played ? Math.round(14 + amp * 86) : 6
+            const heightPct = played ? Math.round(16 + amp * 84) : 10
             return (
               <span
                 key={index}
                 aria-hidden="true"
                 style={{ height: `${heightPct}%` }}
-                className={`w-[2.5px] shrink-0 rounded-full transition-[height,background-color] duration-150 ${
+                className={`w-[2px] shrink-0 rounded-full transition-[height,background-color] duration-150 ${
                   played ? 'bg-foreground/90' : 'bg-default'
                 }`}
               />
             )
           })}
 
-          {/* Crisp vertical Incantly-blue playhead */}
           {hasProgress ? (
             <span
               aria-hidden="true"
@@ -258,6 +244,11 @@ export function WavyAudioPlayer({ src, title }: { src: string; title?: string })
             />
           ) : null}
         </div>
+
+        {/* Right: zero-padded MM:SS timer */}
+        <span className="shrink-0 font-mono text-[0.72rem] font-medium tabular-nums tracking-[0.03em] text-subtle">
+          {formatClock(hasProgress ? currentTime : duration)}
+        </span>
       </div>
 
       {error ? <p role="alert" className="px-2 text-xs text-danger">{error}</p> : null}

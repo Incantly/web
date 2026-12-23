@@ -24,6 +24,7 @@ import { PromptInput, type PromptAction } from './PromptInput'
 import { StreamingResponse } from './StreamingResponse'
 import { StudyCards } from './StudyCard'
 import { AssistantReplyMascot, ThinkingStatus, type ReplyMascotMood } from './ThinkingStates'
+import { createNewThread, loadThreadIndex, recordThreadActivity, removeThread, switchThread, type ChatThreadIndex, type ChatThreadMeta } from './chatThreads'
 import { canSendWithChip, studyChipLabel, studyChips, studyChipsAvailable, studyToolText, type StudyTool } from './studyCardModel'
 import { useAssistantChat } from './useAssistantChat'
 
@@ -42,12 +43,14 @@ export function scopeChoices({ note, space }: AssistantContext): ScopeChoice[] {
 
 const scopeIcon: Record<ScopeKind, IconName> = { NOTE: 'document', SPACE: 'space', SELECTED_SOURCES: 'library', LIBRARY: 'library' }
 
-function suggestions(kind: ScopeKind | undefined): { text: string; command: AiCommand; icon: IconName }[] {
+function suggestions(kind: ScopeKind | undefined): { text: string; command: AiCommand; icon: IconName; badgeClass: string }[] {
   const subject = kind === 'NOTE' ? 'this note' : kind === 'SPACE' ? 'this Space' : 'my notes'
   return [
-    { text: `What are the key ideas in ${subject}?`, command: 'ask', icon: 'sparkles' },
-    kind === 'NOTE' ? { text: 'Suggest ways to make this note clearer', command: 'note.assist', icon: 'edit' } : { text: `Explain the hardest part of ${subject} simply`, command: 'ask', icon: 'quote' },
-    { text: `Quiz me on ${subject}`, command: 'practice', icon: 'edit' },
+    { text: `What are the key ideas in ${subject}?`, command: 'ask', icon: 'sparkles', badgeClass: 'bg-[#2B62D9]/12 text-[#2B62D9]' },
+    kind === 'NOTE'
+      ? { text: 'Suggest ways to make this note clearer', command: 'note.assist', icon: 'edit', badgeClass: 'bg-[#F59E0B]/14 text-[#D97706]' }
+      : { text: `Explain the hardest part of ${subject} simply`, command: 'ask', icon: 'quote', badgeClass: 'bg-[#F59E0B]/14 text-[#D97706]' },
+    { text: `Quiz me on ${subject}`, command: 'practice', icon: 'card', badgeClass: 'bg-[#10B981]/14 text-[#059669]' },
   ]
 }
 
@@ -65,27 +68,258 @@ export function threadKey({ note, space }: AssistantContext) {
  * The AI chat. Docks beside the content from `lg` up, a full-height sheet below. Every question is
  * answered from the user's own material in the chosen scope, with citations back to it.
  */
+function formatShortAge(timestamp: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000))
+  if (diffSec < 60) return 'Just now'
+  const mins = Math.floor(diffSec / 60)
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  if (days < 7) return `${days}d ago`
+  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 export function AssistantPanel() {
   const { closeAssistant: onClose, assistantPrompt } = useWorkspaceUI()
   // Leaving the note hides the chat; it comes back if it was still open on the next note.
   const { context, open } = useAssistant()
-  // Contents mount only while open: the small-screen sheet stays in the DOM when closed, and a
-  // hidden answer would otherwise play its reveal unseen. Threads persist per note in session
-  // storage, so remounting (or moving to another note) restores the right one.
-  const key = threadKey(context)
+  const userId = useCurrentUser().id
+  const scopeKey = threadKey(context)
+  const [threadState, setThreadState] = useState<{ key: string; index: ChatThreadIndex }>(() => ({
+    key: `${userId}:${scopeKey}`,
+    index: loadThreadIndex(userId, scopeKey),
+  }))
+
+  const expectedKey = `${userId}:${scopeKey}`
+  const index = threadState.key === expectedKey ? threadState.index : loadThreadIndex(userId, scopeKey)
+  if (threadState.key !== expectedKey) {
+    setThreadState({ key: expectedKey, index })
+  }
+
+  const updateIndex = (next: ChatThreadIndex) => setThreadState({ key: expectedKey, index: next })
+  const handleNewChat = () => updateIndex(createNewThread(userId, scopeKey, index))
+  const handleSelectThread = (threadId: string) => updateIndex(switchThread(userId, scopeKey, index, threadId))
+  const handleDeleteThread = (threadId: string) => updateIndex(removeThread(userId, scopeKey, index, threadId))
+  const handleMessageSent = (threadId: string, text: string) =>
+    updateIndex(recordThreadActivity(userId, scopeKey, index, threadId, text))
+
   // A hand-off from ⌘K ("Ask AI about …") remounts the body so its box starts with that text.
   return <SidePanel open={open} onClose={onClose} title="Chat" bare>
-    {open ? <ChatBody key={`${key}:${assistantPrompt.id}`} thread={key} onClose={onClose} context={context} initialDraft={assistantPrompt.text} /> : null}
+    {open ? (
+      <ChatBody
+        key={`${scopeKey}:${index.activeId}:${assistantPrompt.id}`}
+        scopeKey={scopeKey}
+        threadId={index.activeId}
+        threads={index.threads}
+        onNewChat={handleNewChat}
+        onSelectThread={handleSelectThread}
+        onDeleteThread={handleDeleteThread}
+        onMessageSent={handleMessageSent}
+        onClose={onClose}
+        context={context}
+        initialDraft={assistantPrompt.text}
+      />
+    ) : null}
   </SidePanel>
 }
 
-function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; onClose: () => void; context: AssistantContext; initialDraft: string }) {
+function ChatThreadPicker({
+  threads,
+  activeId,
+  canCreateNew,
+  onNewChat,
+  onSelect,
+  onDelete,
+  onCloseSidebar,
+}: {
+  threads: ChatThreadMeta[]
+  activeId: string
+  canCreateNew: boolean
+  onNewChat: () => void
+  onSelect: (id: string) => void
+  onDelete: (id: string) => void
+  onCloseSidebar: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const ref = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: PointerEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) } }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey, true)
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey, true) }
+  }, [open])
+
+  const trimmed = query.trim().toLowerCase()
+  const filtered = trimmed
+    ? threads.filter((thread) => thread.title.toLowerCase().includes(trimmed))
+    : threads
+
+  return (
+    <header ref={ref} className="relative flex min-h-14 shrink-0 items-center justify-between gap-2 px-3 pt-[env(safe-area-inset-top)] lg:pt-0">
+      <button
+        type="button"
+        onClick={() => {
+          setOpen((value) => {
+            if (value) setQuery('')
+            return !value
+          })
+        }}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={menuId}
+        title="Chat history"
+        className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 ${
+          open ? 'bg-surface ring-2 ring-[#2B62D9]' : 'hover:bg-surface'
+        }`}
+      >
+        <span>Chat</span>
+        <AppIcon
+          name="chevron"
+          className={`size-3.5 shrink-0 text-muted transition-transform duration-150 ${open ? '-rotate-90' : 'rotate-90'}`}
+        />
+      </button>
+
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          onClick={() => {
+            onNewChat()
+            setOpen(false)
+            setQuery('')
+          }}
+          disabled={!canCreateNew}
+          className={`${iconButton} disabled:cursor-default disabled:opacity-35`}
+          aria-label="New chat"
+          title={canCreateNew ? 'New chat' : 'Already in a new chat'}
+        >
+          <AppIcon name="plus" className="size-5" />
+        </button>
+        <button type="button" onClick={onCloseSidebar} className={iconButton} aria-label="Close chat" title="Close chat">
+          <AppIcon name="close" className="size-5" />
+        </button>
+      </div>
+
+      {open ? (
+        <div
+          id={menuId}
+          role="dialog"
+          aria-label="Chat history"
+          className="absolute left-3 top-full z-30 mt-1.5 w-[70%] min-w-[13.5rem] max-w-[18rem] rounded-2xl border border-default bg-raised p-2.5 shadow-[0_10px_28px_rgba(15,23,42,0.12)] animate-[menu-in_160ms_ease-out] motion-reduce:animate-none"
+        >
+          {/* Card top bar: Chat History + compact Incantly-blue + button */}
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <h3 className="m-0 text-xs font-semibold text-foreground">Chat History</h3>
+            <button
+              type="button"
+              onClick={() => {
+                onNewChat()
+                setOpen(false)
+                setQuery('')
+              }}
+              disabled={!canCreateNew}
+              aria-label="Start new chat"
+              title={canCreateNew ? 'New chat' : 'Already in a new chat'}
+              className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md bg-[#2B62D9] text-white transition-colors hover:bg-[#2354BE] disabled:cursor-default disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
+            >
+              <AppIcon name="plus" className="size-3.5" />
+            </button>
+          </div>
+
+          {/* Search bar matching exact width of chat rows */}
+          <div className="relative mt-2 w-full">
+            <AppIcon
+              name="search"
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-subtle"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search chats…"
+              aria-label="Search chats"
+              className="h-8 w-full rounded-full bg-surface pl-8 pr-2.5 text-xs text-foreground placeholder:text-subtle focus:outline-none focus:ring-2 focus:ring-[#2B62D9]/35 [&::-webkit-search-cancel-button]:hidden"
+            />
+          </div>
+
+          {/* Compact sessions list matching search bar width */}
+          <ul className="mt-1.5 max-h-40 w-full space-y-0.5 overflow-y-auto overscroll-contain">
+            {filtered.length ? (
+              filtered.map((thread) => {
+                const isCurrent = thread.id === activeId
+                return (
+                  <li key={thread.id} className="group/row relative flex w-full items-center">
+                    <button
+                      type="button"
+                      onClick={() => { onSelect(thread.id); setOpen(false); setQuery('') }}
+                      className={`flex min-h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1 pr-7 text-left text-xs transition-colors ${
+                        isCurrent ? 'bg-surface font-medium text-foreground' : 'text-foreground/90 hover:bg-surface/70'
+                      }`}
+                    >
+                      <AppIcon name="comment" className={`size-3.5 shrink-0 ${isCurrent ? 'text-[#2B62D9]' : 'text-muted'}`} />
+                      <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+                      <span className="shrink-0 text-[0.65rem] text-subtle group-hover/row:opacity-0">{formatShortAge(thread.updatedAt)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onDelete(thread.id)
+                        if (threads.length <= 1) setOpen(false)
+                      }}
+                      aria-label={`Delete chat: ${thread.title}`}
+                      title="Delete chat"
+                      className="absolute right-1 grid size-6 cursor-pointer place-items-center rounded-md text-subtle opacity-0 transition-[opacity,background-color,color] hover:bg-danger-surface hover:text-danger group-hover/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/50"
+                    >
+                      <AppIcon name="trash" className="size-3" />
+                    </button>
+                  </li>
+                )
+              })
+            ) : (
+              <li className="px-2 py-3 text-center text-xs text-muted">No matching chats</li>
+            )}
+          </ul>
+        </div>
+      ) : null}
+    </header>
+  )
+}
+
+function ChatBody({
+  scopeKey,
+  threadId,
+  threads,
+  onNewChat,
+  onSelectThread,
+  onDeleteThread,
+  onMessageSent,
+  onClose,
+  context,
+  initialDraft,
+}: {
+  scopeKey: string
+  threadId: string
+  threads: ChatThreadMeta[]
+  onNewChat: () => void
+  onSelectThread: (id: string) => void
+  onDeleteThread: (id: string) => void
+  onMessageSent: (threadId: string, text: string) => void
+  onClose: () => void
+  context: AssistantContext
+  initialDraft: string
+}) {
   const userId = useCurrentUser().id
   const { allowance, refreshAllowance, selection, clearSelection } = useAssistant()
   const { notes } = useNotes()
   const { sources } = useLibrary()
   const { evidenceTarget: target } = useNavigation()
-  const chat = useAssistantChat(userId, thread, { onLimitReached: refreshAllowance })
+  const chat = useAssistantChat(userId, scopeKey, threadId, { onLimitReached: refreshAllowance })
   const choices = useMemo(() => scopeChoices(context), [context])
   const [picked, setPicked] = useState<ScopeKind | null>(null)
   // A pick holds while it is on offer; otherwise the narrowest context wins. Everything is only ever an explicit pick.
@@ -126,12 +360,15 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
   function send(text: string, command?: AiCommand) {
     if (!scope || limited) return
     if (activeTool && !command) {
-      chat.send(studyToolText(activeTool, text), scope, 'note.assist', undefined, undefined, activeTool)
+      const promptText = studyToolText(activeTool, text)
+      onMessageSent(threadId, promptText)
+      chat.send(promptText, scope, 'note.assist', undefined, undefined, activeTool)
       setDraft('')
       setStudyTool(null)
       return
     }
     const at = mentionRequest(webPick)
+    onMessageSent(threadId, text)
     // Selected text always goes to the note assistant, which answers about it and may suggest edits to it.
     if (selection && scope.kind === 'NOTE') {
       chat.send(text, scope, 'note.assist', selection, at)
@@ -148,13 +385,27 @@ function ChatBody({ thread, onClose, context, initialDraft }: { thread: string; 
     setWebPick(null)
   }
 
+  function handleDelete(targetThreadId: string) {
+    // Cancel any in-flight backend job before removing the active thread
+    if (targetThreadId === threadId && chat.active) {
+      chat.stop(chat.active)
+    }
+    onDeleteThread(targetThreadId)
+  }
+
   const promptId = useId()
+  const canCreateNew = chat.turns.length > 0
 
   return <div className="flex min-h-0 flex-1 flex-col">
-    <header className="flex min-h-14 shrink-0 items-center gap-1 pl-4 pr-1.5 pt-[env(safe-area-inset-top)] lg:pt-0">
-      <p className="min-w-0 flex-1 truncate text-base font-medium text-foreground" aria-hidden="true">Chat</p>
-      <button type="button" onClick={onClose} className={iconButton} aria-label="Close chat" title="Close chat"><AppIcon name="close" className="size-5" /></button>
-    </header>
+    <ChatThreadPicker
+      threads={threads}
+      activeId={threadId}
+      canCreateNew={canCreateNew}
+      onNewChat={onNewChat}
+      onSelect={onSelectThread}
+      onDelete={handleDelete}
+      onCloseSidebar={onClose}
+    />
 
     <Thread turns={chat.turns} scope={scope} lookup={lookup} disabled={!scope || limited}
       onSuggest={(text, command) => send(text, command)} onRetry={chat.retry} onClarify={chat.clarify} onRevealed={chat.markRevealed}
@@ -295,7 +546,7 @@ function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; di
       {suggestions(scope?.kind).map((item) => <li key={item.text}>
         <button type="button" disabled={disabled} onClick={() => onSuggest(item.text, item.command)}
           className="flex min-h-12 w-full items-center gap-3 rounded-full border border-default bg-raised py-1.5 pl-1.5 pr-4 text-left text-sm text-foreground transition-[border-color,background-color] hover:border-strong hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none">
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-surface text-muted"><AppIcon name={item.icon} className="size-4" /></span>
+          <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-full ${item.badgeClass}`}><AppIcon name={item.icon} className="size-4" /></span>
           <span className="min-w-0 flex-1">{item.text}</span>
         </button>
       </li>)}

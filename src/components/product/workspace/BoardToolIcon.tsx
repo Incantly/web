@@ -49,6 +49,19 @@ const paths: Record<string, ReactNode> = {
   'nib-pencil': <path d="M4 17c3-5 5 2 8-3s5 1 8-4" strokeDasharray="1.4 1.6" />,
   collapse: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
   rail: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M15 4v16" /></>,
+  // Selection bar icons.
+  duplicate: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" /></>,
+  group: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><path d="M14 6h4a2 2 0 012 2v2M10 18H6a2 2 0 01-2-2v-2" /></>,
+  ungroup: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><path d="M14 5h2M20 9v2M4 13v2M8 19h2" /></>,
+  lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 018 0v4" /></>,
+  unlock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 017.5-1.9" /></>,
+  flipH: <><path d="M12 3v18" strokeDasharray="2 2" /><path d="M8 7L4 12l4 5V7z" /><path d="M16 7l4 5-4 5V7z" /></>,
+  flipV: <><path d="M3 12h18" strokeDasharray="2 2" /><path d="M7 8l5-4 5 4H7z" /><path d="M7 16l5 4 5-4H7z" /></>,
+  front: <><rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fillOpacity="0.14" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" /></>,
+  back: <><rect x="4" y="4" width="11" height="11" rx="2" /><path d="M15 9h5a2 2 0 012 2v9a2 2 0 01-2 2h-9a2 2 0 01-2-2v-5" strokeDasharray="2 2" /></>,
+  align: <><path d="M4 4v16" /><rect x="8" y="6" width="12" height="4" rx="1" /><rect x="8" y="14" width="8" height="4" rx="1" /></>,
+  sliders: <><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2.2" fill="currentColor" /><circle cx="15" cy="17" r="2.2" fill="currentColor" /></>,
+  trash: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a2 2 0 002 2h6a2 2 0 002-2l1-13M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3" /></>,
 }
 
 /** A tool or action icon by its SDK id; nothing for an id it does not know (a host's own tool). */
