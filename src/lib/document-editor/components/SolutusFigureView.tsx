@@ -25,6 +25,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
   const title = strAttr(node.attrs.concept)
   const caption = strAttr(node.attrs.description)
   const [editingOpen, setEditingOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const fig = useSolutusFigure({
     figureId,
@@ -45,17 +46,12 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
         className="incantly-figure-view__corner-btn"
         aria-expanded={editingOpen}
         aria-label={editingOpen ? 'Close figure editor' : 'Edit figure'}
-        onClick={() => setEditingOpen((open) => !open)}
+        onClick={() => {
+          setEditingOpen((open) => !open)
+          setConfirmDelete(false)
+        }}
       >
         {editingOpen ? 'Done' : 'Edit'}
-      </button>
-      <button
-        type="button"
-        className="incantly-figure-view__corner-btn incantly-figure-view__corner-btn--danger"
-        aria-label="Delete figure"
-        onClick={fig.removeFigure}
-      >
-        Delete
       </button>
     </div>
   ) : null
@@ -157,7 +153,11 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
       )}
 
       {editingOpen && editable && fig.loadState.status === 'ready' ? (
-        <div className="incantly-figure-view__drawer" onMouseDown={(event) => event.stopPropagation()}>
+        <div
+          className="incantly-figure-view__drawer"
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
           {fig.canAskAi && !fig.isControlsOnly ? (
             <form className="incantly-figure-view__ai" onSubmit={fig.submitAskAi}>
               <input
@@ -172,7 +172,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               <button
                 type="submit"
                 disabled={fig.drawing || !fig.aiPrompt.trim()}
-                className="incantly-figure-view__btn incantly-figure-view__btn--primary"
+                className="gloss-btn gloss-btn--fill incantly-figure-view__btn incantly-figure-view__btn--primary"
               >
                 {fig.drawing ? 'Drawing…' : 'Apply AI'}
               </button>
@@ -291,14 +291,43 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
                   {fig.layout === 'half' ? 'Half width' : 'Full width'}
                 </button>
               </div>
-              <button
-                type="button"
-                disabled={fig.saving}
-                className="incantly-figure-view__btn incantly-figure-view__btn--primary"
-                onClick={fig.applyScript}
-              >
-                {fig.saving ? 'Saving…' : 'Run & Save'}
-              </button>
+              <div className="flex items-center gap-2">
+                {confirmDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      className="incantly-figure-view__btn"
+                      onClick={() => setConfirmDelete(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="incantly-figure-view__btn incantly-figure-view__corner-btn--danger"
+                      onClick={fig.removeFigure}
+                    >
+                      Confirm delete
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="incantly-figure-view__btn incantly-figure-view__corner-btn--danger"
+                    aria-label="Delete figure"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    Delete
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={fig.saving}
+                  className="gloss-btn gloss-btn--fill incantly-figure-view__btn incantly-figure-view__btn--primary"
+                  onClick={fig.applyScript}
+                >
+                  {fig.saving ? 'Saving…' : 'Run & Save'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

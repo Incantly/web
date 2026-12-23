@@ -11,16 +11,19 @@ import { useBoardStyle } from '@/hooks/use-board-style'
 import { useBoards } from '@/hooks/use-boards'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
+import { AssistantMascotButton } from './AssistantMascotButton'
 import { BoardPageRail } from './BoardPageRail'
+import { BoardSelectionBar } from './BoardSelectionBar'
 import { BoardToolIcon } from './BoardToolIcon'
 import { BoardToolbarDock } from './BoardToolbar'
+import { BoardTutorMascotDock } from './BoardTutorMascot'
 import { PAGE_SIZES, PAPERS, ZOOM_ACTIONS } from './boardToolbarModel'
 import { railTiles } from './boardPageRailModel'
 import { boardBackTarget, boardLabel, boardSettings, KIND_NOUN, type BoardRecord } from './boardModel'
 import { TitleInput } from './NoteView'
 import { confirmTargetReducer } from './trashModel'
 import { Select } from './Select'
-import { ConnectionBanner, TopBarTrailing } from './WorkspaceChrome'
+import { SaveStatusIndicator, TopBarTrailing } from './WorkspaceChrome'
 import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, PageFrame, SpaceGlyph, TopBar, buttonPrimary, buttonSecondary, inputClass, labelClass, type ActionMenuItem } from './ui'
 
 /** Moves a board into a Space, or out of every Space. */
@@ -90,11 +93,12 @@ function settingsItems(controls: BoardControls, notebook: boolean, open: { renam
 export function BoardRoute({ boardId }: { boardId: string }) {
   const { mountOn, ...editor } = useBoardEditor(boardId)
   const controls = useBoardControls(editor.instance)
-  const style = useBoardStyle(editor.instance)
+  const style = useBoardStyle(editor.instance, controls.tool)
   const { boards, updateBoard, trashBoard } = useBoards()
   const { spaces } = useSpaces()
   const { navigate } = useNavigation()
   const [moveOpen, setMoveOpen] = useState(false)
+  const [tutorOpen, setTutorOpen] = useState(false)
   const [trashState, dispatchTrash] = useReducer(confirmTargetReducer<string>, { phase: 'idle' })
   const [pageDelete, dispatchPageDelete] = useReducer(confirmTargetReducer<PageTarget>, { phase: 'idle' })
   const [renaming, setRenaming] = useState<PageTarget | null>(null)
@@ -110,7 +114,7 @@ export function BoardRoute({ boardId }: { boardId: string }) {
   const currentTarget = (): PageTarget => pageTarget(controls.pages[controls.page.index]?.id ?? '')
 
   return <>
-    <TopBar banner={<ConnectionBanner />}>
+    <TopBar>
       {/* Focus mode hides the sidebar; this is the way out: the board's Space, else Home. */}
       <button type="button" onClick={() => navigate(boardBackTarget(board?.spaceId))} aria-label={space ? `Back to ${space.name}` : 'Back to Home'} title={space ? `Back to ${space.name}` : 'Back to Home'}
         className="flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm text-foreground hover:bg-surface">
@@ -123,7 +127,7 @@ export function BoardRoute({ boardId }: { boardId: string }) {
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         {board && !editor.mountError ? conflict
           ? <button type="button" onClick={editor.reload} className="flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-danger hover:bg-surface"><AppIcon name="alert" className="size-4" /><span className="hidden sm:inline">{editor.saveLabel}.</span> Reload</button>
-          : <span role="status" className="flex min-h-11 items-center gap-1.5 px-2 text-xs text-muted"><AppIcon name={editor.savePhase === 'offline' ? 'alert' : 'checkCircle'} className="size-4" /><span className="hidden sm:inline">{editor.saveLabel}</span></span>
+          : <SaveStatusIndicator label={editor.saveLabel} icon={editor.savePhase === 'offline' ? 'alert' : 'checkCircle'} />
           : null}
         {board ? <ActionMenu label={board.kind === 'notebook' ? 'Notebook actions' : 'Whiteboard actions'} items={controls.ready
           ? settingsItems(controls, notebook, {
@@ -137,6 +141,7 @@ export function BoardRoute({ boardId }: { boardId: string }) {
             { label: 'Move to Space…', icon: 'space', onSelect: () => setMoveOpen(true) },
             { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => dispatchTrash({ type: 'OPEN', target: boardId }) },
           ]} /> : null}
+        {board ? <AssistantMascotButton open={tutorOpen} onClick={() => setTutorOpen((v) => !v)} /> : null}
         <TopBarTrailing />
       </div>
     </TopBar>
@@ -151,6 +156,7 @@ export function BoardRoute({ boardId }: { boardId: string }) {
     {board && !editor.loadError && !editor.mountError ? <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <div ref={mountOn} aria-label={title} className="relative h-[calc(100svh-4.5rem)] min-h-0 w-full overflow-hidden lg:h-auto lg:flex-1" />
       {controls.ready ? <BoardToolbarDock key={board.kind} kind={board.kind} board={editor.instance} controls={controls} style={style} /> : null}
+      {controls.ready ? <BoardSelectionBar board={editor.instance} /> : null}
       {/* Bottom left: a notebook's pages, kept small and out of the way of the drawing. */}
       {controls.ready && notebook ? <div className="pointer-events-none absolute bottom-2 left-2 top-[4.25rem] z-10 flex items-end sm:bottom-3 sm:left-3">
         <BoardPageRail tiles={tiles} actions={{
@@ -162,6 +168,14 @@ export function BoardRoute({ boardId }: { boardId: string }) {
           canRemove: controls.pages.length > 1,
         }} />
       </div> : null}
+      <BoardTutorMascotDock
+        open={tutorOpen}
+        onClose={() => setTutorOpen(false)}
+        surface={board.kind === 'notebook' ? 'notebook' : 'whiteboard'}
+        board={editor.instance}
+        boardId={board.id}
+        spaceId={board.spaceId}
+      />
     </div> : null}
 
     {board ? <MoveDialog key={`${moveOpen}-${board.spaceId}`} open={moveOpen} onClose={() => setMoveOpen(false)} board={board} /> : null}

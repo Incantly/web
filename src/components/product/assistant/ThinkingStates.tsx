@@ -157,7 +157,15 @@ export function AssistantReplyMascot({ mood }: { mood: ReplyMascotMood }) {
  * 2. After reflow: outgoing immediately transitions to `.is-exit` (`y: -8px, blur: 2px, opacity: 0` over 150ms),
  *    and after `--think-gap` (50ms) incoming releases `.is-enter-start` to glide up into place.
  */
-export function ThinkingStatus({ label }: { label: string }) {
+export function ThinkingStatus({
+  label,
+  compact = false,
+  shimmer = true,
+}: {
+  label: string
+  compact?: boolean
+  shimmer?: boolean
+}) {
   const [state, setState] = useState<{
     current: string
     leaving: string | null
@@ -201,7 +209,11 @@ export function ThinkingStatus({ label }: { label: string }) {
   const sizerText = state.leaving && state.leaving.length > state.current.length ? state.leaving : state.current
 
   return (
-    <span className="t-think" role="status" aria-live="polite">
+    <span
+      className={`t-think${compact ? ' t-think--sm' : ''}${shimmer ? '' : ' t-think--settled'}`}
+      role="status"
+      aria-live="polite"
+    >
       <span className="t-think-sizer" aria-hidden="true">
         {sizerText}
       </span>

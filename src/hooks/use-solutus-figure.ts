@@ -460,11 +460,10 @@ export function useSolutusFigure({
 
   const removeFigure = useCallback(() => {
     if (!editable) return
+    // Remove only the document node so Undo (Cmd/Ctrl+Z) can restore the figure
+    // without hitting 404 FIGURE_NOT_FOUND; note purge cleans up S3 objects.
     deleteNode()
-    if (figureId) {
-      void host.remove?.(figureId).catch(() => {})
-    }
-  }, [editable, deleteNode, figureId, host])
+  }, [editable, deleteNode])
 
   const retryLoad = useCallback(() => {
     if (!figureId) return

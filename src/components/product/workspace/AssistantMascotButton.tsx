@@ -7,7 +7,9 @@ const ASSISTANT_MASCOT_COLOURS = {
   feelings: {
     warm: ['#56A8FF', '#8CD0FF', '#D6EEFF'],
     curious: ['#38C6F8', '#7ADFFF', '#CCF2FF'],
+    playful: ['#45A6FF', '#84D2FF', '#D8F1FF'],
     delighted: ['#68ADFF', '#9CD0FF', '#E4F3FF'],
+    calm: ['#5DAEFF', '#96D2FF', '#DCF0FF'],
     sleepy: ['#6B9EFF', '#A2C2FF', '#DCE8FF'],
   },
 } as const
@@ -259,20 +261,39 @@ export function AssistantMascotButton({ open, onClick }: { open: boolean; onClic
   )
 }
 
+export type MascotTutorState = 'idle' | 'connecting' | 'listening' | 'speaking' | 'thinking'
+
 /**
- * Full-body awake mascot inside the AI sidebar's welcome area (no circle background).
+ * Full-body awake mascot inside the AI sidebar's welcome area (no circle background)
+ * and inside the Whiteboard/Notebook Live Tutor dock.
  * Expands in as the top-bar mascot shrinks away; waves on the first open, then drops its hand
- * and keeps looking at the user.
+ * and reacts with live expressions, mouth movement, and talking hands when `tutorState` is active.
  */
-export function AssistantSidebarMascot() {
-  const [store] = useState(() =>
-    createIncantly({
+export function AssistantSidebarMascot({
+  tutorState,
+  voiceLevelRef,
+  form = 'figure',
+  sizeClass = 'size-28',
+  onClick,
+}: {
+  tutorState?: MascotTutorState
+  voiceLevelRef?: React.MutableRefObject<((level: number | null) => void) | null>
+  form?: 'figure' | 'ball'
+  sizeClass?: string
+  onClick?: () => void
+} = {}) {
+  const [store] = useState(() => {
+    const s = createIncantly({
       figure: 'visitor',
       restingMood: 'warm',
       followPointer: false,
       colours: ASSISTANT_MASCOT_COLOURS,
-    }),
-  )
+    })
+    s.mouth(true)
+    s.mouthStyle('open')
+    s.talkingHands(true)
+    return s
+  })
   const [canvasReady, setCanvasReady] = useState(false)
   const containerRef = useRef<HTMLButtonElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -294,6 +315,59 @@ export function AssistantSidebarMascot() {
       cancelAnimationFrame(raf2)
     }
   }, [])
+
+  // Expose real-time voice loudness hook so live audio drives mouth, talking hands, and vocal accents at 60fps
+  useEffect(() => {
+    if (!voiceLevelRef) return
+    let lastAccentAt = 0
+    voiceLevelRef.current = (level) => {
+      store.voice(level)
+      if (level !== null && level > 0.62) {
+        const now = performance.now()
+        if (now - lastAccentAt > 1600) {
+          lastAccentAt = now
+          try {
+            store.accent()
+          } catch {
+            // ignore if activity just changed
+          }
+        }
+      }
+    }
+    return () => {
+      voiceLevelRef.current = null
+      store.voice(null)
+    }
+  }, [store, voiceLevelRef])
+
+  // Switch between full-body figure and compact glowing ball form
+  useEffect(() => {
+    store.form(form)
+  }, [store, form])
+
+  // Drive expressive activity & mood from the Live Tutor phase (never sad while working/drawing)
+  useEffect(() => {
+    if (!tutorState) return
+    if (tutorState === 'connecting') {
+      store.think()
+      store.feel('curious', { over: 0.25 })
+    } else if (tutorState === 'listening') {
+      store.voice(null)
+      store.listen()
+      store.feel('curious', { over: 0.25 })
+    } else if (tutorState === 'thinking') {
+      store.voice(null)
+      store.work()
+      store.feel('playful', { over: 0.25 })
+    } else if (tutorState === 'speaking') {
+      store.explain()
+      store.feel('warm', { over: 0.22 })
+    } else {
+      store.voice(null)
+      store.idle()
+      store.feel('warm', { over: 0.35 })
+    }
+  }, [store, tutorState])
 
   // Pop-in transformation; wave on the first open, then drop hand and keep watching the pointer
   useEffect(() => {
@@ -318,6 +392,10 @@ export function AssistantSidebarMascot() {
   }, [store])
 
   const handleClick = () => {
+    if (onClick) {
+      onClick()
+      return
+    }
     store.feel('delighted', { over: 0.2, hold: 1.8 })
     store.hands('wave', { hold: 1.8 })
     if (prefersReducedMotion()) return
@@ -337,13 +415,18 @@ export function AssistantSidebarMascot() {
       ref={containerRef}
       type="button"
       onClick={handleClick}
-      aria-label="Incantly assistant mascot"
-      className="grid size-28 cursor-pointer place-items-center border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
+      aria-label={onClick ? (form === 'ball' ? 'Expand mascot to full figure' : 'Fold mascot into a ball') : 'Incantly assistant mascot'}
+      className={`grid ${sizeClass} cursor-pointer place-items-center border-0 bg-transparent p-0 transition-[width,height,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 motion-reduce:transition-none`}
     >
-      <div ref={wrapperRef} className="relative h-full w-full drop-shadow-[0_6px_14px_rgba(30,86,178,0.18)]">
+      <div
+        ref={wrapperRef}
+        className={`relative h-full w-full drop-shadow-[0_6px_14px_rgba(30,86,178,0.18)] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          form === 'ball' ? 'scale-[1.35]' : 'scale-100'
+        }`}
+      >
         <Incantly
           incantly={store}
-          framing="bust"
+          framing={form === 'ball' ? 'face' : 'bust'}
           className={`relative z-10 h-full w-full transition-opacity duration-200 ${
             canvasReady ? 'opacity-100' : 'opacity-0'
           }`}

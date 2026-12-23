@@ -1913,9 +1913,18 @@ a.incantly-asset__button {
 }
 
 .incantly-document-editor .incantly-figure-view__btn--primary {
-  border-color: var(--ui-button);
+  padding: 0 1rem;
+  border-color: transparent;
+  border-radius: 0.75rem;
   background: var(--ui-button);
-  color: var(--ui-button-text, var(--ui-bg));
+  color: var(--ui-inverse, #ffffff);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.incantly-document-editor .incantly-figure-view__btn--primary:hover:not(:disabled) {
+  background: var(--ui-button-hover, var(--ui-button));
+  color: var(--ui-inverse, #ffffff);
 }
 
 .incantly-document-editor .incantly-figure-view__status,

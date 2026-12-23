@@ -17,6 +17,8 @@ export type StyleSection =
   | { field: 'dash'; label: string; options: Choice<StyleValues['dash']>[] }
   | { field: 'font'; label: string; options: Choice<StyleValues['font']>[] }
   | { field: 'nib'; label: string; options: Choice<StyleValues['nib']>[] }
+  | { field: 'eraserMode'; label: string; options: Choice<'whole' | 'partial'>[] }
+  | { field: 'eraserSize'; label: string; radius: number }
 
 const FILL_STYLE_LABELS: Record<StyleValues['fillStyle'], string> = { solid: 'Solid', hatch: 'Hatch', crosshatch: 'Cross-hatch' }
 const DASH_LABELS: Record<StyleValues['dash'], string> = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted' }
@@ -96,6 +98,25 @@ export function colorInputValue(current: string | null, fallback: string): strin
   if (/^#[0-9a-f]{6}$/.test(text)) return text
   if (/^#[0-9a-f]{3}$/.test(text)) return `#${[...text.slice(1)].map((digit) => digit + digit).join('')}`
   return fallback
+}
+
+/** The eraser tool's options: Whole stroke vs Partial mode, plus radius (4–40px). */
+export function eraserStyleSections(mode: 'whole' | 'partial', radius: number): StyleSection[] {
+  return [
+    {
+      field: 'eraserMode',
+      label: 'Eraser mode',
+      options: [
+        { value: 'whole', label: 'Whole stroke', chosen: mode === 'whole' },
+        { value: 'partial', label: 'Partial', chosen: mode === 'partial' },
+      ],
+    },
+    {
+      field: 'eraserSize',
+      label: 'Eraser size',
+      radius: Math.min(40, Math.max(4, Math.round(radius))),
+    },
+  ]
 }
 
 /** What the collapsed panel button says: the tool or the selection it styles. */

@@ -8,6 +8,7 @@ import { AUTOSAVE_DELAY_MS, AUTOSAVE_INITIAL, BOARD_THEME_VARS, THUMBNAIL_SIZE, 
 import { setBoardThumbnail, upsertBoardSummary } from '@/hooks/use-boards'
 import { boardsApi, type BoardDetailDto } from '@/lib/api/boards'
 import { apiErrorMessage, isApiError, NETWORK_ERROR } from '@/lib/api/errors'
+import { registerBoardEraserStyle, wrapEraserTool } from '@/lib/board-eraser-style'
 
 export const boardKey = (boardId: string) => ['board', boardId] as const
 
@@ -51,6 +52,7 @@ export function useBoardEditor(boardId: string): BoardEditor {
   const boardRef = useRef<Board | null>(null)
   const [instance, setInstance] = useState<Board | null>(null)
   const revisionRef = useRef(0)
+  const revisionBoardRef = useRef<string | null>(null)
   const phaseRef = useRef<AutosavePhase>('idle')
   // The preview: when one was last sent, its picture, the revision waiting for the next slot, and that slot's timer.
   const thumbRef = useRef<{ sentAt: number | null; image: string | null; waiting: number | null; timer: number | undefined }>({ sentAt: null, image: null, waiting: null, timer: undefined })
@@ -92,25 +94,32 @@ export function useBoardEditor(boardId: string): BoardEditor {
     let disposed = false
     let stop: (() => void) | undefined
     const thumb = thumbRef.current
-    revisionRef.current = loaded.revision
+    if (revisionBoardRef.current !== boardId) {
+      revisionBoardRef.current = boardId
+      revisionRef.current = loaded.revision
+    } else {
+      revisionRef.current = Math.max(revisionRef.current, loaded.revision)
+    }
     const kind = toBoardRecord(loaded).kind
     const settings = boardSettings(kind)
-    void import('@incantly/board').then(({ createBoard, defaultTools }) => {
+    void import('@incantly/board').then(({ createBoard, defaultTools, eraserTool }) => {
       if (disposed) return
+      const eraserCapture = wrapEraserTool(eraserTool)
       const made = createBoard({
         container,
         ...(loaded.content ? { document: loaded.content } : {}),
         // The board's agent is not wired in yet: no Ask tool.
-        tools: defaultTools.without('ask'),
+        tools: defaultTools.without('ask').with(eraserCapture.tool),
         // The screen draws its own toolbar, pages, style panel and settings menu.
         toolbar: { position: 'none' },
         // A whiteboard is one endless page: no page-size choice in the SDK's bars.
-        ui: { pages: false, zoom: false, mainMenu: false, layouts: settings.pages, styleBar: false },
+        ui: { pages: false, zoom: false, mainMenu: false, layouts: settings.pages, styleBar: false, selectionBar: false },
         theme: { base: 'light', vars: BOARD_THEME_VARS },
         onError: () => { /* bad options and render errors are the SDK's to show; the board keeps working */ },
       })
       if (!made.ok) { setMountError(made.message); return }
       const board = made.value
+      registerBoardEraserStyle(board, eraserCapture.getEraserStyle())
       boardRef.current = board
       setInstance(board)
       const { core } = board
@@ -143,7 +152,15 @@ export function useBoardEditor(boardId: string): BoardEditor {
       const board = boardRef.current
       if (board && (phaseRef.current === 'dirty' || phaseRef.current === 'offline')) {
         const file = board.save()
-        if (file.ok) void boardsApi.saveContent(boardId, revisionRef.current, file.value, true).catch(() => {})
+        if (file.ok) {
+          void boardsApi
+            .saveContent(boardId, revisionRef.current, file.value, true)
+            .then((summary) => {
+              revisionRef.current = Math.max(revisionRef.current, summary.revision)
+              upsertBoardSummary(client, user.id, summary)
+            })
+            .catch(() => {})
+        }
       }
       // A preview still waiting for its slot goes now, while the board can still draw it.
       window.clearTimeout(thumb.timer)
@@ -164,7 +181,7 @@ export function useBoardEditor(boardId: string): BoardEditor {
     dispatch('SAVE_START')
     try {
       const summary = await boardsApi.saveContent(boardId, revisionRef.current, file.value, keepalive)
-      revisionRef.current = summary.revision
+      revisionRef.current = Math.max(revisionRef.current, summary.revision)
       upsertBoardSummary(client, user.id, summary)
       setSaveError(null)
       dispatch('SAVE_OK')
@@ -198,6 +215,7 @@ export function useBoardEditor(boardId: string): BoardEditor {
   const reload = useCallback(() => {
     setMountError(null)
     setSaveError(null)
+    revisionBoardRef.current = null
     dispatch('RELOAD')
     void detail.refetch()
   }, [detail])

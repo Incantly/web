@@ -107,7 +107,7 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
   const dock = useBoardDock(kind, layer, bar, boxButton)
   const place = dock.place
   const toolIds = [...controls.bar, ...(controls.picked ? [controls.picked] : [])].map((tool) => tool.id)
-  const popover = useBoardStylePopover(board, controls.tool, style.target, toolIds, controls.setTool, layer, place.kind === 'at' ? `${dock.phase}:${place.left},${place.top}` : dock.phase)
+  const popover = useBoardStylePopover(board, controls.tool, style.target, toolIds, controls.setTool, layer, place.kind === 'at' ? `${dock.phase}:${place.left},${place.top}` : dock.phase, dock.orientation)
   const collapse = (fromKey: boolean) => { popover.close(); dock.collapse(fromKey) }
   const toolName = [...controls.bar, ...(controls.picked ? [controls.picked] : [])].find((tool) => tool.id === controls.tool)?.label ?? 'Board'
   const vertical = dock.orientation === 'vertical'
