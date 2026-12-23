@@ -3,7 +3,7 @@
 import { useReducer, useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { useCurrentUser } from '../SessionGate'
-import { firstName, greeting } from '../../../lib/identity'
+import { displayName, firstName, greeting } from '../../../lib/identity'
 import type { NoteRecord, SpaceRecord } from './model'
 import { updatedLabel } from './SpaceViews'
 import { confirmTargetReducer, DELETE_NOTE_COPY, deleteNoteTitle, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle } from './trashModel'
@@ -31,16 +31,20 @@ function spaceName(spaces: SpaceRecord[], id: string | null) {
   return id ? spaces.find((space) => space.id === id)?.name : undefined
 }
 
-type NoteOwnerInfo = { label: string; avatarUrl: string | null }
+type NoteOwnerInfo = { label: string; initial?: string; avatarUrl: string | null }
 
 function OwnerCell({ owner }: { owner: NoteOwnerInfo }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-2 text-xs text-muted" title={owner.label}>
+    <span className="inline-flex max-w-full items-center gap-2 text-sm text-muted" title={owner.label}>
       {owner.avatarUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={owner.avatarUrl} alt="" className="size-6 shrink-0 rounded-full object-cover" />
+        <img src={owner.avatarUrl} alt="" className="size-7 shrink-0 rounded-full object-cover" />
+      ) : owner.initial ? (
+        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">
+          {owner.initial}
+        </span>
       ) : (
-        <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-muted">
+        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-muted">
           <AppIcon name="user" className="size-3.5" />
         </span>
       )}
@@ -188,10 +192,11 @@ export function NotesView() {
     }
   }
   const ownIds = new Set(notes.map((note) => note.id))
+  const ownerInitial = (displayName(user).trim()[0] ?? 'M').toUpperCase()
   const entries = [
     ...notes.map((note) => ({
       note,
-      owner: { label: user.email || user.name || 'You', avatarUrl: null } as NoteOwnerInfo,
+      owner: { label: 'me', initial: ownerInitial, avatarUrl: null } as NoteOwnerInfo,
       sharedGrant: null as SharedWithMeItemDto | null,
     })),
     ...shared
