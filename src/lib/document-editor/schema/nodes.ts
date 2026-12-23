@@ -289,7 +289,18 @@ const IncantlyFigure = Node.create({
       contenteditable: 'false',
     }),
   ],
-  addNodeView: () => ReactNodeViewRenderer(SolutusFigureView),
+  addNodeView: () =>
+    ReactNodeViewRenderer(SolutusFigureView, {
+      stopEvent: ({ event }) => {
+        const target = event.target as HTMLElement | null
+        if (!target) return false
+        return Boolean(
+          target.closest(
+            'input, textarea, select, button, form, .incantly-figure-view__drawer, .incantly-figure-view__corner-actions, .incantly-figure-view__sliders, .incantly-figure-view__stage',
+          ),
+        )
+      },
+    }),
 })
 const PageBreak = leaf('pageBreak', 'div')
 

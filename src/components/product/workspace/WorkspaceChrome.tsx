@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AppIcon } from '../AppIcon'
+import { AppIcon, type IconName } from '../AppIcon'
+import { ThinkingStatus } from '../assistant/ThinkingStates'
 import { InboxPopover } from '../InboxPopover'
 import { useAssistant } from '@/hooks/use-assistant'
 import { useBilling } from '@/hooks/use-billing'
@@ -23,10 +24,10 @@ import { PlansDialog } from './PlansDialog'
 import { OfflineBanner } from './ui'
 
 /**
- * Connection state for the banner. Background refreshes pause on their own while offline or hidden
+ * Connection state for the workspace. Background refreshes pause on their own while offline or hidden
  * (TanStack Query's online and focus managers) and resume on reconnect; note sync flushes then too.
  */
-function useOnline() {
+export function useOnline() {
   const [online, setOnline] = useState(true)
   const [backOnline, setBackOnline] = useState(false)
   useEffect(() => {
@@ -34,7 +35,7 @@ function useOnline() {
     let previous = true
     const update = () => {
       const next = navigator.onLine
-      if (next && !previous) { setBackOnline(true); window.clearTimeout(timer); timer = window.setTimeout(() => setBackOnline(false), 4000) }
+      if (next && !previous) { setBackOnline(true); window.clearTimeout(timer); timer = window.setTimeout(() => setBackOnline(false), 2000) }
       previous = next
       setOnline(next)
     }
@@ -44,6 +45,40 @@ function useOnline() {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); window.clearTimeout(timer) }
   }, [])
   return { online, backOnline }
+}
+
+/**
+ * Inline top-bar save & connection status:
+ * - When offline, replaces "Saved" with "Offline" (no top banner bar).
+ * - When reconnecting, runs the sidebar AI shimmer-wave + cross-blur transition into "Online",
+ *   then smoothly transitions to "Saved" (or the current save state).
+ */
+export function SaveStatusIndicator({
+  label,
+  icon,
+  tone = 'text-muted',
+}: {
+  label: string
+  icon: IconName
+  tone?: string
+}) {
+  const { online, backOnline } = useOnline()
+  const displayLabel = !online ? 'Offline' : backOnline ? 'Online' : label
+  const displayIcon: IconName = !online ? 'alert' : backOnline ? 'checkCircle' : icon
+  const displayTone = !online ? 'text-muted' : backOnline ? 'text-foreground' : tone
+  return (
+    <span
+      role="status"
+      aria-live="polite"
+      aria-label={displayLabel}
+      className={`flex min-h-11 items-center gap-1.5 px-2 text-xs ${displayTone}`}
+    >
+      <AppIcon name={displayIcon} className="size-4 shrink-0" />
+      <span className="hidden sm:inline-flex sm:items-center">
+        <ThinkingStatus label={displayLabel} compact shimmer={backOnline} />
+      </span>
+    </span>
+  )
 }
 
 /** Offline notice (or a brief "back online"), shown above the top bar. */

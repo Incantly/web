@@ -1,3 +1,4 @@
+import katex from 'katex'
 import {
   PAGE_PRESETS, documentToHtml, exportMarkdown, exportText, formatHeaderFooterField, headerFooterDocumentTitle, normalizeHeaderFooterContent, normalizePageSetup, serializeIncantlyDocument,
   type ExportResult, type HeaderFooterLine, type HeaderFooterParagraphNode, type IncantlyDocument, type PageHeaderFooterVariants,
@@ -23,25 +24,200 @@ export function downloadExport(result: ExportResult): void {
 
 export interface PagedPreviewResult {
   totalPages: number
+  /** Full unscaled width of one rendered page (px). */
+  pageWidth: number
+  /** Full unscaled height of the stacked pages (px). */
+  totalHeight: number
   /** Removes the styles the renderer added to the page. Call it when the preview goes away. */
   cleanup: () => void
+}
+
+export interface FigureSnapshot {
+  dataUrl?: string
+  svgMarkup?: string
+  title?: string
+  caption?: string
+  isControlsOnly?: boolean
 }
 
 export interface WebExportOptions {
   /** Print the note's headers and footers (PDF and Word). Defaults to true. */
   headerFooter?: boolean
+  /** Live rendered figure snapshots keyed by `figureId` (for PDF preview & print). */
+  figureSnapshots?: Record<string, FigureSnapshot>
+}
+
+/**
+ * Captures rendered canvas/SVG snapshots of live Solutus figures in the open note editor
+ * so PDF export prints the actual graphs & diagrams instead of placeholder ID boxes.
+ */
+export function collectLiveFigureSnapshots(editorRoot: HTMLElement | null): Record<string, FigureSnapshot> {
+  if (!editorRoot || typeof document === 'undefined') return {}
+  const snapshots: Record<string, FigureSnapshot> = {}
+  const figureEls = editorRoot.querySelectorAll<HTMLElement>('[data-incantly-figure][data-figure-id]')
+  for (const el of figureEls) {
+    const figureId = el.getAttribute('data-figure-id')?.trim()
+    if (!figureId) continue
+    if (el.getAttribute('data-layout') === 'controls') {
+      snapshots[figureId] = { isControlsOnly: true }
+      continue
+    }
+    const stage = el.querySelector<HTMLElement>('.incantly-figure-view__stage')
+    if (!stage) continue
+
+    const canvas = stage.querySelector('canvas')
+    if (canvas) {
+      try {
+        const dataUrl = canvas.toDataURL('image/png')
+        if (dataUrl && dataUrl !== 'data:,') {
+          snapshots[figureId] = { dataUrl }
+          continue
+        }
+      } catch {
+        // Fall through to SVG / img check if canvas is tainted
+      }
+    }
+
+    const svg = stage.querySelector('svg')
+    if (svg) {
+      const clone = svg.cloneNode(true) as SVGSVGElement
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+      const rect = svg.getBoundingClientRect()
+      if (!clone.getAttribute('viewBox') && rect.width > 0 && rect.height > 0) {
+        clone.setAttribute('viewBox', `0 0 ${Math.round(rect.width)} ${Math.round(rect.height)}`)
+      }
+      clone.removeAttribute('width')
+      clone.removeAttribute('height')
+      clone.style.width = '100%'
+      clone.style.height = 'auto'
+      clone.style.maxHeight = '420px'
+      clone.style.display = 'block'
+      const svgMarkup = new XMLSerializer().serializeToString(clone)
+      snapshots[figureId] = { svgMarkup }
+      continue
+    }
+
+    const img = stage.querySelector('img')
+    if (img?.src) {
+      snapshots[figureId] = { dataUrl: img.src }
+    }
+  }
+  return snapshots
+}
+
+function collectFigureNodes(nodes: IncantlyDocument['content']): Array<{ figureId: string; title?: string; caption?: string }> {
+  const result: Array<{ figureId: string; title?: string; caption?: string }> = []
+  const walk = (list: readonly unknown[]) => {
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object') continue
+      const node = raw as { type?: string; attrs?: Record<string, unknown>; content?: unknown[] }
+      if (node.type === 'figure' && typeof node.attrs?.figureId === 'string') {
+        result.push({
+          figureId: node.attrs.figureId,
+          title: typeof node.attrs.title === 'string' ? node.attrs.title : undefined,
+          caption: typeof node.attrs.caption === 'string' ? node.attrs.caption : undefined,
+        })
+      }
+      if (Array.isArray(node.content)) walk(node.content)
+    }
+  }
+  walk(nodes)
+  return result
 }
 
 /**
  * The export HTML split into its stylesheet and body. The `@page` rule (with the SDK's default
  * title and "page / pages" boxes) is left out: print pages are laid out here, with the note's own
- * headers and footers.
+ * headers and footers. Inline & block LaTeX math is hydrated with KaTeX, and live figure snapshots
+ * replace placeholder figure cards.
  */
-export function printableHtml(documentValue: IncantlyDocument): { css: string; body: string } {
+export function printableHtml(documentValue: IncantlyDocument, options: WebExportOptions = {}): { css: string; body: string } {
   const parsed = new DOMParser().parseFromString(documentToHtml(documentValue), 'text/html')
+
+  // 1. Hydrate inline LaTeX math via KaTeX
+  for (const code of Array.from(parsed.querySelectorAll<HTMLElement>('code.math-inline[data-latex]'))) {
+    const latex = code.getAttribute('data-latex') ?? code.textContent ?? ''
+    if (!latex.trim()) continue
+    const span = parsed.createElement('span')
+    span.className = 'incantly-export-math-inline'
+    span.innerHTML = katex.renderToString(latex, { displayMode: false, throwOnError: false })
+    code.replaceWith(span)
+  }
+
+  // 2. Hydrate block LaTeX math via KaTeX
+  for (const code of Array.from(parsed.querySelectorAll<HTMLElement>('figure.math code[data-latex]'))) {
+    const latex = code.getAttribute('data-latex') ?? code.textContent ?? ''
+    if (!latex.trim()) continue
+    const pre = code.closest('pre') ?? code
+    const block = parsed.createElement('div')
+    block.className = 'incantly-export-math-block'
+    block.innerHTML = katex.renderToString(latex, { displayMode: true, throwOnError: false })
+    pre.replaceWith(block)
+  }
+
+  // 3. Hydrate figure placeholder cards with live rendered SVG / Canvas snapshots
+  const snapshots = options.figureSnapshots
+  if (snapshots && Object.keys(snapshots).length > 0) {
+    const figureNodes = collectFigureNodes(documentValue.content)
+    let nodeCursor = 0
+    for (const aside of Array.from(parsed.querySelectorAll<HTMLElement>('aside.attachment'))) {
+      const detailText = aside.querySelector('span')?.textContent?.trim() ?? ''
+      const titleText = aside.querySelector('strong')?.textContent?.trim() ?? ''
+      let matchedId: string | null = null
+      let matchedMeta: { figureId: string; title?: string; caption?: string } | undefined
+
+      if (detailText.startsWith('id:fig_')) {
+        matchedId = detailText.slice('id:'.length)
+        matchedMeta = figureNodes.find((entry) => entry.figureId === matchedId)
+      } else if (nodeCursor < figureNodes.length) {
+        const candidate = figureNodes[nodeCursor]
+        const expectedTitle = candidate.title ?? 'Figure'
+        const expectedDetail = candidate.caption ?? `id:${candidate.figureId}`
+        if (titleText === expectedTitle && detailText === expectedDetail) {
+          matchedId = candidate.figureId
+          matchedMeta = candidate
+          nodeCursor += 1
+        }
+      }
+
+      if (!matchedId) continue
+      const snap = snapshots[matchedId]
+      if (!snap) continue
+
+      if (snap.isControlsOnly) {
+        aside.remove()
+        continue
+      }
+
+      const fig = parsed.createElement('figure')
+      fig.className = 'incantly-export-figure'
+      if (snap.dataUrl) {
+        const img = parsed.createElement('img')
+        img.src = snap.dataUrl
+        img.alt = matchedMeta?.title || 'Figure'
+        fig.append(img)
+      } else if (snap.svgMarkup) {
+        const holder = parsed.createElement('div')
+        holder.className = 'incantly-export-figure__svg'
+        holder.innerHTML = snap.svgMarkup
+        fig.append(holder)
+      } else {
+        continue
+      }
+      const captionText = matchedMeta?.caption || matchedMeta?.title
+      if (captionText) {
+        const figcaption = parsed.createElement('figcaption')
+        figcaption.textContent = captionText
+        fig.append(figcaption)
+      }
+      aside.replaceWith(fig)
+    }
+  }
+
   const css = Array.from(parsed.querySelectorAll('style')).map((style) => style.textContent ?? '').join('\n')
     .replace(/@page\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '')
     .replace(/h1\{string-set:[^}]*\}/g, '')
+    .replace(/\bbody\{[^}]*\}/g, '')
   return { css, body: parsed.body.innerHTML }
 }
 
@@ -60,7 +236,7 @@ function chromeBox(lines: HeaderFooterLine[], edge: 'top' | 'bottom', metrics: P
  * caller owns the element; `printPagedPreview` prints it.
  */
 export async function renderPagedPreview(target: HTMLElement, documentValue: IncantlyDocument, options: WebExportOptions = {}): Promise<PagedPreviewResult> {
-  const { css, body } = printableHtml(documentValue)
+  const { css, body } = printableHtml(documentValue, options)
   const metrics = pageMetrics(documentValue.metadata.pageSetup)
   const textWidth = metrics.width - metrics.margins.left - metrics.margins.right
   const style = document.createElement('style')
@@ -112,7 +288,11 @@ export async function renderPagedPreview(target: HTMLElement, documentValue: Inc
   sheet.dataset.pageHeight = String(metrics.height)
   sheet.append(...pages)
   target.replaceChildren(style, sheet)
-  return { totalPages: pages.length, cleanup: () => target.replaceChildren() }
+  const pageW = Math.floor(metrics.width)
+  const pageH = Math.floor(metrics.height) - 1
+  const gapPx = 16
+  const totalHeight = pages.length * pageH + Math.max(0, pages.length - 1) * gapPx
+  return { totalPages: pages.length, pageWidth: pageW, totalHeight, cleanup: () => target.replaceChildren() }
 }
 
 /**

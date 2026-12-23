@@ -92,6 +92,13 @@ function SectionBody({ section, style }: { section: StyleSection; style: BoardSt
     case 'font': return <Options options={section.options} onPick={(value, pointer) => style.set('font', value, pointer)}
       render={(option) => <span className={`px-0.5 text-[0.8rem] ${FONT_CLASS[option.value]}`}>{option.label}</span>} />
     case 'nib': return <Options options={section.options} icon={(value) => `nib-${value}`} onPick={(value, pointer) => style.set('nib', value, pointer)} />
+    case 'eraserMode': return <Options options={section.options} render={(option) => <span className="px-1.5">{option.label}</span>} onPick={(value, pointer) => style.setEraserMode(value, pointer)} />
+    case 'eraserSize': return <div className="flex w-full items-center gap-2">
+      <input type="range" min={4} max={40} step={1} value={section.radius} aria-label="Eraser size" aria-valuetext={`${section.radius}px`}
+        onChange={(event) => style.setEraserSize(Number(event.target.value))}
+        className="h-8 min-w-0 flex-1 cursor-pointer accent-[var(--ui-button)] pointer-coarse:h-11" />
+      <span className="w-9 shrink-0 text-right text-xs tabular-nums text-muted">{section.radius}px</span>
+    </div>
   }
 }
 
@@ -107,15 +114,23 @@ export function BoardStylePopover({ style, popover }: { style: BoardStyleControl
   const at = place && !place.sheet ? place : null
   return <section ref={attach} role="dialog" aria-label={style.title} data-board-style-popover=""
     style={at ? { left: at.left, top: at.top } : undefined}
-    className={`gloss-panel gloss-pop fixed z-30 flex flex-col gap-3 p-3 motion-reduce:animate-none ${sheet
+    className={`gloss-panel gloss-pop fixed z-30 flex flex-col p-3 motion-reduce:animate-none ${sheet
       ? 'inset-x-0 bottom-0 max-h-[60svh] overflow-y-auto overscroll-contain rounded-t-2xl pb-[max(0.75rem,env(safe-area-inset-bottom))]'
       : `w-[13.5rem] rounded-2xl pointer-coarse:w-[15.5rem] ${at ? '' : 'invisible left-0 top-0'}`}`}>
-    {at ? <span aria-hidden="true" style={{ left: at.arrowX }} data-side={at.side} className={`gloss-caret absolute size-3 -translate-x-1/2 rotate-45 ${at.side === 'below' ? '-top-1.5' : '-bottom-1.5'}`} /> : null}
+    {at ? (
+      'arrowX' in at ? (
+        <span aria-hidden="true" style={{ left: at.arrowX }} data-side={at.side} className={`gloss-caret absolute size-3 -translate-x-1/2 rotate-45 ${at.side === 'below' ? '-top-1.5' : '-bottom-1.5'}`} />
+      ) : (
+        <span aria-hidden="true" style={{ top: at.arrowY }} data-side={at.side} className={`gloss-caret absolute size-3 -translate-y-1/2 rotate-45 ${at.side === 'right' ? '-left-1.5' : '-right-1.5'}`} />
+      )
+    ) : null}
+    <div className={`flex flex-col gap-3 ${sheet ? '' : 'max-h-[calc(100svh-2.5rem)] overflow-y-auto overscroll-contain'}`}>
     {sheet ? <div className="flex items-center justify-between">
       <h2 className="text-sm font-medium text-foreground">{style.title}</h2>
       <button type="button" onClick={close} aria-label={`Close ${style.title.toLowerCase()}`} className="grid size-11 place-items-center rounded-lg text-muted hover:bg-foreground/[0.06]"><span aria-hidden="true" className="text-lg leading-none">×</span></button>
     </div> : null}
     {style.sections.map((section) => <Section key={section.field} label={section.label}><SectionBody section={section} style={style} /></Section>)}
     {style.error ? <p role="alert" className="text-xs text-danger">{style.error}</p> : null}
+    </div>
   </section>
 }

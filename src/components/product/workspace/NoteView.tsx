@@ -50,7 +50,7 @@ import { NoteParamsProvider } from '../../../lib/document-editor/noteParams'
 import { useFigures } from '@/hooks/use-figures'
 import { useNoteSession } from './useNoteSession'
 import { libraryFollowUp, useServerAssetHost } from './useAssets'
-import { ConnectionBanner, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
+import { SaveStatusIndicator, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
 import { LiveCollabNotice, LivePresence } from './LivePresence'
 import { CommentsPanel } from './CommentsPanel'
 import { NoteContextPanel } from './NoteContextPanel'
@@ -90,23 +90,26 @@ const liveSaveIcon: Record<LiveSaveStatus, IconName> = { connecting: 'clock', sa
 function LiveSaveIndicator({ bound }: { bound: boolean }) {
   const status = useLiveSaveStatus(bound)
   const label = LIVE_SAVE_COPY[status]
-  return <span role="status" aria-live="polite" className="flex shrink-0 items-center">
-    <span className="flex min-h-11 items-center gap-1.5 px-2 text-xs text-muted" aria-label={label}>
-      <AppIcon name={liveSaveIcon[status]} className="size-4 shrink-0" /><span className="hidden sm:inline">{label}</span>
-    </span>
-  </span>
+  return <SaveStatusIndicator label={label} icon={liveSaveIcon[status]} />
 }
 
 /** Saved · Saving · Offline (n pending) · Conflict, announced politely to assistive tech. */
 function SyncIndicator({ state, cached, onResolve }: { state: SyncState | null; cached: boolean; onResolve: () => void }) {
   const copy = cached ? { label: () => 'Syncing…', icon: 'clock' as IconName, tone: 'text-muted' } : state ? syncCopy[state.status] : null
   const needsAction = state && (state.status === 'conflict' || state.status === 'error')
-  const content = copy ? <><AppIcon name={copy.icon} className="size-4 shrink-0" /><span className="hidden sm:inline">{copy.label(state ?? { status: 'saved', pending: 0, revisionNumber: 0 })}</span></> : null
-  return <span role="status" aria-live="polite" className="flex shrink-0 items-center">
-    {needsAction
-      ? <button type="button" onClick={onResolve} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold hover:bg-surface ${copy?.tone}`} aria-label={`${copy?.label(state)}. Resolve`}>{content}</button>
-      : <span className={`flex min-h-11 items-center gap-1.5 px-2 text-xs ${copy?.tone ?? ''}`} aria-label={copy ? copy.label(state ?? { status: 'saved', pending: 0, revisionNumber: 0 }) : undefined}>{content}</span>}
-  </span>
+  if (!copy) return null
+  const text = copy.label(state ?? { status: 'saved', pending: 0, revisionNumber: 0 })
+  if (needsAction) {
+    return (
+      <span role="status" aria-live="polite" className="flex shrink-0 items-center">
+        <button type="button" onClick={onResolve} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold hover:bg-surface ${copy.tone}`} aria-label={`${text}. Resolve`}>
+          <AppIcon name={copy.icon} className="size-4 shrink-0" />
+          <span className="hidden sm:inline">{text}</span>
+        </button>
+      </span>
+    )
+  }
+  return <SaveStatusIndicator label={text} icon={copy.icon} tone={copy.tone} />
 }
 
 /** The note (or board) title in the top bar; renames are sent after a short pause. */
@@ -383,7 +386,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   }, [liveTitle, listedTitle, cache, noteId])
 
   return <>
-    <TopBar banner={<ConnectionBanner />}>
+    <TopBar>
       <TopBarLeading />
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5">
         {space ? <><button type="button" onClick={() => onOpenSpace(space.id)} className="flex min-h-11 max-w-[40%] shrink items-center gap-1.5 rounded-lg px-1.5 text-sm text-muted hover:bg-surface hover:text-foreground"><SpaceGlyph icon={space.icon} size="sm" /><span className="truncate">{space.name}</span></button><span aria-hidden="true" className="text-subtle">/</span></> : null}

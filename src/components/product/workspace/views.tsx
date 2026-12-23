@@ -3,7 +3,7 @@
 import { useReducer, useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { useCurrentUser } from '../SessionGate'
-import { firstName, greeting } from '../../../lib/identity'
+import { displayName, firstName, greeting } from '../../../lib/identity'
 import type { NoteRecord, SpaceRecord } from './model'
 import { updatedLabel } from './SpaceViews'
 import { confirmTargetReducer, DELETE_NOTE_COPY, deleteNoteTitle, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle } from './trashModel'
@@ -22,7 +22,7 @@ import { GlassFile } from './GlassFile'
 import { boardThumbnailUrl } from '../../../lib/api/boards'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { PickerDialog } from './dialogs'
-import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, NotesGridSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
 
 /** Loading state of the server notes list. */
 export type ListStatus = { loading: boolean; error: unknown; retry: () => void; hasMore?: boolean; loadMore?: () => void; loadingMore?: boolean }
@@ -31,16 +31,20 @@ function spaceName(spaces: SpaceRecord[], id: string | null) {
   return id ? spaces.find((space) => space.id === id)?.name : undefined
 }
 
-type NoteOwnerInfo = { label: string; avatarUrl: string | null }
+type NoteOwnerInfo = { label: string; initial?: string; avatarUrl: string | null }
 
 function OwnerCell({ owner }: { owner: NoteOwnerInfo }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-2 text-xs text-muted" title={owner.label}>
+    <span className="inline-flex max-w-full items-center gap-2 text-sm text-muted" title={owner.label}>
       {owner.avatarUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={owner.avatarUrl} alt="" className="size-6 shrink-0 rounded-full object-cover" />
+        <img src={owner.avatarUrl} alt="" className="size-7 shrink-0 rounded-full object-cover" />
+      ) : owner.initial ? (
+        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">
+          {owner.initial}
+        </span>
       ) : (
-        <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-surface text-muted">
+        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-muted">
           <AppIcon name="user" className="size-3.5" />
         </span>
       )}
@@ -107,7 +111,7 @@ export function HomeView() {
     {notesStatus.loading || notesStatus.error || home.workTotal ? <section aria-labelledby="continue-heading" className="mt-10 min-w-0">
       <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Continue</h2>{showSeeAll(home.notesTotal) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
       <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
-      {notesStatus.loading ? <div className="mt-4"><ListSkeleton rows={3} label="Loading recent work" /></div>
+      {notesStatus.loading ? <div className="mt-5"><NotesGridSkeleton count={4} label="Loading recent work" /></div>
         : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
         : home.items.length ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {home.items.map((item) => {
@@ -188,10 +192,11 @@ export function NotesView() {
     }
   }
   const ownIds = new Set(notes.map((note) => note.id))
+  const ownerInitial = (displayName(user).trim()[0] ?? 'M').toUpperCase()
   const entries = [
     ...notes.map((note) => ({
       note,
-      owner: { label: user.email || user.name || 'You', avatarUrl: null } as NoteOwnerInfo,
+      owner: { label: 'me', initial: ownerInitial, avatarUrl: null } as NoteOwnerInfo,
       sharedGrant: null as SharedWithMeItemDto | null,
     })),
     ...shared

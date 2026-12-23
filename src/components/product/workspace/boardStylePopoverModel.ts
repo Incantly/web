@@ -7,8 +7,8 @@
 /** What the popover hangs under: a tool's id, or the selection's style button. */
 export const SELECTION_ANCHOR = 'selection'
 
-/** Style targets that belong to a tool itself (ink and new shapes); the selection's belongs to the style button. */
-export const TOOL_STYLE_TARGETS: ReadonlySet<string> = new Set(['pen', 'highlighter', 'shape'])
+/** Style targets that belong to a tool itself (ink, eraser and new shapes); the selection's belongs to the style button. */
+export const TOOL_STYLE_TARGETS: ReadonlySet<string> = new Set(['pen', 'highlighter', 'shape', 'eraser'])
 
 /**
  * A click on tool `clicked`: another tool is picked (the popover closes); the chosen tool again toggles its popover
@@ -34,6 +34,7 @@ export type Rect = { left: number; top: number; width: number; height: number }
 export type Placement =
   | { sheet: true }
   | { sheet: false; left: number; top: number; side: 'below' | 'above'; arrowX: number }
+  | { sheet: false; left: number; top: number; side: 'right' | 'left'; arrowY: number }
 
 /** Under this window width the popover is a bottom sheet. */
 export const SHEET_BELOW = 640
@@ -42,11 +43,33 @@ const MARGIN = 8
 const ARROW_INSET = 16
 
 /**
- * Where the popover goes: centred under `anchor`, shifted to stay `MARGIN` inside the window, above it when it does not
- * fit below and fits better above. `arrowX` is the caret's x inside the popover, pointing at the anchor's centre.
+ * Where the popover goes:
+ * - Horizontal toolbar: centred under `anchor`, shifted to stay `MARGIN` inside the window, flipped above when needed.
+ * - Vertical toolbar: beside `anchor` (to the right when docked left, to the left when docked right), centred vertically.
  */
-export function placePopover(anchor: Rect, size: { width: number; height: number }, view: { width: number; height: number }): Placement {
+export function placePopover(
+  anchor: Rect,
+  size: { width: number; height: number },
+  view: { width: number; height: number },
+  orientation: 'horizontal' | 'vertical' = 'horizontal',
+): Placement {
   if (view.width < SHEET_BELOW) return { sheet: true }
+  if (orientation === 'vertical') {
+    const rightEdge = anchor.left + anchor.width + GAP
+    const roomRight = view.width - rightEdge - MARGIN
+    const roomLeft = anchor.left - GAP - MARGIN
+    const side: 'right' | 'left' = roomRight >= size.width || roomRight >= roomLeft ? 'right' : 'left'
+    const maxLeft = Math.max(MARGIN, view.width - size.width - MARGIN)
+    const left =
+      side === 'right'
+        ? Math.min(maxLeft, rightEdge)
+        : Math.max(MARGIN, anchor.left - GAP - size.width)
+    const centreY = anchor.top + anchor.height / 2
+    const maxTop = Math.max(MARGIN, view.height - size.height - MARGIN)
+    const top = Math.min(maxTop, Math.max(MARGIN, centreY - size.height / 2))
+    const arrowY = Math.min(size.height - ARROW_INSET, Math.max(ARROW_INSET, centreY - top))
+    return { sheet: false, left, top, side, arrowY }
+  }
   const centre = anchor.left + anchor.width / 2
   const maxLeft = Math.max(MARGIN, view.width - size.width - MARGIN)
   const left = Math.min(maxLeft, Math.max(MARGIN, centre - size.width / 2))
