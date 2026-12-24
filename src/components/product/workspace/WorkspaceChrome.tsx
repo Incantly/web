@@ -143,10 +143,9 @@ export function TopBarLeading() {
 export function TopBarTrailing() {
   const { toggleAssistant, inbox } = useWorkspaceUI()
   const { available, open } = useAssistant()
-  const { view } = useNavigation()
   const { createNote } = useNotes()
   const [customizerOpen, setCustomizerOpen] = useState(false)
-  const showCustomizer = !available && view === 'home'
+  const showCustomizer = !available
   return <>
     {available ? <AssistantMascotButton open={open} onClick={toggleAssistant} /> : null}
     {showCustomizer ? (
