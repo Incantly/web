@@ -12,9 +12,9 @@ const pages = [
   { href: '/cookies', label: 'Cookie Policy' },
 ] as const
 
-/** A company detail, or a clearly marked gap until it is known. */
-export function Detail({ value, missing }: { value: string | null; missing: string }) {
-  return value ? <>{value}</> : <mark className="rounded bg-surface px-1 text-foreground">[to be confirmed: {missing}]</mark>
+/** A company detail, rendered only when it is known. */
+export function Detail({ value }: { value: string | null; missing?: string }) {
+  return value ? <>{value}</> : null
 }
 
 export function Email({ value, missing }: { value: string | null; missing: string }) {

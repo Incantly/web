@@ -10,9 +10,23 @@ import { ImageResponse } from 'next/og'
 export const ogSize = { width: 1200, height: 630 }
 export const ogContentType = 'image/png'
 
-const root = process.cwd()
-const css = readFileSync(join(root, 'src/app/globals.css'), 'utf8')
-const palette = (name: string) => {
+type CardColors = {
+  canvas: string
+  surface: string
+  border: string
+  text: string
+  muted: string
+  subtle: string
+  stage: string
+  grid: string
+  guide: string
+  helix: string
+  sine: string
+  cosine: string
+  point: string
+}
+
+function palette(css: string, name: string) {
   const match = css.match(new RegExp(`--palette-${name}:\\s*(#[0-9a-fA-F]{6})`))
   if (!match) throw new Error(`Missing --palette-${name} in globals.css`)
   return match[1]
@@ -23,27 +37,41 @@ const towardBlack = (hex: string, share: number) => {
   return `rgb(${channels.join(', ')})`
 }
 
-const colors = {
-  canvas: palette('white'),
-  surface: palette('soft'),
-  border: palette('border'),
-  text: towardBlack(palette('ink'), 0.38),
-  muted: towardBlack(palette('ink'), 0.72),
-  subtle: palette('ink'),
-  stage: palette('night'),
-  grid: palette('night-line'),
-  guide: palette('night-glow'),
-  helix: palette('viz-blue'),
-  sine: palette('viz-green'),
-  cosine: palette('viz-pink'),
-  point: palette('viz-orange'),
+type CardAssets = { colors: CardColors; serif: Buffer; logo: string; art: string }
+let assets: CardAssets | undefined
+
+/**
+ * Loads build-time assets on first render, never at module scope: Next bundles this module into the
+ * server graph that Workers evaluate for dynamic routes, where `src/` is not on disk. The OG image
+ * routes themselves are prerendered at build time, when these files exist.
+ */
+function loadAssets(): CardAssets {
+  if (assets) return assets
+  const root = process.cwd()
+  const css = readFileSync(join(root, 'src/app/globals.css'), 'utf8')
+  const colors: CardColors = {
+    canvas: palette(css, 'white'),
+    surface: palette(css, 'soft'),
+    border: palette(css, 'border'),
+    text: towardBlack(palette(css, 'ink'), 0.38),
+    muted: towardBlack(palette(css, 'ink'), 0.72),
+    subtle: palette(css, 'ink'),
+    stage: palette(css, 'night'),
+    grid: palette(css, 'night-line'),
+    guide: palette(css, 'night-glow'),
+    helix: palette(css, 'viz-blue'),
+    sine: palette(css, 'viz-green'),
+    cosine: palette(css, 'viz-pink'),
+    point: palette(css, 'viz-orange'),
+  }
+  const serif = readFileSync(join(root, 'node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf'))
+  const logo = `data:image/svg+xml;base64,${readFileSync(join(root, 'public/incantly-logo.svg')).toString('base64')}`
+  assets = { colors, serif, logo, art: helixArt(colors) }
+  return assets
 }
 
-const serif = readFileSync(join(root, 'node_modules/katex/dist/fonts/KaTeX_Main-Regular.ttf'))
-const logo = `data:image/svg+xml;base64,${readFileSync(join(root, 'public/incantly-logo.svg')).toString('base64')}`
-
 /** Euler's helix with its sine and cosine shadows, drawn at an isometric angle like the landing showcase. */
-function helixArt() {
+function helixArt(colors: CardColors) {
   const size = 380
   const margin = 34
   const turns = 2
@@ -90,9 +118,8 @@ function helixArt() {
   </svg>`
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
 }
-const art = helixArt()
-
 export function ogCard({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle: string }) {
+  const { colors, serif, logo, art } = loadAssets()
   return new ImageResponse(
     <div style={{ width: '100%', height: '100%', display: 'flex', background: colors.surface, padding: 48 }}>
       <div style={{ flex: 1, display: 'flex', borderRadius: 36, border: `2px solid ${colors.border}`, background: colors.canvas, overflow: 'hidden' }}>
