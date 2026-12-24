@@ -137,14 +137,14 @@ export function AuthScreen({ initialMode = 'login', oauthError }: { initialMode?
   const heading = signedInUser ? 'You’re signed in.' : codeSent ? 'Check your email.' : titles[mode]
 
   return (
-    <main className="grid min-h-svh bg-canvas lg:grid-cols-2">
-      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-default bg-surface p-12 lg:flex [&>a]:relative [&>div:last-child]:relative">
+    <main className="auth-shell">
+      <section className="auth-panel auth-panel--shader relative hidden flex-col justify-between overflow-hidden p-8 lg:flex xl:p-12 [&>a]:relative [&>div:last-child]:relative">
         <GrowthShader />
         <Link href="/" className="flex items-center gap-2 font-display text-3xl text-foreground no-underline"><Image src="/incantly-logo.svg" alt="" width={24} height={33} />incantly</Link>
         <div><h1 className="font-display text-5xl leading-tight text-foreground">A quiet place for ideas to become more.</h1><p className="mt-6 text-muted">Write, research, and follow every question.</p></div>
       </section>
 
-      <section className="flex min-w-0 flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-10">
+      <section className="auth-panel auth-panel--form flex min-w-0 flex-col px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-10">
         <header className="flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2 font-display text-2xl text-foreground no-underline lg:invisible" aria-label="Incantly home"><Image src="/incantly-logo.svg" alt="" width={18} height={25} />incantly</Link>
           <Link href="/" className={navLink}><span aria-hidden="true" className="mr-1">←</span>Back to home</Link>

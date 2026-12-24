@@ -9,6 +9,7 @@ import {
 } from '@/components/product/workspace/figureModel'
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
 import { Select } from '@/components/product/workspace/Select'
+import { Camera3DViewStrip } from '@/components/product/workspace/Camera3DViewStrip'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
@@ -156,6 +157,12 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
       {!fig.isControlsOnly ? (
         <div className="incantly-figure-view__frame">
           {cornerActions}
+          {fig.is3D && fig.loadState.status === 'ready' ? (
+            <Camera3DViewStrip
+              onSelect={fig.set3DCameraView}
+              className={`absolute right-2 z-20 ${editable ? 'top-12' : 'top-2'}`}
+            />
+          ) : null}
           {fig.loadState.status === 'loading' ? (
             <div className="incantly-figure-view__state" style={{ minHeight: fig.height }}>
               Loading figure…
@@ -191,6 +198,12 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
       ) : (
         <>
           {cornerActions}
+          {fig.is3D && fig.loadState.status === 'ready' ? (
+            <Camera3DViewStrip
+              onSelect={fig.set3DCameraView}
+              className={`absolute right-2 z-20 ${editable ? 'top-12' : 'top-2'}`}
+            />
+          ) : null}
           {fig.loadState.status === 'loading' ? (
             <div className="incantly-figure-view__state" style={{ minHeight: 64 }}>Loading controls…</div>
           ) : fig.loadState.status === 'error' ? (

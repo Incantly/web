@@ -25,7 +25,7 @@ import { SharedWithMeView, TrashRedirect } from './workspace/TrashViews'
 import { useAbandonedUploadCleanup } from './workspace/useAssets'
 import { EmptyState, PageFrame, TopBar, buttonSecondary } from './workspace/ui'
 import { HomeView, NotesView } from './workspace/views'
-import { ConnectionBanner, TopBarLeading, TopBarTrailing, WorkspaceDialogs, WorkspaceSidebar } from './workspace/WorkspaceChrome'
+import { ConnectionStatusIndicator, TopBarLeading, TopBarTrailing, WorkspaceDialogs, WorkspaceSidebar } from './workspace/WorkspaceChrome'
 import type { CSSProperties } from 'react'
 import { dockedPanelWidth, sidebarWidth } from './workspace/panelWidthModel'
 import { PanelResizeHandle } from './workspace/sidePanel'
@@ -92,10 +92,13 @@ function PageTopBar() {
   const { view } = useNavigation()
   const { activeSpace } = useSpaces()
   const label = view === 'spaces' ? 'Spaces' : view === 'library' ? 'Library' : view === 'notes' ? 'Notes' : view === 'shared' ? 'Shared with me' : view === 'invitations' ? 'Invitations' : view === 'trash' ? 'Trash' : view.startsWith('quiz:') ? 'Quiz' : view.startsWith('deck:') ? 'Flashcards' : view.startsWith('guide:') ? 'Study guide' : view.startsWith('roadmap:') ? 'Roadmap' : view.startsWith('lesson:') ? 'Lesson plan' : view.startsWith('artifact:') ? 'Study artifacts' : activeSpace ? activeSpace.name : null
-  return <TopBar banner={<ConnectionBanner />}>
+  return <TopBar>
     <TopBarLeading />
     {label ? <span className="min-w-0 truncate px-1 text-sm text-muted">{label}</span> : null}
-    <div className="ml-auto flex shrink-0 items-center gap-1"><TopBarTrailing /></div>
+    <div className="ml-auto flex shrink-0 items-center gap-1">
+      <ConnectionStatusIndicator />
+      <TopBarTrailing />
+    </div>
   </TopBar>
 }
 

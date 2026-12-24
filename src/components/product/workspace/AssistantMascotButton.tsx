@@ -1,7 +1,14 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Incantly, createIncantly, defineFeeling, type FeelingName } from 'incantly-mascot'
+import {
+  buildMascotColours,
+  getMascotStops,
+  mascotColourKey,
+  mascotLookProp,
+  useMascotCustomization,
+} from '@/hooks/use-mascot-customization'
 
 const ASSISTANT_MASCOT_COLOURS = {
   feelings: {
@@ -50,13 +57,15 @@ function prefersReducedMotion() {
 
 /** Lightweight crisp vector mascot head for compact icon-only controls (e.g. selection bubble toolbar). */
 export function MascotHeadGlyph({ className = 'size-5' }: { className?: string }) {
+  const { config } = useMascotCustomization()
+  const stops = getMascotStops(config)
   return (
     <svg viewBox="0 0 160 160" aria-hidden="true" className={className}>
       <defs>
         <linearGradient id="incantly-mascot-glyph-grad" x1="25%" y1="10%" x2="75%" y2="95%">
-          <stop offset="0%" stopColor="#56A8FF" />
-          <stop offset="52%" stopColor="#8CD0FF" />
-          <stop offset="100%" stopColor="#D6EEFF" />
+          <stop offset="0%" stopColor={stops[0]} />
+          <stop offset="52%" stopColor={stops[1]} />
+          <stop offset="100%" stopColor={stops[2]} />
         </linearGradient>
       </defs>
       <rect x="20" y="24" width="120" height="112" rx="56" fill="url(#incantly-mascot-glyph-grad)" />
@@ -74,22 +83,48 @@ export function MascotHeadGlyph({ className = 'size-5' }: { className?: string }
 }
 
 /**
- * Top-bar mascot head button in a note:
- * - Sleeps peacefully with closed eyes while the AI sidebar is closed.
+ * Top-bar mascot head button in a note, board, or Home dashboard:
+ * - Sleeps peacefully with closed eyes while closed.
  * - Occasionally wakes up, shakes playfully, smiles, and drifts back to sleep.
- * - Shrinks and disappears when clicked (handing off to `AssistantSidebarMascot` inside the chat).
- * - Expands back into view when the AI sidebar closes.
+ * - Reflects the user's live mascot customization (shape, style, colors, spikiness).
  */
-export function AssistantMascotButton({ open, onClick }: { open: boolean; onClick: () => void }) {
-  const [store] = useState(() => {
+export function AssistantMascotButton({
+  open,
+  onClick,
+  label,
+}: {
+  open: boolean
+  onClick: () => void
+  label?: string
+}) {
+  const { config } = useMascotCustomization()
+  const colourKey = mascotColourKey(config)
+  const stops = getMascotStops(config)
+  const store = useMemo(() => {
     ensureAsleepFeeling()
     return createIncantly({
-      figure: 'visitor',
+      head: config.head,
+      body: config.body,
       restingMood: ASLEEP_FEELING,
+      spikiness: config.spikiness,
       followPointer: false,
-      colours: ASSISTANT_MASCOT_COLOURS,
+      colours: buildMascotColours(config),
     })
-  })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial config only; live updates happen via effects below
+  }, [])
+
+  useEffect(() => {
+    store.setColours(buildMascotColours(config))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- colourKey tracks palette + customColor
+  }, [store, colourKey])
+
+  useEffect(() => {
+    store.character({ head: config.head, body: config.body })
+  }, [store, config.head, config.body])
+
+  useEffect(() => {
+    store.setSpikiness(config.spikiness)
+  }, [store, config.spikiness])
   const [canvasReady, setCanvasReady] = useState(false)
   const [sleeping, setSleeping] = useState(true)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -208,8 +243,8 @@ export function AssistantMascotButton({ open, onClick }: { open: boolean; onClic
       tabIndex={open ? -1 : 0}
       aria-hidden={open || undefined}
       aria-pressed={open}
-      aria-label="Chat with AI"
-      title="Chat with AI (⌘J)"
+      aria-label={label ?? 'Chat with AI'}
+      title={label ?? 'Chat with AI (⌘J)'}
       className={`group grid h-11 shrink-0 origin-center place-items-center overflow-hidden rounded-lg bg-transparent transition-[width,transform,opacity] ease-[cubic-bezier(0.32,0.72,0,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 motion-reduce:transition-none ${
         open
           ? 'pointer-events-none w-0 scale-0 opacity-0 duration-250'
@@ -230,9 +265,9 @@ export function AssistantMascotButton({ open, onClick }: { open: boolean; onClic
         >
           <defs>
             <linearGradient id="note-mascot-btn-grad" x1="25%" y1="10%" x2="75%" y2="95%">
-              <stop offset="0%" stopColor="#6B9EFF" />
-              <stop offset="52%" stopColor="#A2C2FF" />
-              <stop offset="100%" stopColor="#DCE8FF" />
+              <stop offset="0%" stopColor={stops[0]} />
+              <stop offset="52%" stopColor={stops[1]} />
+              <stop offset="100%" stopColor={stops[2]} />
             </linearGradient>
           </defs>
           <rect x="26" y="28" width="108" height="104" rx="52" fill="url(#note-mascot-btn-grad)" />
@@ -252,6 +287,9 @@ export function AssistantMascotButton({ open, onClick }: { open: boolean; onClic
         <Incantly
           incantly={store}
           framing="face"
+          look={mascotLookProp(config.style)}
+          lookAmount={config.lookAmount}
+          lookSize={config.lookSize}
           className={`relative z-10 h-full w-full transition-opacity duration-200 ${
             canvasReady ? 'opacity-100' : 'opacity-0'
           }`}
@@ -282,18 +320,36 @@ export function AssistantSidebarMascot({
   sizeClass?: string
   onClick?: () => void
 } = {}) {
-  const [store] = useState(() => {
+  const { config } = useMascotCustomization()
+  const colourKey = mascotColourKey(config)
+  const store = useMemo(() => {
     const s = createIncantly({
-      figure: 'visitor',
+      head: config.head,
+      body: config.body,
       restingMood: 'warm',
+      spikiness: config.spikiness,
       followPointer: false,
-      colours: ASSISTANT_MASCOT_COLOURS,
+      colours: buildMascotColours(config),
     })
     s.mouth(true)
     s.mouthStyle('open')
     s.talkingHands(true)
     return s
-  })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial config only; live updates happen via effects below
+  }, [])
+
+  useEffect(() => {
+    store.setColours(buildMascotColours(config))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- colourKey tracks palette + customColor
+  }, [store, colourKey])
+
+  useEffect(() => {
+    store.character({ head: config.head, body: config.body })
+  }, [store, config.head, config.body])
+
+  useEffect(() => {
+    store.setSpikiness(config.spikiness)
+  }, [store, config.spikiness])
   const [canvasReady, setCanvasReady] = useState(false)
   const containerRef = useRef<HTMLButtonElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -427,6 +483,9 @@ export function AssistantSidebarMascot({
         <Incantly
           incantly={store}
           framing={form === 'ball' ? 'face' : 'bust'}
+          look={mascotLookProp(config.style)}
+          lookAmount={config.lookAmount}
+          lookSize={config.lookSize}
           className={`relative z-10 h-full w-full transition-opacity duration-200 ${
             canvasReady ? 'opacity-100' : 'opacity-0'
           }`}

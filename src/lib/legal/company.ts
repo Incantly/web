@@ -1,6 +1,6 @@
 /**
- * Who stands behind Incantly, as the legal pages state it. A null value renders as a visible
- * "to be confirmed" placeholder, so fill these in rather than editing the pages.
+ * Who stands behind Incantly, as the legal pages state it. Empty optional values are simply
+ * omitted from the pages rather than shown as placeholders.
  */
 export const legalEntity = {
   product: 'Incantly',

@@ -368,6 +368,10 @@ code {
   opacity: 0;
 }
 
+.t-think--inherit .t-think-text {
+  color: inherit;
+}
+
 .t-think-sizer {
   display: block;
   visibility: hidden;

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { pageMetadata } from '../../lib/brand/siteMetadata'
-import { Detail, Email, InShort, LegalDocument, type LegalSection } from '../../components/legal/LegalDocument'
+import { Email, InShort, LegalDocument, type LegalSection } from '../../components/legal/LegalDocument'
 import { legalEntity as e } from '../../lib/legal/company'
 
 export const metadata: Metadata = pageMetadata({ title: 'Terms of Service · Incantly', description: 'The agreement between you and Genesis HQ for using Incantly.', path: '/terms' })
@@ -13,7 +13,7 @@ const sections: LegalSection[] = [
     body: <>
       <InShort>These terms are a contract between you and Genesis HQ, the company that makes Incantly. By using Incantly you agree to them.</InShort>
       <p>These Terms of Service (“Terms”) govern your access to and use of Incantly, including our websites, web application, mobile and desktop applications, application programming interfaces, and any related features, content and services (together, the “Service”).</p>
-      <p>Incantly is a product of <strong>{e.company}</strong>, a company organised under the laws of {e.country} (registration number <Detail value={e.registrationNumber} missing="CAC registration number" />), with its registered address at <Detail value={e.registeredAddress} missing="registered address" /> (“Genesis HQ”, “we”, “us” or “our”).</p>
+      <p>Incantly is a product of <strong>{e.company}</strong>, a company organised under the laws of {e.country} (“Genesis HQ”, “we”, “us” or “our”).</p>
       <p>By creating an account, signing in, or otherwise using the Service, you confirm that you have read and agree to these Terms and to our <Link href="/privacy">Privacy Policy</Link> and <Link href="/cookies">Cookie Policy</Link>, which explain how we handle personal data and cookies. If you do not agree, do not use the Service.</p>
       <p>If you use the Service on behalf of a school, company or other organisation, you confirm that you have authority to accept these Terms for it, and “you” includes that organisation.</p>
       <p>Some features may come with additional terms, which we will show you before you use them. If additional terms conflict with these Terms, the additional terms apply to that feature.</p>
@@ -246,7 +246,6 @@ const sections: LegalSection[] = [
     id: 'contact',
     title: 'Contact us',
     body: <>
-      <p>{e.company}<br /><Detail value={e.registeredAddress} missing="registered address" /><br />{e.country}</p>
       <p>General support: <Email value={e.supportEmail} missing="support email" /><br />Legal notices: <Email value={e.legalEmail} missing="legal email" /><br />Privacy: <Email value={e.privacyEmail} missing="privacy email" /></p>
     </>,
   },

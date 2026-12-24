@@ -1,7 +1,6 @@
-import { WaitlistButton } from '../WaitlistButton'
+import { HeroActions } from './HeroActions'
 import { HeroMascot } from './HeroMascot'
 import { InteractiveCloudSky } from './InteractiveCloudSky'
-import { signInOpen } from '../../lib/signIn'
 import type { ReactNode } from 'react'
 
 type HeroFrameProps = {
@@ -58,8 +57,7 @@ function HeroContent() {
         Write a thought. Follow a question. Turn what you are learning into visuals
         and interactive experiences, all inside your notes.
       </p>
-      <WaitlistButton className="gloss-btn gloss-btn--fill mt-7 inline-flex min-h-12 min-w-[10.25rem] items-center justify-center rounded-[0.5625rem] bg-button text-[0.875rem] font-semibold text-inverse transition-[background-color,color,transform] duration-[180ms] hover:-translate-y-0.5 hover:bg-button-hover focus-visible:-translate-y-0.5 focus-visible:bg-button-hover">Join waitlist</WaitlistButton>
-      {signInOpen() ? <p className="mt-4 text-sm text-white/85 drop-shadow-[0_1px_8px_rgba(15,35,66,0.25)]">Already invited? <a className="inline-flex min-h-11 items-center font-semibold text-white underline-offset-4 hover:underline focus-visible:underline" href="/auth">Sign in</a></p> : null}
+      <HeroActions />
     </div>
   )
 }
