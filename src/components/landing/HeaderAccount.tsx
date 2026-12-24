@@ -20,7 +20,7 @@ export function HeaderAccount({ layout = 'bar', tone = 'default' }: { layout?: '
         className={
           layout === 'menu'
             ? 'inline-flex min-h-11 w-full items-center justify-center rounded-xl px-3 text-[0.875rem] font-medium text-foreground no-underline transition-colors hover:bg-foreground/[0.06]'
-            : `hidden min-h-11 items-center px-2 text-[0.8125rem] font-medium no-underline underline-offset-4 hover:underline focus-visible:underline sm:inline-flex ${signInTone}`
+            : `inline-flex min-h-11 items-center px-2 text-[0.8125rem] font-medium no-underline underline-offset-4 hover:underline focus-visible:underline ${signInTone}`
         }
         href="/auth"
       >
