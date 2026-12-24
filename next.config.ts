@@ -5,6 +5,11 @@ const isDev = process.env.NODE_ENV !== 'production';
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // Defined here so the flag is always replaced with a literal in the client bundle.
+  // Reading it at runtime in browser code leaves it undefined even when the build env sets it.
+  env: {
+    NEXT_PUBLIC_GOOGLE_AUTH_ENABLED: process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED ?? 'false',
+  },
   async headers() {
     return [
       {
