@@ -3,6 +3,84 @@
  * and lit, pressable buttons. Colors come only from --ui-* tokens.
  */
 
+/* ---- auth page: two raised glass panels with a beveled seam --------------- */
+.auth-shell {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100svh;
+  gap: clamp(0.375rem, 0.8vw, 0.625rem);
+  padding: max(clamp(0.3125rem, 0.9vw, 0.75rem), env(safe-area-inset-top))
+    max(clamp(0.3125rem, 0.9vw, 0.75rem), env(safe-area-inset-right))
+    max(clamp(0.3125rem, 0.9vw, 0.75rem), env(safe-area-inset-bottom))
+    max(clamp(0.3125rem, 0.9vw, 0.75rem), env(safe-area-inset-left));
+  background: var(--ui-surface);
+}
+
+.auth-panel {
+  position: relative;
+  border-radius: clamp(1.25rem, 2vw, 1.75rem);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--ui-folder-glass) 98%, transparent) 0%, color-mix(in srgb, var(--ui-folder-key-glass) 46%, var(--ui-surface)) 100%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ui-folder-key-low) 11%, transparent),
+    0 2px 4px -2px color-mix(in srgb, var(--ui-folder-key-low) 20%, transparent),
+    0 26px 44px -26px color-mix(in srgb, var(--ui-folder-shade) 48%, transparent);
+}
+
+.auth-panel--shader {
+  background:
+    linear-gradient(180deg, var(--ui-surface) 0%, color-mix(in srgb, var(--ui-surface) 86%, var(--ui-folder-key-glass)) 100%);
+}
+
+/* The lit rim sits above the shader canvas so all four edges read as one raised bevel. */
+.auth-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1.5px 0 color-mix(in srgb, var(--ui-folder-glass) 96%, transparent),
+    inset 1.5px 0 0 color-mix(in srgb, var(--ui-folder-glass) 62%, transparent),
+    inset -1.5px 0 0 color-mix(in srgb, var(--ui-folder-key-low) 7%, transparent),
+    inset 0 -1.5px 0 color-mix(in srgb, var(--ui-folder-key-low) 8%, transparent),
+    inset 0 -3px 7px color-mix(in srgb, var(--ui-folder-key-low) 10%, transparent);
+}
+
+@media (min-width: 1024px) {
+  .auth-shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: max(clamp(0.4375rem, 0.7vw, 0.75rem), env(safe-area-inset-top))
+      max(clamp(0.4375rem, 0.7vw, 0.75rem), env(safe-area-inset-right))
+      max(clamp(0.4375rem, 0.7vw, 0.75rem), env(safe-area-inset-bottom))
+      max(clamp(0.4375rem, 0.7vw, 0.75rem), env(safe-area-inset-left));
+  }
+
+  /* The 3D seam between the shader and the sign-in panel. */
+  .auth-shell::before {
+    content: '';
+    position: absolute;
+    top: clamp(2.25rem, 6vh, 4rem);
+    bottom: clamp(2.25rem, 6vh, 4rem);
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    pointer-events: none;
+    background: linear-gradient(180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--ui-folder-glass) 92%, transparent) 14%,
+      color-mix(in srgb, var(--ui-folder-key-low) 18%, transparent) 50%,
+      color-mix(in srgb, var(--ui-folder-glass) 92%, transparent) 86%,
+      transparent 100%);
+    box-shadow:
+      -1px 0 0 color-mix(in srgb, var(--ui-folder-glass) 80%, transparent),
+      1px 0 0 color-mix(in srgb, var(--ui-folder-key-low) 12%, transparent);
+  }
+}
+
 /* ---- frosted panel: dialogs, menus, pickers -------------------------------- */
 .gloss-panel {
   background:
