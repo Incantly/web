@@ -6,7 +6,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "dev": "node server.mjs",
     "build": "next build",
-    "build:cf": "NEXT_PUBLIC_SIGN_IN_OPEN=${NEXT_PUBLIC_SIGN_IN_OPEN:-true} AUTH_BACKEND_URL=${AUTH_BACKEND_URL:-https://api.incantly.xyz} opennextjs-cloudflare build",
+    "build:cf": "NEXT_PUBLIC_SIGN_IN_OPEN=${NEXT_PUBLIC_SIGN_IN_OPEN:-true} NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=${NEXT_PUBLIC_GOOGLE_AUTH_ENABLED:-true} AUTH_BACKEND_URL=${AUTH_BACKEND_URL:-https://api.incantly.xyz} opennextjs-cloudflare build",
     "preview": "npm run build:cf && opennextjs-cloudflare preview",
     "deploy": "npm run build:cf && opennextjs-cloudflare deploy",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
