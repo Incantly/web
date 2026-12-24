@@ -47,7 +47,7 @@ export function ScrollArrowOverlay() {
 
     let vw = Math.max(1, canvas.clientWidth || window.innerWidth)
     let vh = Math.max(1, canvas.clientHeight || window.innerHeight)
-    let dpr = Math.min(window.devicePixelRatio || 1, 2)
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5)
 
     const layout = {
       heroBottom: vh,
@@ -102,7 +102,7 @@ export function ScrollArrowOverlay() {
     const syncSize = (force = false) => {
       const nextVw = Math.max(1, canvas.clientWidth || window.innerWidth)
       const nextVh = Math.max(1, canvas.clientHeight || window.innerHeight)
-      const nextDpr = Math.min(window.devicePixelRatio || 1, 2)
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5)
       // Ignore small height-only resizes caused by mobile browser URL bars hiding/showing mid-scroll
       if (!force && nextVw === vw && Math.abs(nextVh - vh) < 140 && nextDpr === dpr) {
         return
@@ -190,8 +190,16 @@ export function ScrollArrowOverlay() {
 
     let raf = 0
     let last = performance.now()
+    let hasPainted = false
+
+    const wake = () => {
+      if (raf) return
+      last = performance.now()
+      raf = requestAnimationFrame(tick)
+    }
 
     const tick = (now: number) => {
+      raf = 0
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000))
       last = now
 
@@ -202,8 +210,6 @@ export function ScrollArrowOverlay() {
       const smoothDy = smoothSy - prevSmoothSy
       const instVel = smoothDy / dt
       scrollVelocity += (instVel - scrollVelocity) * (1 - Math.exp(-6 * dt))
-
-      ctx.clearRect(0, 0, vw, vh)
 
       const heroBottom = layout.hasHero ? layout.heroBottom - smoothSy : Math.max(0, vh - smoothSy)
 
@@ -221,13 +227,22 @@ export function ScrollArrowOverlay() {
       const masterAlpha = enterAlpha * exitAlpha
 
       if (masterAlpha <= 0.005) {
-        // Keep internal position synced to Hero arrow X while at the top
+        if (hasPainted) {
+          ctx.clearRect(0, 0, vw, vh)
+          hasPainted = false
+        }
+        // Keep internal position synced to Hero arrow X while at the top, and sleep until scroll
         x = vw * heroArrowState.normX
         y = Math.max(vh * 0.3, heroBottom)
         trail.length = 0
-        raf = requestAnimationFrame(tick)
+        if (Math.abs(rawSy - smoothSy) >= 0.15) {
+          raf = requestAnimationFrame(tick)
+        }
         return
       }
+
+      ctx.clearRect(0, 0, vw, vh)
+      hasPainted = true
 
       // Fly completely off-screen to the right BEFORE `#learners` ("Built for how you think")
       // arrives, stay out of view through the section, then swoop back in from the right
@@ -314,6 +329,7 @@ export function ScrollArrowOverlay() {
       }
 
       // 1. Update & draw blue cartoon wake puffs
+      let hasActivePoofs = false
       for (let i = 0; i < POOF_POOL; i += 1) {
         const p = poofs[i]!
         if (!p.active) continue
@@ -322,6 +338,7 @@ export function ScrollArrowOverlay() {
           p.active = false
           continue
         }
+        hasActivePoofs = true
         p.x += p.vx * dt
         p.y += p.vy * dt - smoothDy * 0.45
         p.vx *= Math.exp(-2 * dt)
@@ -353,9 +370,6 @@ export function ScrollArrowOverlay() {
       ctx.globalAlpha = masterAlpha
       ctx.translate(x, y)
       ctx.rotate(angle)
-      ctx.shadowColor = 'rgba(43, 98, 217, 0.28)'
-      ctx.shadowBlur = 10
-      ctx.shadowOffsetY = 3
       ctx.beginPath()
       ctx.moveTo(19, 0)
       ctx.lineTo(-14, -11.5)
@@ -366,14 +380,23 @@ export function ScrollArrowOverlay() {
       ctx.fill()
       ctx.restore()
 
-      raf = requestAnimationFrame(tick)
+      const stillMoving =
+        hasActivePoofs ||
+        Math.abs(rawSy - smoothSy) >= 0.25 ||
+        Math.abs(scrollVelocity) > 4 ||
+        Math.hypot(targetX - x, targetY - y) > 0.35
+      if (stillMoving) {
+        raf = requestAnimationFrame(tick)
+      }
     }
 
-    raf = requestAnimationFrame(tick)
+    window.addEventListener('scroll', wake, { passive: true })
+    wake()
     return () => {
       cancelAnimationFrame(raf)
       if (layoutRaf) cancelAnimationFrame(layoutRaf)
       bodyObserver?.disconnect()
+      window.removeEventListener('scroll', wake)
       window.removeEventListener('resize', onResize)
     }
   }, [])

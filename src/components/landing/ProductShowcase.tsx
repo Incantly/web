@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { Dithering } from '@paper-design/shaders-react'
 import { eyebrowClass } from '../../lib/ui'
+import { ViewportDithering } from './ViewportDithering'
 import { ShowcaseDemo } from './showcase/ShowcaseDemo'
 
 type ProductShowcasePart = { children?: ReactNode }
@@ -28,17 +28,7 @@ function Surface() {
     <ShowcaseDemo
       backdrop={
         <div aria-hidden="true" className="absolute inset-0 hidden opacity-90 motion-safe:block [mask-image:radial-gradient(115%_100%_at_50%_50%,black_55%,transparent_100%)]">
-          <Dithering
-            speed={0.25}
-            shape="warp"
-            type="4x4"
-            size={4}
-            scale={1}
-            frame={5929.724999967142}
-            colorBack="#00000000"
-            colorFront="#99CDFC"
-            style={{ width: '100%', height: '100%' }}
-          />
+          <ViewportDithering speed={0.25} colorBack="#00000000" colorFront="#99CDFC" />
         </div>
       }
     />
