@@ -63,13 +63,6 @@ function hydrateFigurePreview(figureEl: HTMLElement, figureId: string, title: st
   frame.append(stage, overlay)
   figureEl.append(frame)
 
-  if (title) {
-    const cap = document.createElement('figcaption')
-    cap.className = 'incantly-figure-view__caption'
-    cap.textContent = title
-    figureEl.append(cap)
-  }
-
   if (!figureId) return
   fetch(`/v1/figures/${encodeURIComponent(figureId)}`, { credentials: 'include' })
     .then((r) => (r.ok ? r.json() : null))

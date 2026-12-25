@@ -1,23 +1,42 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const DOT_GAP = 10
 const TWO_PI = Math.PI * 2
+const REVEAL_MS = 750
 
 interface FigureGenerationOverlayProps {
+  visible: boolean
   label?: string
 }
 
 /**
  * Full-cover dotted particle generation overlay inspired by beui.dev/components/agents/image-generation,
  * rendered in an Incantly bluish-white palette (electric blue + ice blue + white) with pointer-reactive
- * wave pulses and zero external animation dependencies.
+ * wave pulses and a slow 750ms fade-out reveal when generation completes.
  */
-export function FigureGenerationOverlay({ label = 'Rendering figure…' }: FigureGenerationOverlayProps) {
+export function FigureGenerationOverlay({ visible, label = 'Rendering figure…' }: FigureGenerationOverlayProps) {
+  const [mounted, setMounted] = useState(visible)
+  const [fadingOut, setFadingOut] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const pointerRef = useRef<{ x: number; y: number; active: boolean }>({ x: -1, y: -1, active: false })
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true)
+      setFadingOut(false)
+      return
+    }
+    if (!mounted) return
+    setFadingOut(true)
+    const timer = window.setTimeout(() => {
+      setMounted(false)
+      setFadingOut(false)
+    }, REVEAL_MS)
+    return () => window.clearTimeout(timer)
+  }, [visible, mounted])
 
   useEffect(() => {
     const container = containerRef.current
@@ -118,7 +137,9 @@ export function FigureGenerationOverlay({ label = 'Rendering figure…' }: Figur
       if (rafId != null) window.cancelAnimationFrame(rafId)
       ro.disconnect()
     }
-  }, [])
+  }, [mounted])
+
+  if (!mounted) return null
 
   return (
     <div
@@ -126,6 +147,7 @@ export function FigureGenerationOverlay({ label = 'Rendering figure…' }: Figur
       role="status"
       aria-live="polite"
       data-figure-gen-overlay="true"
+      data-fading={fadingOut ? 'true' : undefined}
       onPointerMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect()
         pointerRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top, active: true }
@@ -133,7 +155,13 @@ export function FigureGenerationOverlay({ label = 'Rendering figure…' }: Figur
       onPointerLeave={() => {
         pointerRef.current.active = false
       }}
-      className="absolute inset-0 z-30 flex items-center justify-center overflow-hidden rounded-[inherit] bg-gradient-to-br from-[#eff6ff]/95 via-[#dbeafe]/92 to-[#bfdbfe]/90 backdrop-blur-md dark:from-[#0b1224]/94 dark:via-[#111e3d]/92 dark:to-[#172554]/90"
+      style={{
+        opacity: fadingOut ? 0 : 1,
+        transition: `opacity ${REVEAL_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+      }}
+      className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden rounded-[inherit] bg-gradient-to-br from-[#eff6ff]/95 via-[#dbeafe]/92 to-[#bfdbfe]/90 backdrop-blur-md dark:from-[#0b1224]/94 dark:via-[#111e3d]/92 dark:to-[#172554]/90 ${
+        fadingOut ? 'pointer-events-none' : ''
+      }`}
     >
       <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0" />
       <span className="relative z-10 inline-flex items-center gap-2 rounded-full border border-[#93c5fd]/50 bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-[#1e3a8a] shadow-lg backdrop-blur-md dark:border-[#60a5fa]/35 dark:bg-[#0f172a]/85 dark:text-[#e0f2fe]">

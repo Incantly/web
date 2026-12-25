@@ -192,11 +192,10 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               onMouseDown={(event) => event.stopPropagation()}
             />
           )}
-          {fig.drawing || fig.aiBusy ? (
-            <FigureGenerationOverlay
-              label={fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
-            />
-          ) : null}
+          <FigureGenerationOverlay
+            visible={fig.drawing || fig.aiBusy}
+            label={fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
+          />
         </div>
       ) : (
         <>
@@ -441,7 +440,6 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
         </div>
       ) : null}
 
-      {caption ? <figcaption className="incantly-figure-view__caption">{caption}</figcaption> : null}
     </NodeViewWrapper>
   )
 }

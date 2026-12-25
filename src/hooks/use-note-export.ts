@@ -44,14 +44,23 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
     return { ...value, metadata: { ...meta, title: title.trim() || meta.title || 'Untitled note' } }
   }, [editor, fallback, title])
 
-  // The PDF preview renders while the dialog is open, and again when its options change.
+  const snapshotRef = useRef(snapshot)
+  const editorRef = useRef(editor)
+  useEffect(() => {
+    snapshotRef.current = snapshot
+    editorRef.current = editor
+  }, [snapshot, editor])
+
+  // The PDF preview renders once per dialog open (or headerFooter toggle) — never re-running
+  // paged.js on background Yjs/document ticks while the user is scrolling the preview.
   const previewKey = open && format === 'pdf' && target ? `${session}:${headerFooter}` : ''
   useEffect(() => {
     if (!previewKey || !target) return
-    const document = snapshot()
+    const document = snapshotRef.current()
     if (!document) return
     let cancelled = false
-    const figureSnapshots = collectLiveFigureSnapshots(editor && !editor.isDestroyed ? editor.view.dom : null)
+    const currentEditor = editorRef.current
+    const figureSnapshots = collectLiveFigureSnapshots(currentEditor && !currentEditor.isDestroyed ? currentEditor.view.dom : null)
     // One render at a time: each draws into the same element.
     const render = queue.current.then(() => cancelled ? null : renderPagedPreview(target, document, { headerFooter, figureSnapshots }))
     queue.current = render.then(() => undefined, () => undefined)
@@ -69,13 +78,16 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
       })
       .catch((reason: unknown) => { if (!cancelled) setPreview({ key: previewKey, status: 'error', pages: 0, message: reason instanceof Error ? reason.message : 'The preview couldn’t be drawn.' }) })
     return () => { cancelled = true }
-  }, [previewKey, target, headerFooter, snapshot, editor])
+  }, [previewKey, target, headerFooter])
   const shownPreview: Preview = !previewKey ? { status: 'idle', pages: 0 } : preview.key === previewKey ? preview : { status: 'rendering', pages: 0 }
 
   // Pages are drawn full size, then shrunk to fit the dialog.
   useEffect(() => {
     if (!frame) return
-    const observer = new ResizeObserver(([entry]) => setFrameWidth(entry.contentRect.width))
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width)
+      setFrameWidth((prev) => (Math.abs(prev - next) >= 1 ? next : prev))
+    })
     observer.observe(frame)
     return () => observer.disconnect()
   }, [frame])
