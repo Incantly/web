@@ -10,6 +10,7 @@ import {
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
 import { Select } from '@/components/product/workspace/Select'
 import { Camera3DViewStrip } from '@/components/product/workspace/Camera3DViewStrip'
+import { FigureGenerationOverlay } from './FigureGenerationOverlay'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
@@ -192,13 +193,9 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
             />
           )}
           {fig.drawing || fig.aiBusy ? (
-            <div className="incantly-figure-view__ai-overlay" role="status" aria-live="polite">
-              <div className="incantly-figure-view__ai-shimmer" aria-hidden="true" />
-              <span className="incantly-figure-view__ai-pill">
-                <span className="incantly-figure-view__ai-dot" aria-hidden="true" />
-                {fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
-              </span>
-            </div>
+            <FigureGenerationOverlay
+              label={fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
+            />
           ) : null}
         </div>
       ) : (

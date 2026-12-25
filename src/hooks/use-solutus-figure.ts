@@ -104,6 +104,7 @@ export function useSolutusFigure({
         setLockViewport(record.lockViewport ?? false)
         setLayoutState(record.layout === 'half' ? 'half' : 'full')
         setSliderOverrides({})
+        setRunVersion((v) => v + 1)
         setLoadState({ status: 'ready', figureId: id, record })
       },
       (error: unknown) => {
@@ -346,8 +347,19 @@ export function useSolutusFigure({
         }
       }
     }
+    const onCollabEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type?: string; kind?: string; figureId?: string }>).detail
+      const kind = detail?.kind ?? detail?.type
+      if (kind === 'figure.updated' && detail?.figureId === figureId) {
+        startLoad(figureId)
+      }
+    }
     window.addEventListener('incantly:figure-ai-busy', onAiBusy)
-    return () => window.removeEventListener('incantly:figure-ai-busy', onAiBusy)
+    window.addEventListener('incantly:collab-event', onCollabEvent)
+    return () => {
+      window.removeEventListener('incantly:figure-ai-busy', onAiBusy)
+      window.removeEventListener('incantly:collab-event', onCollabEvent)
+    }
   }, [figureId, startLoad])
 
   const persistPatch = useCallback(async (patch: {
