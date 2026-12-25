@@ -316,6 +316,7 @@ const IncantlyFigure = Node.create({
   atom: true,
   selectable: true,
   addAttributes: () => ({
+    ...nodeIdAttribute,
     figureId: { default: null },
     sdkVersion: { default: '0.1.0' },
     concept: { default: null },
