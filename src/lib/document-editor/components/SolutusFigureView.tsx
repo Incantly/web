@@ -107,8 +107,13 @@ function FigurePresetIcon({ kind }: { kind: 'cartesian' | 'first_quadrant' | 'fr
 export function SolutusFigureView({ node, selected, editor, deleteNode, updateAttributes }: ReactNodeViewProps) {
   const editable = editor.isEditable
   const figureId = strAttr(node.attrs.figureId)
+  const nodeId = strAttr(node.attrs.id) ?? (figureId ? `figure:${figureId}` : undefined)
   const title = strAttr(node.attrs.concept)
   const caption = strAttr(node.attrs.description)
+  const displayRev =
+    node.attrs.display && typeof node.attrs.display === 'object' && typeof (node.attrs.display as { rev?: unknown }).rev === 'number'
+      ? (node.attrs.display as { rev: number }).rev
+      : undefined
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -116,6 +121,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
     figureId,
     title,
     caption,
+    displayRev,
     editable,
     deleteNode,
     updateAttributes,
@@ -144,6 +150,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
   return (
     <NodeViewWrapper
       as="figure"
+      data-node-id={nodeId}
       data-incantly-figure=""
       data-figure-id={figureId ?? undefined}
       data-incantly-node="figure"

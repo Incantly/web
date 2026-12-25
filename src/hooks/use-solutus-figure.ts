@@ -28,6 +28,7 @@ export interface UseSolutusFigureArgs {
   figureId: string | null
   title: string | null
   caption: string | null
+  displayRev?: number
   editable: boolean
   deleteNode: () => void
   updateAttributes: (attrs: Record<string, unknown>) => void
@@ -55,6 +56,7 @@ export function useSolutusFigure({
   figureId,
   title,
   caption,
+  displayRev,
   editable,
   deleteNode,
   updateAttributes,
@@ -63,6 +65,7 @@ export function useSolutusFigure({
   const noteParams = useNoteParams()
   const instanceId = useId()
   const canAskAi = editable && typeof host.draw === 'function'
+  const localRevRef = useRef<number | undefined>(displayRev)
 
   const [loadState, setLoadState] = useState<FigureLoadState>({ status: 'loading', figureId })
   const [rawMode, setRawMode] = useState<string>('figure')
@@ -324,6 +327,12 @@ export function useSolutusFigure({
     }
   }, [effectiveLoadState.status, isControlsOnly, mode, script, height, axes, grid, lockViewport, noteParams, instanceId, runVersion])
 
+  useEffect(() => {
+    if (!figureId || displayRev === undefined || displayRev === localRevRef.current) return
+    localRevRef.current = displayRev
+    return startLoad(figureId)
+  }, [figureId, displayRev, startLoad])
+
   const persistPatch = useCallback(async (patch: {
     script?: string
     height?: number
@@ -337,12 +346,15 @@ export function useSolutusFigure({
     setRenderError(null)
     try {
       await host.update(figureId, patch)
+      const nextRev = Date.now()
+      localRevRef.current = nextRev
+      updateAttributes({ display: { rev: nextRev } })
     } catch (error: unknown) {
       setRenderError(host.describeError?.(error) ?? 'Could not save figure changes.')
     } finally {
       setSaving(false)
     }
-  }, [figureId, editable, host])
+  }, [figureId, editable, host, updateAttributes])
 
   const updateSlider = useCallback((slider: FigureSlider, nextValue: number) => {
     setSliderOverrides((prev) => ({ ...prev, [slider.name]: nextValue }))
@@ -454,12 +466,13 @@ export function useSolutusFigure({
       if (updated.lockViewport !== undefined) setLockViewport(updated.lockViewport)
       setRunVersion((v) => v + 1)
       setAiPrompt('')
-      if (updated.title !== title || updated.caption !== caption) {
-        updateAttributes({
-          ...(updated.title ? { concept: updated.title } : {}),
-          ...(updated.caption ? { description: updated.caption } : {}),
-        })
-      }
+      const nextRev = Date.now()
+      localRevRef.current = nextRev
+      updateAttributes({
+        ...(updated.title ? { concept: updated.title } : {}),
+        ...(updated.caption ? { description: updated.caption } : {}),
+        display: { rev: nextRev },
+      })
     } catch (error: unknown) {
       setRenderError(host.describeError?.(error) ?? 'Could not update this figure with AI.')
     } finally {

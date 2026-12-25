@@ -515,7 +515,13 @@ export function NoteMarginComments({
           type="button"
           data-margin-pin="true"
           style={{ top: pinPositions[hoveredBlockId] }}
-          onClick={() => onRequestComment({ blockId: hoveredBlockId })}
+          onClick={() => {
+            const el = containerRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(hoveredBlockId)}"]`)
+            const figLabel = el?.matches('[data-incantly-figure]')
+              ? (el.querySelector('figcaption')?.textContent?.trim() || 'Interactive figure')
+              : undefined
+            onRequestComment({ blockId: hoveredBlockId, ...(figLabel ? { quote: figLabel } : {}) })
+          }}
           title="Comment on this block"
           aria-label="Comment on this block"
           className="pointer-events-auto absolute right-0 transition-opacity"
@@ -653,7 +659,12 @@ export function NoteMarginComments({
                       return (
                         <div key={comment.id} className="space-y-1">
                           <div className="flex items-center gap-2">
-                            <UserAvatar seed={comment.userId.replace(/^user:/, '') || name} name={name} sizeClassName="size-6" />
+                            <span
+                              aria-hidden="true"
+                              className="grid size-6 shrink-0 place-items-center rounded-full bg-button text-[10px] font-semibold text-inverse"
+                            >
+                              {initialsFor(name)}
+                            </span>
                             <span className="truncate text-xs font-semibold text-foreground">{name}</span>
                             <span className="shrink-0 text-[11px] text-subtle">{formatCommentTime(comment.createdAt)}</span>
                           </div>

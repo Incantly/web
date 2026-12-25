@@ -3,7 +3,6 @@
 import Image from 'next/image'
 import { useState, type HTMLAttributes, type ReactNode } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
-import { UserAvatar } from './UserAvatar'
 import { useCurrentUser } from '../SessionGate'
 import { displayName, initial } from '../../../lib/identity'
 import type { Navigate, NoteRecord, SourceRecord, SpaceRecord, WorkspaceView } from './model'
@@ -153,7 +152,7 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       {/* The account row is the way into Settings. */}
       <button type="button" onClick={onOpenSettings} title={collapsed ? `${displayName(user)} · Settings` : undefined} aria-label={`${displayName(user)}${plan ? `, ${plan.label}` : ''}. Open settings`}
         className={`flex min-h-11 items-center gap-2 overflow-hidden whitespace-nowrap rounded-lg px-[0.45rem] py-1 text-left transition-[width,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-raised focus-visible:bg-raised motion-reduce:transition-none ${collapsed ? 'w-10' : 'w-full'}`}>
-        <UserAvatar seed={user.id || user.email || displayName(user)} name={displayName(user)} sizeClassName="size-7" />
+        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-button text-xs font-semibold text-inverse">{initial(user)}</span>
         <span className={`flex min-w-0 flex-1 flex-col ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>
           <span className="truncate text-sm font-medium text-foreground">{displayName(user)}</span>
           {plan ? <span className="truncate text-xs text-muted">{plan.label}</span> : null}
