@@ -499,6 +499,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
             ? <LiveSaveIndicator bound={liveNote.bound} phase={liveNote.phase} />
             : <SyncIndicator state={session.sync} cached={session.phase === 'cached'} onResolve={() => setDialog('conflict')} />
           : null}
+        <TopBarTrailing />
         <ActionMenu label="Note actions" items={[
           { label: 'Find in note', icon: 'search', hint: '⌘F', onSelect: () => setFindOpen(true), disabled: !session.document },
           { label: 'Note context', icon: 'link', onSelect: () => setContextOpen(true) },
@@ -514,7 +515,6 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           { label: noteMuted(noteId) ? 'Unmute email for this note' : 'Mute email for this note', icon: 'bell', onSelect: () => toggleNoteMute(noteId), disabled: muting || prefsLoading },
           { label: sharedGrant ? 'Remove shared note' : 'Delete note', icon: 'trash', destructive: true, onSelect: () => setDialog('delete') },
         ]} />
-        <TopBarTrailing />
       </div>
     </TopBar>
 

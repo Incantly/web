@@ -8,16 +8,31 @@ import { formatCommentTime } from './commentsModel'
 import { formatBadgeCount } from './notificationsModel'
 import { EmptyState, ErrorState, ListSkeleton } from './ui'
 
-/** One inbox row: actor + action as text, the note/thread link as text, and a mark-read action. */
+/** One inbox row: owner-style user avatar, actor + action as text, the note/thread link as text, and a mark-read action. */
 function NotificationListItem({ row, onOpen, onMarkRead }: { row: NotificationRow; onOpen: () => void; onMarkRead: () => void }) {
-  const body = <>
-    <span className="block min-w-0 break-words text-sm text-foreground">
-      {row.unread ? <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-button align-middle" /> : null}
-      {row.title}
+  const initial = row.actorName ? (row.actorName.trim()[0] ?? 'S').toUpperCase() : null
+  const avatar = initial ? (
+    <span aria-hidden="true" className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold text-inverse">
+      {initial}
     </span>
-    {row.detail ? <span className="mt-0.5 block truncate text-xs text-muted">{row.detail}</span> : null}
-    <span className="mt-0.5 block text-xs text-subtle">{formatCommentTime(row.createdAt)}</span>
-  </>
+  ) : (
+    <span aria-hidden="true" className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-surface text-muted">
+      <AppIcon name="bell" className="size-3.5" />
+    </span>
+  )
+  const body = (
+    <span className="flex min-w-0 items-start gap-2.5">
+      {avatar}
+      <span className="min-w-0 flex-1">
+        <span className="block min-w-0 break-words text-sm text-foreground">
+          {row.unread ? <span aria-hidden="true" className="mr-2 inline-block size-2 rounded-full bg-button align-middle" /> : null}
+          {row.title}
+        </span>
+        {row.detail ? <span className="mt-0.5 block truncate text-xs text-muted">{row.detail}</span> : null}
+        <span className="mt-0.5 block text-xs text-subtle">{formatCommentTime(row.createdAt)}</span>
+      </span>
+    </span>
+  )
   return <li className="flex items-start gap-1 py-1">
     {row.noteId
       ? <button type="button" onClick={onOpen} aria-label={`${row.title}${row.detail ? `, ${row.detail}` : ''}`} className="min-h-11 min-w-0 flex-1 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface">{body}</button>

@@ -36,6 +36,8 @@ type InboxPages = InfiniteData<InboxPageDto, string | null>
 /** One inbox row, ready to draw: actor and note names are resolved text, links are IDs. */
 export type NotificationRow = {
   id: string
+  /** Resolved actor name for person rows (e.g. "Alice Chen"), or null for system rows. */
+  actorName: string | null
   /** "{actor} {action}" for person rows, the system text otherwise. */
   title: string
   /** The note title (or "Thread on {title}") when the row points at a note. */
@@ -295,6 +297,7 @@ export function useNotificationsState(): NotificationsValue {
         : null
       return {
         id: item.id,
+        actorName: actor,
         title: actor ? `${actor} ${action.text}` : action.text,
         detail: title ? (threadId ? `Thread on ${title}` : title) : null,
         noteId,

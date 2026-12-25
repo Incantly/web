@@ -174,7 +174,21 @@ const statusStyles: Record<SourceStatus, { label: string; className: string; ico
 
 /** Marks a note row as shared: the backend reports a live-room collaboration on it. */
 export function SharedBadge() {
-  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs text-muted"><AppIcon name="share" className="size-3.5" />Shared</span>
+  return (
+    <span
+      title="Shared"
+      aria-label="Shared"
+      className="group/shared relative inline-grid size-6 shrink-0 place-items-center rounded-full bg-surface text-muted transition-colors hover:text-foreground"
+    >
+      <AppIcon name="share" className="size-3.5" />
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute -top-7 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-1.5 py-0.5 text-[10px] font-medium text-inverse opacity-0 shadow-sm transition-opacity group-hover/shared:opacity-100"
+      >
+        Shared
+      </span>
+    </span>
+  )
 }
 
 /**

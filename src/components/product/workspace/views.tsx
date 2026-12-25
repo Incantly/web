@@ -210,9 +210,11 @@ export function NotesView() {
           currentRevisionId: null,
           shared: true,
         }
+        const ownerLabel = ownerObj.email || ownerObj.name || 'Shared user'
+        const sharedInitial = ((ownerObj.name || ownerObj.email || 'S').trim()[0] ?? 'S').toUpperCase()
         return {
           note,
-          owner: { label: ownerObj.email || ownerObj.name || 'Shared user', avatarUrl: ownerObj.avatarUrl ?? null } as NoteOwnerInfo,
+          owner: { label: ownerLabel, initial: sharedInitial, avatarUrl: ownerObj.avatarUrl ?? null } as NoteOwnerInfo,
           sharedGrant: item,
         }
       }),

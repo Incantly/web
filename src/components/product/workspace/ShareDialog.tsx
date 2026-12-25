@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AppIcon } from '../AppIcon'
-import { UserAvatar } from './UserAvatar'
 import { useShareDialog as useShareDialogState, useSharing } from '@/hooks/use-sharing'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { apiErrorMessage } from '../../../lib/api/errors'
@@ -16,8 +15,16 @@ const ROLE_META: Record<GrantRole, { label: string; description: string }> = {
   VIEWER: { label: 'Can read', description: 'User can only read the document' },
 }
 
-function Avatar({ seed, name }: { seed?: string; name: string }) {
-  return <UserAvatar seed={seed || name} name={name} sizeClassName="size-10" />
+function Avatar({ name }: { seed?: string; name: string }) {
+  const initial = (name.trim()[0] ?? '?').toUpperCase()
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-sm font-semibold text-inverse"
+    >
+      {initial}
+    </span>
+  )
 }
 
 function ChevronUpDown() {

@@ -2,7 +2,6 @@
 
 import { LIVE_CONNECTION_COPY } from './liveCollabModel'
 import { AppIcon } from '../AppIcon'
-import { UserAvatar } from './UserAvatar'
 import { useLiveCollab } from '@/hooks/use-live-collab'
 
 const MAX_AVATARS = 3
@@ -27,16 +26,19 @@ export function LivePresence() {
     <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${connection === 'live' ? 'bg-added motion-safe:animate-pulse motion-reduce:animate-none' : 'bg-disabled'}`} />
     <span className="hidden text-xs font-semibold text-muted sm:inline">{LIVE_CONNECTION_COPY[connection]}</span>
     {shown.length ? <span role="group" aria-hidden="true" className="flex items-center">
-      {shown.map((person, index) => (
-        <UserAvatar
-          key={person.id}
-          seed={person.id.replace(/^user:/, '') || person.name}
-          name={person.name}
-          ringColor={person.color}
-          sizeClassName="size-7"
-          className={`border-2 ring-2 ring-canvas ${index > 0 ? '-ml-2' : ''}`}
-        />
-      ))}
+      {shown.map((person, index) => {
+        const initial = (person.name.trim()[0] ?? person.initials[0] ?? '?').toUpperCase()
+        return (
+          <span
+            key={person.id}
+            title={person.name}
+            style={{ borderColor: person.color }}
+            className={`grid size-7 shrink-0 place-items-center rounded-full border-2 bg-accent text-xs font-semibold text-inverse ring-2 ring-canvas ${index > 0 ? '-ml-2' : ''}`}
+          >
+            {initial}
+          </span>
+        )
+      })}
       {extra > 0 ? <span className="-ml-2 grid size-7 place-items-center rounded-full bg-surface text-[11px] font-semibold text-muted ring-2 ring-canvas">+{extra}</span> : null}
     </span> : null}
   </span>
