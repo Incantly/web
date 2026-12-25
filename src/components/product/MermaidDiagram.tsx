@@ -76,6 +76,7 @@ export function MermaidDiagram({
   className = '',
   defaultShowCode = false,
   editing,
+  selected = false,
   onToggleEdit,
 }: {
   code: string
@@ -87,6 +88,8 @@ export function MermaidDiagram({
   defaultShowCode?: boolean
   /** When used inside Notes, toggles the inline ProseMirror source editor. */
   editing?: boolean
+  /** True when the Mermaid block is selected in the note editor. */
+  selected?: boolean
   onToggleEdit?: () => void
 }) {
   const modalTitleId = useId()
@@ -182,9 +185,14 @@ export function MermaidDiagram({
       <div
         ref={rootRef}
         data-mermaid-diagram="true"
+        data-selected={selected ? 'true' : undefined}
         onClick={() => setActionsOpen(true)}
-        className={`relative cursor-pointer overflow-hidden rounded-none border border-default bg-canvas transition-colors ${
-          toolbarVisible ? 'border-foreground/30' : ''
+        className={`relative cursor-pointer overflow-hidden rounded-none border bg-canvas transition-colors ${
+          selected
+            ? 'border-button ring-2 ring-button/30'
+            : toolbarVisible
+              ? 'border-foreground/30'
+              : 'border-default'
         } ${className}`}
       >
         {toolbarVisible ? (

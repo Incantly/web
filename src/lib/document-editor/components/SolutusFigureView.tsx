@@ -105,7 +105,7 @@ function FigurePresetIcon({ kind }: { kind: 'cartesian' | 'first_quadrant' | 'fr
 }
 
 /** Draw-only TipTap NodeView for `incantlyFigure`. All SDK & state logic lives in `useSolutusFigure`. */
-export function SolutusFigureView({ node, selected, editor, deleteNode, updateAttributes }: ReactNodeViewProps) {
+export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, updateAttributes }: ReactNodeViewProps) {
   const editable = editor.isEditable
   const figureId = strAttr(node.attrs.figureId)
   const nodeId = strAttr(node.attrs.id) ?? (figureId ? `figure:${figureId}` : undefined)
@@ -148,6 +148,22 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
     </div>
   ) : null
 
+  const selectFigure = (event: React.PointerEvent) => {
+    if (!editable) return
+    const target = event.target as HTMLElement | null
+    if (
+      target?.closest(
+        'input, textarea, select, button, a, .incantly-figure-view__drawer, .incantly-figure-view__corner-actions',
+      )
+    ) {
+      return
+    }
+    const pos = typeof getPos === 'function' ? getPos() : undefined
+    if (typeof pos === 'number') {
+      editor.chain().setNodeSelection(pos).focus().run()
+    }
+  }
+
   return (
     <NodeViewWrapper
       as="figure"
@@ -160,6 +176,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
       data-editing={editingOpen ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
       contentEditable={false}
+      onPointerDownCapture={selectFigure}
       className="incantly-figure-view"
     >
       {!fig.isControlsOnly ? (
