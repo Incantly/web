@@ -1,4 +1,5 @@
 import katex from 'katex'
+import { renderMermaidSvg } from '@/components/product/MermaidDiagram'
 import {
   PAGE_PRESETS, documentToHtml, exportMarkdown, exportText, formatHeaderFooterField, headerFooterDocumentTitle, normalizeHeaderFooterContent, normalizePageSetup, serializeIncantlyDocument,
   type ExportResult, type HeaderFooterLine, type HeaderFooterParagraphNode, type IncantlyDocument, type PageHeaderFooterVariants,
@@ -45,6 +46,8 @@ export interface WebExportOptions {
   headerFooter?: boolean
   /** Live rendered figure snapshots keyed by `figureId` (for PDF preview & print). */
   figureSnapshots?: Record<string, FigureSnapshot>
+  /** Pre-rendered Mermaid SVG markup keyed by trimmed Mermaid source text. */
+  mermaidSvgs?: Record<string, string>
 }
 
 /**
@@ -214,6 +217,24 @@ export function printableHtml(documentValue: IncantlyDocument, options: WebExpor
     }
   }
 
+  // 4. Hydrate ```mermaid code blocks with rendered SVG diagrams
+  const mermaidSvgs = options.mermaidSvgs
+  if (mermaidSvgs && Object.keys(mermaidSvgs).length > 0) {
+    for (const code of Array.from(parsed.querySelectorAll<HTMLElement>('pre > code.language-mermaid'))) {
+      const source = (code.textContent ?? '').trim()
+      const svgMarkup = mermaidSvgs[source]
+      if (!svgMarkup) continue
+      const pre = code.closest('pre') ?? code
+      const fig = parsed.createElement('figure')
+      fig.className = 'incantly-export-figure'
+      const holder = parsed.createElement('div')
+      holder.className = 'incantly-export-figure__svg'
+      holder.innerHTML = svgMarkup
+      fig.append(holder)
+      pre.replaceWith(fig)
+    }
+  }
+
   const css = Array.from(parsed.querySelectorAll('style')).map((style) => style.textContent ?? '').join('\n')
     .replace(/@page\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '')
     .replace(/h1\{string-set:[^}]*\}/g, '')
@@ -236,7 +257,30 @@ function chromeBox(lines: HeaderFooterLine[], edge: 'top' | 'bottom', metrics: P
  * caller owns the element; `printPagedPreview` prints it.
  */
 export async function renderPagedPreview(target: HTMLElement, documentValue: IncantlyDocument, options: WebExportOptions = {}): Promise<PagedPreviewResult> {
-  const { css, body } = printableHtml(documentValue, options)
+  let mermaidSvgs = options.mermaidSvgs
+  if (!mermaidSvgs) {
+    const sources = new Set<string>()
+    const walkMermaid = (nodes: readonly unknown[]) => {
+      for (const raw of nodes) {
+        if (!raw || typeof raw !== 'object') continue
+        const node = raw as { type?: string; attrs?: { language?: string }; text?: string; content?: unknown[] }
+        if (node.type === 'codeBlock' && node.attrs?.language?.trim().toLowerCase() === 'mermaid' && typeof node.text === 'string' && node.text.trim()) {
+          sources.add(node.text.trim())
+        }
+        if (Array.isArray(node.content)) walkMermaid(node.content)
+      }
+    }
+    walkMermaid(documentValue.content)
+    if (sources.size > 0) {
+      const rendered: Record<string, string> = {}
+      for (const src of sources) {
+        const svg = await renderMermaidSvg(src)
+        if (svg) rendered[src] = svg
+      }
+      mermaidSvgs = rendered
+    }
+  }
+  const { css, body } = printableHtml(documentValue, { ...options, mermaidSvgs })
   const metrics = pageMetrics(documentValue.metadata.pageSetup)
   const textWidth = metrics.width - metrics.margins.left - metrics.margins.right
   const style = document.createElement('style')

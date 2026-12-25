@@ -467,6 +467,12 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+.incantly-document-editor .ProseMirror :not(pre) > code {
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .incantly-document-editor .ProseMirror mark {
   color: inherit;
 }
