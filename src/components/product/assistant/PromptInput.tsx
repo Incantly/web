@@ -257,7 +257,9 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
       </div> : null}
       <div className="flex min-w-0 flex-1 items-center gap-1">{leadingAction}</div>
       <button type={loading ? 'button' : 'submit'} disabled={loading ? !onStop : !canSubmit} aria-label={loading ? 'Stop' : 'Send'} onClick={loading ? onStop : undefined}
-        className="grid size-11 shrink-0 place-items-center rounded-xl bg-button text-inverse transition-[background-color,opacity,scale] hover:bg-button-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none">
+        className={`grid size-11 shrink-0 place-items-center rounded-xl text-inverse transition-[background-color,opacity,scale] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${
+          loading ? 'bg-danger hover:bg-danger/90' : 'bg-button hover:bg-button-hover'
+        }`}>
         <span key={loading ? 'stop' : 'send'} className="grid animate-[icon-swap_180ms_ease-out] place-items-center motion-reduce:animate-none">
           <AppIcon name={loading ? 'stop' : 'arrowUp'} className="size-5" strokeWidth={2} />
         </span>
