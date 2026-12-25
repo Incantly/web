@@ -241,14 +241,14 @@ canvas.gf-art[data-ready] { opacity: 1; filter: none; }
 .gf-key:active { transform: translateY(0) scale(.93); transition-duration: .12s; }
 .gf-key:focus-visible { outline: 2px solid var(--ui-button); outline-offset: 3px; }
 .gf-key--add {
-  color: var(--ui-folder-glass);
-  background: radial-gradient(120% 90% at 50% 0%, var(--ui-folder-key-top) 0%, var(--ui-folder-key-mid) 55%, var(--ui-folder-key-low) 100%);
+  color: #ffffff;
+  background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--ui-button) 78%, white) 0%, var(--ui-button) 55%, var(--ui-button-hover) 100%);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 22%, transparent),
-    inset 0 -3px 8px color-mix(in srgb, var(--ui-folder-key-low) 70%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--ui-folder-key-low) 75%, transparent),
-    0 14px 22px -8px color-mix(in srgb, var(--ui-folder-key-low) 55%, transparent),
-    0 3px 6px -2px color-mix(in srgb, var(--ui-folder-key-low) 35%, transparent);
+    inset 0 1px 0 rgb(255 255 255 / 32%),
+    inset 0 -3px 8px color-mix(in srgb, var(--ui-button-hover) 80%, black),
+    0 0 0 1px color-mix(in srgb, var(--ui-button-hover) 85%, black),
+    0 14px 22px -8px color-mix(in srgb, var(--ui-button) 55%, transparent),
+    0 3px 6px -2px color-mix(in srgb, var(--ui-button-hover) 40%, transparent);
 }
 .gf-key--more {
   color: var(--ui-folder-key-mid);

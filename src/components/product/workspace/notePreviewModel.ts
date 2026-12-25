@@ -1,5 +1,5 @@
 /** A few lines of a note's first page, for its card preview. */
-export type PreviewLine = { kind: 'heading' | 'text' | 'item' | 'figure'; text: string; figureId?: string }
+export type PreviewLine = { kind: 'heading' | 'text' | 'item' | 'figure' | 'mermaid'; text: string; figureId?: string }
 
 export const PREVIEW_LINES = 9
 
@@ -7,7 +7,7 @@ const TEXT_TYPES = new Set(['paragraph', 'quote', 'blockquote', 'codeBlock', 'co
 const FIGURE_TYPES = new Set(['figure', 'incantlyFigure', 'canvasEmbed'])
 const ITEM_TYPES = new Set(['listItem', 'taskItem', 'checklistItem', 'bulletListItem', 'orderedListItem'])
 
-type NodeLike = { type?: unknown; text?: unknown; latex?: unknown; content?: unknown; children?: unknown; attrs?: { title?: unknown; caption?: unknown; figureId?: unknown } }
+type NodeLike = { type?: unknown; text?: unknown; latex?: unknown; content?: unknown; children?: unknown; attrs?: { title?: unknown; caption?: unknown; figureId?: unknown; language?: unknown } }
 
 function kidsOf(node: NodeLike): unknown[] {
   return Array.isArray(node.content) ? node.content : Array.isArray(node.children) ? node.children : []
@@ -40,6 +40,11 @@ export function previewLines(document: unknown, limit = PREVIEW_LINES): PreviewL
       const title = typeof attrs?.title === 'string' && attrs.title.trim() ? attrs.title.trim() : typeof attrs?.caption === 'string' && attrs.caption.trim() ? attrs.caption.trim() : 'Figure'
       const figureId = figureIdOf(value)
       out.push(figureId ? { kind: 'figure', text: title.slice(0, 80), figureId } : { kind: 'figure', text: title.slice(0, 80) })
+      return
+    }
+    if (type === 'codeBlock' && typeof value.attrs?.language === 'string' && value.attrs.language.trim().toLowerCase() === 'mermaid') {
+      const code = textOf(node).trim()
+      if (code) out.push({ kind: 'mermaid', text: code })
       return
     }
     if (type === 'heading' || TEXT_TYPES.has(type) || ITEM_TYPES.has(type)) {

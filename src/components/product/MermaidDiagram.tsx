@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
+import { WORKSPACE_THEME_EVENT } from '@/lib/workspaceTheme'
 import { AppIcon } from './AppIcon'
 
 type MermaidApi = (typeof import('mermaid'))['default']
@@ -12,6 +13,7 @@ let renderCounter = 0
 
 function detectTheme(): 'default' | 'dark' {
   if (typeof document === 'undefined') return 'default'
+  if (document.documentElement.dataset.workspaceTheme === 'dark') return 'dark'
   if (document.documentElement.classList.contains('dark')) return 'dark'
   if (document.documentElement.dataset.theme === 'dark') return 'dark'
   return 'default'
@@ -96,9 +98,16 @@ export function MermaidDiagram({
   const [actionsOpen, setActionsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const [themeVersion, setThemeVersion] = useState(0)
   const copyTimer = useRef<number | undefined>(undefined)
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), [])
+
+  useEffect(() => {
+    const onTheme = () => setThemeVersion((v) => v + 1)
+    window.addEventListener(WORKSPACE_THEME_EVENT, onTheme)
+    return () => window.removeEventListener(WORKSPACE_THEME_EVENT, onTheme)
+  }, [])
 
   useEffect(() => {
     const trimmed = code.trim()
@@ -129,7 +138,7 @@ export function MermaidDiagram({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [code, streaming])
+  }, [code, streaming, themeVersion])
 
   useEffect(() => {
     if (!actionsOpen) return

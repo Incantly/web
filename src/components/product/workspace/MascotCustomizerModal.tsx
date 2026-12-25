@@ -99,7 +99,7 @@ export function MascotCustomizerModal({
 
         {/* Pinned Live Preview Stage (always stays visible while scrolling controls below) */}
         <div className="shrink-0 px-5 pb-3">
-          <div className="relative flex flex-col items-center justify-center rounded-2xl border border-default bg-surface/70 py-4">
+          <div className="relative flex flex-col items-center justify-center py-3">
             <button
               type="button"
               onClick={triggerWave}

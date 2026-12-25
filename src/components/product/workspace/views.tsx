@@ -17,10 +17,10 @@ import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useSharing } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
 import { useHome } from '@/hooks/use-home'
-import { KIND_ICON, KIND_LABEL, showSeeAll } from './homeModel'
+import { CONTINUE_LIMIT, KIND_ICON, KIND_LABEL, showSeeAll } from './homeModel'
 import { GlassFile } from './GlassFile'
 import { boardThumbnailUrl } from '../../../lib/api/boards'
-import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
+import { NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { PickerDialog } from './dialogs'
 import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, NotesGridSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
 
@@ -109,7 +109,7 @@ export function HomeView() {
       </button>)}
     </section>
     {notesStatus.loading || notesStatus.error || home.workTotal ? <section aria-labelledby="continue-heading" className="mt-10 min-w-0">
-      <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Continue</h2>{showSeeAll(home.notesTotal) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
+      <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Continue</h2>{showSeeAll(home.notesTotal, CONTINUE_LIMIT) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
       <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
       {notesStatus.loading ? <div className="mt-5"><NotesGridSkeleton count={4} label="Loading recent work" /></div>
         : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
@@ -135,7 +135,6 @@ export function HomeView() {
       <div className="flex items-center justify-between gap-4"><h2 id="spaces-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Spaces</h2><div className="flex items-center gap-2">{showSeeAll(home.spacesTotal) ? <button type="button" onClick={() => navigate('spaces')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}<NewSpaceKey onClick={home.newSpace} /></div></div>
       <ul className="mt-2 grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {home.topSpaces.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={index * 140} /></li>)}
-        <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={home.newSpace} appearDelay={home.topSpaces.length * 140} /></li>
       </ul>
     </section>
     <ConfirmDialog
