@@ -339,15 +339,6 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
           ) : null}
 
           <div className="incantly-figure-view__code">
-            <textarea
-              value={fig.draftScript}
-              onChange={(event) => fig.setDraftScript(event.target.value)}
-              onKeyDown={fig.handleScriptKeyDown}
-              rows={4}
-              spellCheck={false}
-              aria-label="Solutus figure script"
-              className="incantly-figure-view__textarea"
-            />
             <div className="incantly-figure-view__code-actions">
               <div className="incantly-figure-view__sizes" role="group" aria-label="Figure size, graph type, and width">
                 {!fig.isControlsOnly ? (

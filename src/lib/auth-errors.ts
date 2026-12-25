@@ -54,6 +54,24 @@ export function describeAuthError(error: AuthClientError, step: AuthStep, retryA
   return { message: 'We couldn’t send a code. Please try again shortly.' }
 }
 
+/** Maps the `error` query code Better Auth places on `/auth` after an OAuth callback failure. */
+export function describeOAuthCallbackError(code: string | undefined): AuthProblem | null {
+  if (!code) return null
+  switch (code) {
+    case 'WAITLIST_ONLY':
+      return WAITLIST_ONLY_PROBLEM
+    case 'account_not_linked':
+      return { message: 'An account with this email already exists. Sign in with your email code to continue.' }
+    case 'access_denied':
+      return { message: 'Google sign-in was cancelled. Please try again or use email.' }
+    case 'state_mismatch':
+    case 'please_restart_the_process':
+      return { message: 'Your Google sign-in session expired. Please try again.' }
+    default:
+      return { message: 'Google sign-in didn’t finish. Please try again or use email.' }
+  }
+}
+
 /** Errors thrown before a response arrives: offline, DNS, timeout. */
 export function describeNetworkError(cause: unknown): AuthProblem {
   const name = cause instanceof Error ? cause.name : ''

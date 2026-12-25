@@ -18,6 +18,7 @@ import { useSpaces } from '@/hooks/use-spaces'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
 import { useMakeFlashcards } from '@/hooks/use-make-flashcards'
+import { useRetryFailedDeck } from '@/hooks/use-flashcards'
 import { useSpaceStudy, type SpaceStudyValue } from '@/hooks/use-space-study'
 import type { Artifact } from '../../../lib/api/artifacts'
 import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
@@ -410,6 +411,7 @@ const STUDY_TONE: Record<StudyStatus['tone'], { className: string; icon: IconNam
 /** The Space's roadmaps, decks, quizzes, guides and lesson plans, in the same table as Notes and Sources. */
 function StudySection({ study, archived }: { study: SpaceStudyValue; archived: boolean }) {
   const { items, status, sort, sortBy, open, moveTargets, moveTo, archive, busyId } = study
+  const { retryingId, retryFailedDeck } = useRetryFailedDeck()
   // Which item the Move to Space picker is open for; local, like the other pickers on this page.
   const [moving, setMoving] = useState<Artifact | null>(null)
   return <section className="mt-5" aria-label="Study materials in this Space">
@@ -438,6 +440,8 @@ function StudySection({ study, archived }: { study: SpaceStudyValue; archived: b
                     ? 'FAILED'
                     : 'ARCHIVED'
           const chip = <StatusIcon status={iconStatus} label={state.label} />
+          const canRetryDeck = !archived && item.type === 'FLASHCARD_DECK' && iconStatus === 'FAILED'
+          const retryingThis = retryingId === item.id
           return <li key={item.id} className={`${STUDY_COLUMNS} transition-colors hover:bg-foreground/[0.03]`}>
             <button type="button" onClick={() => open(item)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
               <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
@@ -446,8 +450,24 @@ function StudySection({ study, archived }: { study: SpaceStudyValue; archived: b
             </button>
             <span className="hidden truncate text-sm text-muted sm:block">{meta.label}</span>
             <span className="hidden truncate text-sm text-muted sm:block">{shortDate(item.updatedAt)}</span>
-            <span className="hidden lg:block">{chip}</span>
+            <span className="hidden items-center gap-2 lg:flex">
+              {chip}
+              {canRetryDeck ? (
+                <button
+                  type="button"
+                  onClick={() => void retryFailedDeck(item)}
+                  disabled={retryingId !== null || busyId === item.id}
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-default bg-canvas px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-surface disabled:opacity-50"
+                >
+                  {retryingThis
+                    ? <span className="size-3 animate-spin rounded-full border-2 border-default border-t-foreground motion-reduce:animate-none" aria-hidden="true" />
+                    : <AppIcon name="restore" className="size-3" />}
+                  {retryingThis ? 'Retrying…' : 'Retry'}
+                </button>
+              ) : null}
+            </span>
             <ActionMenu label={`Actions for ${item.title || 'study item'}`} items={[
+              ...(canRetryDeck ? [{ label: retryingThis ? 'Retrying…' : 'Retry', icon: 'restore' as const, onSelect: () => void retryFailedDeck(item), disabled: retryingId !== null || busyId === item.id }] : []),
               { label: 'Open', icon: 'chevron', onSelect: () => open(item) },
               ...(archived ? [] : [
                 { label: 'Move to Space', icon: 'space' as const, onSelect: () => setMoving(item), disabled: busyId === item.id || moveTargets.length === 0, hint: moveTargets.length === 0 ? 'No other Spaces' : undefined },

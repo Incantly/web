@@ -77,3 +77,17 @@ export function quickDeckRequest(target: FlashcardsTarget): { scope: DeckScope; 
   const title = full.length > QUICK_DECK_TITLE_MAX ? `${full.slice(0, QUICK_DECK_TITLE_MAX - 1).trimEnd()}…` : full
   return { scope, preferences: buildDeckPreferences({ ...DEFAULT_DECK_PREFERENCES, title }) }
 }
+
+/** Rebuilds a deck generation request from a failed flashcard artifact so the user can retry in one click. */
+export function retryDeckRequest(artifact: { title?: unknown; sourceNoteId?: unknown; spaceId?: unknown }): { scope: DeckScope; preferences: DeckPreferencesInput } {
+  const noteId = typeof artifact.sourceNoteId === 'string' && artifact.sourceNoteId.trim() ? artifact.sourceNoteId.trim() : null
+  const spaceId = typeof artifact.spaceId === 'string' && artifact.spaceId.trim() ? artifact.spaceId.trim() : null
+  const scope: DeckScope = noteId
+    ? { kind: 'NOTE', noteId }
+    : spaceId
+      ? { kind: 'SPACE', spaceId }
+      : { kind: 'LIBRARY' }
+  const rawTitle = typeof artifact.title === 'string' ? artifact.title.trim() : ''
+  const title = rawTitle.length > QUICK_DECK_TITLE_MAX ? `${rawTitle.slice(0, QUICK_DECK_TITLE_MAX - 1).trimEnd()}…` : rawTitle
+  return { scope, preferences: buildDeckPreferences({ ...DEFAULT_DECK_PREFERENCES, title }) }
+}

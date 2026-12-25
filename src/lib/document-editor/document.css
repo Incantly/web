@@ -467,6 +467,12 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+.incantly-document-editor .ProseMirror :not(pre) > code {
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
 .incantly-document-editor .ProseMirror mark {
   color: inherit;
 }
@@ -2516,4 +2522,23 @@ a.incantly-asset__button {
   line-height: 1.2;
   vertical-align: middle;
   opacity: 0.72;
+}
+
+/* Spelling (red) and grammar (blue) wavy underlines */
+.incantly-lint-spelling {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: #e5484d;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+}
+
+.incantly-lint-grammar {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: #2b62d9;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
 }

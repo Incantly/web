@@ -8,6 +8,7 @@ import { BlockMath as TiptapBlockMath, InlineMath } from '@tiptap/extension-math
 import { TableNode as TiptapTable } from '@/components/tiptap-node/table-node/extensions/table-node-extension'
 import { ReactNodeViewRenderer } from '@tiptap/react'
 import { AudioAssetView, FileAssetView, ImageAssetView, PdfAssetView } from '../components/AssetNodeViews'
+import { CodeBlockNodeView } from '../components/CodeBlockNodeView'
 import { SolutusFigureView } from '../components/SolutusFigureView'
 import { incantlyLowlight } from './codeHighlight'
 
@@ -171,6 +172,9 @@ const HorizontalRule = leaf('horizontalRule', 'hr')
 const HighlightedCodeBlock = CodeBlockLowlight.extend({
   addAttributes() {
     return { ...this.parent?.(), ...nodeIdAttribute }
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(CodeBlockNodeView)
   },
 }).configure({ lowlight: incantlyLowlight })
 

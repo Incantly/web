@@ -17,6 +17,12 @@ const toggleBulletList: Command = (editor) => editor.chain().focus().toggleList(
 const toggleOrderedList: Command = (editor) => editor.chain().focus().toggleList('orderedList', 'listItem').run()
 const toggleBlockquote: Command = (editor) => editor.chain().focus().toggleWrap('blockquote').run()
 const setCodeBlock: Command = (editor) => editor.chain().focus().setNode('codeBlock').run()
+const insertMermaidDiagram: Command = (editor) =>
+  editor.chain().focus().insertContent({
+    type: 'codeBlock',
+    attrs: { language: 'mermaid' },
+    content: [{ type: 'text', text: 'flowchart LR\n  A["Start"] --> B["Process"] --> C["Done"]' }],
+  }).run()
 const insertDivider: Command = (editor) => editor.chain().focus().insertContent({ type: 'horizontalRule' }).run()
 const insertDetails: Command = (editor) => editor.chain().focus().setDetails().run()
 const setQuestionHeading: Command = (editor) =>
@@ -110,6 +116,7 @@ export const incantlySlashMenuItems: readonly SlashMenuItem[] = [
   { id: 'math', label: 'Math block', description: 'Write a formula or equation', keywords: ['math', 'maths', 'formula', 'formulas', 'equation', 'equations', 'latex'], group: 'Blocks', command: (editor) => documentRichCommands.insertMathBlock(editor, '') },
   { id: 'details', label: 'Details', description: 'Collapsible section with a summary', keywords: ['details', 'detail', 'disclosure', 'collapsible', 'collapse', 'toggle', 'summary', 'fold', 'accordion'], group: 'Blocks', command: insertDetails },
   { id: 'code-block', label: 'Code block', description: 'Monospace snippet', keywords: ['code', 'codeblock', 'code block', 'snippet'], group: 'Blocks', command: setCodeBlock },
+  { id: 'mermaid-diagram', label: 'Mermaid diagram', description: 'Flowchart, sequence, or state diagram', keywords: ['mermaid', 'flowchart', 'diagram', 'sequence', 'architecture', 'chart', 'graph'], group: 'Blocks', command: insertMermaidDiagram },
   { id: 'divider', label: 'Divider', description: 'A rule across the page', keywords: ['rule', 'line', 'divider', 'horizontal rule', 'separator'], group: 'Blocks', command: insertDivider },
   { id: 'image', label: 'Image', description: 'Upload a picture from your device', keywords: ['image', 'images', 'picture', 'photo', 'photos', 'upload', 'img'], group: 'Insert', command: (editor) => pickFilesForEditor(editor, imageTypes) },
   { id: 'upload', label: 'Upload file', description: 'PDF, audio, text or Markdown', keywords: ['file', 'files', 'upload', 'attach', 'attachment', 'pdf', 'audio', 'document'], group: 'Insert', command: (editor) => pickFilesForEditor(editor, anyAssetType) },
