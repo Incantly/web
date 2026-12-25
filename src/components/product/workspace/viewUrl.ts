@@ -13,6 +13,22 @@ const PAGES: ReadonlySet<string> = new Set(['notes', 'shared', 'invitations', 's
  */
 export function viewFromSearch(search: string): UrlState {
   const params = new URLSearchParams(search)
+  return viewFromParams(params)
+}
+
+/** Server-safe counterpart to `viewFromSearch` for Next.js `searchParams`. */
+export function viewFromSearchParams(
+  raw: Record<string, string | string[] | undefined>,
+): UrlState {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(raw)) {
+    const first = Array.isArray(value) ? value[0] : value
+    if (typeof first === 'string') params.set(key, first)
+  }
+  return viewFromParams(params)
+}
+
+function viewFromParams(params: URLSearchParams): UrlState {
   const note = params.get('note')
   const space = params.get('space')
   const board = params.get('board')

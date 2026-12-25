@@ -8,11 +8,11 @@ export type ApiFetchInit = Omit<RequestInit, 'body' | 'credentials'> & {
   body?: unknown
   /** Required by create, upload-reservation and import commands. Reused unchanged on every retry. */
   idempotencyKey?: string
-  /** Total attempts including the first (default 5). */
+  /** Total attempts including the first (default 4: 1 initial + 3 retries). */
   maxAttempts?: number
 }
 
-const DEFAULT_MAX_ATTEMPTS = 5
+const DEFAULT_MAX_ATTEMPTS = 4
 const MAX_BACKOFF_MS = 8_000
 /** 503 codes the backend documents as safe to retry with the identical request. */
 const RETRYABLE_503 = new Set(['NOTE_TRANSACTION_RETRYABLE', 'DEPENDENCY_UNAVAILABLE', 'SERVICE_DRAINING', 'LIVE_COLLABORATION_UNAVAILABLE'])

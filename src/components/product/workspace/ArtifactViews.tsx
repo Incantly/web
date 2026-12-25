@@ -31,6 +31,7 @@ import { formatClozePlainText } from './flashcardModel'
 import { updatedLabel } from './SpaceViews'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonDanger, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
 import { Select } from '@/components/product/workspace/Select'
+import { StatusIcon } from './StatusIcon'
 
 function OfflineNotice({ copy }: { copy: string }) {
   return <div role="status" className="mt-6 flex items-center gap-2 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">
@@ -39,17 +40,7 @@ function OfflineNotice({ copy }: { copy: string }) {
 }
 
 function ArtifactStatusChip({ status }: { status: ArtifactStatus }) {
-  const style = status === 'READY'
-    ? 'bg-feature-research text-accent'
-    : status === 'GENERATING'
-      ? 'bg-surface text-muted'
-      : status === 'FAILED'
-        ? 'bg-danger-surface text-danger'
-        : 'bg-surface text-subtle'
-  const icon = status === 'READY' ? 'checkCircle' : status === 'GENERATING' ? 'clock' : status === 'FAILED' ? 'alert' : 'archive'
-  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>
-    <AppIcon name={icon} className="size-3.5" />{artifactStatusCopy(status)}
-  </span>
+  return <StatusIcon status={status} label={artifactStatusCopy(status)} />
 }
 
 /** The artifact screen: the new-quiz form at `?artifact=new`, otherwise the artifact detail. */

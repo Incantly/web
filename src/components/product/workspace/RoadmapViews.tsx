@@ -20,6 +20,7 @@ import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, ListSkeleton
 import { Select } from '@/components/product/workspace/Select'
 import { SidePanel } from './sidePanel'
 import { LiveText } from './LiveText'
+import { RoadmapPathSkeleton } from '../SessionGate'
 
 export function RoadmapView({ roadmapId }: { roadmapId: string }) {
   if (roadmapId === 'new') return <RoadmapGenerateScreen />
@@ -210,8 +211,12 @@ function RoadmapDetailScreen({ roadmapId }: { roadmapId: string }) {
 
   if (artifactStatus.loading || versionStatus.loading) {
     return <PageFrame>
-      <PageHeading title="Roadmap" actions={<button type="button" onClick={goBack} className={buttonSecondary}>Back</button>} />
-      <div className="mt-8"><ListSkeleton rows={4} label="Loading roadmap" /></div>
+      <PageHeading eyebrow="Roadmap" title={artifact?.title ?? 'Roadmap'} actions={<button type="button" onClick={goBack} className={buttonSecondary}>Back</button>} />
+      <div className="mt-5 flex items-center gap-3">
+        <div className="h-3 flex-1 animate-pulse rounded-full bg-foreground/[0.07]" />
+        <div className="h-4 w-20 animate-pulse rounded bg-foreground/[0.06]" />
+      </div>
+      <div role="status" aria-label="Loading roadmap"><RoadmapPathSkeleton /></div>
     </PageFrame>
   }
   if (artifactStatus.error || versionStatus.error || !roadmap) {

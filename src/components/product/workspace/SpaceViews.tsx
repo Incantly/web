@@ -21,6 +21,7 @@ import { useMakeFlashcards } from '@/hooks/use-make-flashcards'
 import { useSpaceStudy, type SpaceStudyValue } from '@/hooks/use-space-study'
 import type { Artifact } from '../../../lib/api/artifacts'
 import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
+import { StatusIcon, type StatusIconState } from './StatusIcon'
 import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { boardRows } from './boardModel'
 import { BoardPicture, GlassFile } from './GlassFile'
@@ -426,8 +427,17 @@ function StudySection({ study, archived }: { study: SpaceStudyValue; archived: b
         {items.map((item) => {
           const meta = studyTypeMeta(item.type)
           const state = studyStatus(item)
-          const tone = STUDY_TONE[state.tone]
-          const chip = <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${tone.className}`}><AppIcon name={tone.icon} className="size-3.5" />{state.label}</span>
+          const iconStatus: StatusIconState =
+            state.tone === 'attention'
+              ? 'ATTENTION'
+              : state.tone === 'working'
+                ? 'GENERATING'
+                : state.tone === 'ready'
+                  ? 'READY'
+                  : state.tone === 'danger'
+                    ? 'FAILED'
+                    : 'ARCHIVED'
+          const chip = <StatusIcon status={iconStatus} label={state.label} />
           return <li key={item.id} className={`${STUDY_COLUMNS} transition-colors hover:bg-foreground/[0.03]`}>
             <button type="button" onClick={() => open(item)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
               <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
