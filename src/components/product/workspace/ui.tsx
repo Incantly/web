@@ -146,7 +146,7 @@ export function ListSkeleton({ rows = 4, label = 'Loading' }: { rows?: number; l
  */
 export function TopBar({ banner, children }: { banner?: ReactNode; children: ReactNode }) {
   return <div className="sticky top-0 z-20">
-    <div aria-hidden="true" className="topbar-blur-fade pointer-events-none absolute inset-x-0 top-0 -bottom-6" />
+    <div aria-hidden="true" className="topbar-blur-fade pointer-events-none absolute inset-x-0 top-0 -bottom-10" />
     <div className="relative">
       {banner}
       <div className="flex min-h-12 items-center gap-1.5 px-2 pt-1 sm:px-4">{children}</div>
