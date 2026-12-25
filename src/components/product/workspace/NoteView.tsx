@@ -17,6 +17,19 @@ import { notesApi } from '../../../lib/api/notes'
 import { autocompleteApi } from '../../../lib/api/autocomplete'
 import { readAutocompleteEnabled, subscribeAutocompletePref } from '../../../lib/document-editor/autocompletePref'
 import type { NoteAutocompleteOptions } from '../../../lib/document-editor/autocompleteExtension'
+import {
+  addSpellcheckDictionaryWord,
+  readSpellcheckDictionary,
+  readSpellcheckEnabled,
+  subscribeSpellcheckDictionary,
+  subscribeSpellcheckPref,
+} from '../../../lib/document-editor/spellcheckPref'
+import {
+  triggerSpellcheckRecheck,
+  type ActiveSpellcheckPopover,
+  type NoteSpellcheckOptions,
+} from '../../../lib/document-editor/spellcheckExtension'
+import { SpellcheckPopover } from '../../../lib/document-editor/components/SpellcheckPopover'
 import { loadDocument } from '../../../lib/notes/documentGate'
 import type { SyncState } from '../../../lib/notes/noteSync'
 import type { NoteSession } from './useNoteSession'
@@ -406,6 +419,63 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
     fetchCompletion: (params, signal) => autocompleteApi.complete(noteId, params, signal),
   }
 
+  const [spellcheckEnabled, setSpellcheckEnabled] = useState<boolean>(() => readSpellcheckEnabled(user.id))
+  const [dictionaryWords, setDictionaryWords] = useState<string[]>(() => readSpellcheckDictionary(user.id))
+  const [sessionIgnoredWords, setSessionIgnoredWords] = useState<string[]>([])
+  const [activeSpellcheck, setActiveSpellcheck] = useState<ActiveSpellcheckPopover | null>(null)
+
+  useEffect(() => {
+    setSpellcheckEnabled(readSpellcheckEnabled(user.id))
+    return subscribeSpellcheckPref(user.id, setSpellcheckEnabled)
+  }, [user.id])
+
+  useEffect(() => {
+    setDictionaryWords(readSpellcheckDictionary(user.id))
+    return subscribeSpellcheckDictionary(user.id, setDictionaryWords)
+  }, [user.id])
+
+  // Clear session-ignored words & popover when switching notes.
+  useEffect(() => {
+    setSessionIgnoredWords([])
+    setActiveSpellcheck(null)
+  }, [noteId])
+
+  const spellcheckEnabledRef = useRef(spellcheckEnabled)
+  spellcheckEnabledRef.current = spellcheckEnabled
+  const ignoredWordsSetRef = useRef<Set<string>>(new Set())
+  ignoredWordsSetRef.current = new Set([
+    ...dictionaryWords.map((w) => w.trim().toLowerCase()),
+    ...sessionIgnoredWords.map((w) => w.trim().toLowerCase()),
+  ])
+
+  const spellcheckConfig = useRef<NoteSpellcheckOptions | null>(null)
+  spellcheckConfig.current = {
+    enabled: () => spellcheckEnabledRef.current && editableRef.current,
+    ignoredWords: () => ignoredWordsSetRef.current,
+    onSelectIssue: setActiveSpellcheck,
+  }
+
+  // Re-lint & toggle native browser spellcheck attribute whenever settings/dictionary change.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    editor.view.dom.setAttribute('spellcheck', spellcheckEnabled ? 'false' : 'true')
+    if (!spellcheckEnabled) setActiveSpellcheck(null)
+    triggerSpellcheckRecheck(editor)
+  }, [editor, spellcheckEnabled, dictionaryWords, sessionIgnoredWords])
+
+  const handleIgnoreWord = useCallback((word: string) => {
+    const clean = word.trim()
+    if (!clean) return
+    setSessionIgnoredWords((prev) =>
+      prev.some((w) => w.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean],
+    )
+  }, [])
+
+  const handleAddDictionaryWord = useCallback((word: string) => {
+    const next = addSpellcheckDictionaryWord(user.id, word)
+    setDictionaryWords(next)
+  }, [user.id])
+
   return <>
     <TopBar>
       <TopBarLeading />
@@ -468,6 +538,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           {handoff.outgoing ? <DocumentEditor key={handoff.outgoing.key} initialDocument={handoff.outgoing.document} readonly ui="none" aria-label={`Edit ${shownTitle}`} className="pointer-events-none" /> : null}
           <DocumentEditor key={editorKey} initialDocument={session.document} collaboration={liveNote.binding ?? undefined} readonly={!editable} ui="none" aria-label={`Edit ${shownTitle}`} placeholder="Start writing, or type “/” to see commands…"
             autocomplete={autocompleteConfig.current}
+            spellcheck={spellcheckConfig.current}
             className={handoff.hideIncoming ? 'invisible absolute inset-x-0 top-0' : undefined}
             onReady={(ready) => { editorRef.current = ready; setEditor(ready); setEditorReady((value) => value + 1); handoff.onReady(editorKey); if (liveNote.binding) liveNote.onEditorReady(ready) }}
             onChange={(document, event) => { if (!session.live) session.record({ mode: event.mode, operations: event.operations, document }) }}>
@@ -475,6 +546,13 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           </DocumentEditor>
           </div>
           <NoteSuggestionsBar review={review} />
+          <SpellcheckPopover
+            editor={editor}
+            active={activeSpellcheck}
+            onClose={() => setActiveSpellcheck(null)}
+            onIgnore={handleIgnoreWord}
+            onAddToDictionary={handleAddDictionaryWord}
+          />
       </div>
     </> : null}
 

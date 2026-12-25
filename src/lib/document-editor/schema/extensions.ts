@@ -19,6 +19,7 @@ import { WebPagination, type WebPaginationOptions } from '../paginationExtension
 import { DocumentClipboard, type DocumentClipboardOptions } from '../clipboardExtension'
 import { IncantlyLiveChips, type LiveChipsOptions } from '../liveChipsExtension'
 import { IncantlyAutocomplete, type NoteAutocompleteOptions } from '../autocompleteExtension'
+import { IncantlySpellcheck, type NoteSpellcheckOptions } from '../spellcheckExtension'
 import { TableHandleExtension } from '@/components/tiptap-node/table-node/extensions/table-handle'
 
 const restrictedStarterKit = StarterKit.configure({
@@ -143,6 +144,7 @@ export interface IncantlyDocumentExtensionOptions {
   clipboard?: false | DocumentClipboardOptions
   liveChips?: false | LiveChipsOptions
   autocomplete?: () => NoteAutocompleteOptions | null
+  spellcheck?: () => NoteSpellcheckOptions | null
   /**
    * Yjs realtime (migration Phase 1): binds the editor to the note's Yjs doc.
    * Absent on the legacy path. Stable Incantly node IDs round-trip as Yjs
@@ -187,6 +189,7 @@ export function createIncantlyDocumentExtensions(
     ...(options.clipboard === false ? [] : [DocumentClipboard.configure(options.clipboard ?? {})]),
     ...(options.liveChips === false ? [] : [IncantlyLiveChips.configure(options.liveChips ?? {})]),
     ...(options.autocomplete ? [IncantlyAutocomplete.configure({ config: options.autocomplete })] : []),
+    ...(options.spellcheck ? [IncantlySpellcheck.configure({ config: options.spellcheck })] : []),
   ]
 }
 

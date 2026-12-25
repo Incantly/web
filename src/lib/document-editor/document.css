@@ -2517,3 +2517,22 @@ a.incantly-asset__button {
   vertical-align: middle;
   opacity: 0.72;
 }
+
+/* Spelling (red) and grammar (blue) wavy underlines */
+.incantly-lint-spelling {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: #e5484d;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+}
+
+.incantly-lint-grammar {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: #2b62d9;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  cursor: pointer;
+}

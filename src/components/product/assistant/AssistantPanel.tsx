@@ -640,7 +640,6 @@ function AssistantReply(props: { turn: AssistantTurn; isLatest: boolean; lookup:
 
 function ReplyBody({ turn, lookup, onRetry, onClarify, onRevealed, onApproval, onAnswer }: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
   if (turn.state === 'sending' || turn.state === 'running') return <div className="space-y-3">
-    <LiveSources turn={turn} lookup={lookup} />
     {turn.approvals?.map((approval) => <ApprovalCard key={approval.toolCallId} approval={approval} busy={turn.deciding === approval.toolCallId} disabled={Boolean(turn.deciding)} onDecide={(decision) => onApproval(approval.toolCallId, decision)} />)}
     {turn.approvalError ? <p role="alert" className="text-sm text-danger">{turn.approvalError}</p> : null}
     {turn.clarification ? <ClarifyCard turn={turn} onAnswer={onAnswer} /> : null}

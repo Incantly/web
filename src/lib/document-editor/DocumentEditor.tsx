@@ -23,6 +23,7 @@ import { incantlyDocumentToProseMirror, type DocumentAdapterIssue } from './conv
 import type * as Y from 'yjs'
 import { createIncantlyDocumentExtensions } from './schema/index'
 import type { NoteAutocompleteOptions } from './autocompleteExtension'
+import type { NoteSpellcheckOptions } from './spellcheckExtension'
 import { useNoteParams } from './noteParams'
 import { DocumentEditorProvider } from './DocumentEditorContext'
 import { DocumentBubbleToolbar, DocumentSlashMenu, DocumentToolbar } from './components/FormattingUI'
@@ -96,6 +97,8 @@ export interface DocumentEditorProps extends Pick<AriaAttributes,
   placeholder?: string
   /** Optional inline ghost-text autocomplete configuration. */
   autocomplete?: NoteAutocompleteOptions | null
+  /** Optional local WASM spelling & grammar checker configuration. */
+  spellcheck?: NoteSpellcheckOptions | null
   id?: string
   role?: string
   className?: string
@@ -171,11 +174,14 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
   noteParamsRef.current = noteParams
   const autocompleteRef = useRef<NoteAutocompleteOptions | null>(props.autocomplete ?? null)
   autocompleteRef.current = props.autocomplete ?? null
+  const spellcheckRef = useRef<NoteSpellcheckOptions | null>(props.spellcheck ?? null)
+  spellcheckRef.current = props.spellcheck ?? null
   const extensionsRef = useRef(createIncantlyDocumentExtensions({
     placeholder: () => placeholderRef.current,
     collaboration: props.collaboration ? { document: props.collaboration.doc, field: props.collaboration.field } : undefined,
     liveChips: { store: () => noteParamsRef.current },
     autocomplete: () => autocompleteRef.current,
+    spellcheck: () => spellcheckRef.current,
   }))
 
   const editable = props.readonly === true ? false : props.editable ?? true
