@@ -46,7 +46,8 @@ import {
   type RevealedCard,
   type ReviewRating,
 } from '@/lib/api/flashcards'
-import { artifactsApi } from '@/lib/api/artifacts'
+import { artifactsApi, type Artifact } from '@/lib/api/artifacts'
+import { retryDeckRequest } from '@/components/product/workspace/studyModel'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import { confirmActionMachine, useMachine } from '@/lib/state-machine'
 
@@ -98,6 +99,32 @@ export function useStartDeck(): (request: DeckRequest) => Promise<DeckGeneration
     void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
     return accepted.generation
   }, [user.id, client, trackGeneration])
+}
+
+/** One-click retry for a FAILED flashcard deck from either the Space Study list or the failed deck page. */
+export function useRetryFailedDeck() {
+  const user = useCurrentUser()
+  const client = useQueryClient()
+  const { navigate } = useNavigation()
+  const startDeck = useStartDeck()
+  const [retryingId, setRetryingId] = useState<string | null>(null)
+
+  const retryFailedDeck = useCallback(async (artifact: Pick<Artifact, 'id' | 'title' | 'sourceNoteId' | 'spaceId'>) => {
+    if (retryingId) return
+    setRetryingId(artifact.id)
+    try {
+      const request = retryDeckRequest(artifact)
+      await startDeck(request)
+      // Clean up the old failed ghost deck so the Study list doesn't keep duplicate failed rows.
+      await artifactsApi.remove(artifact.id).catch(() => {})
+      void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+      navigate('deck:new')
+    } finally {
+      setRetryingId(null)
+    }
+  }, [retryingId, startDeck, client, user.id, navigate])
+
+  return { retryingId, retryFailedDeck }
 }
 
 /** The generation request as posted, kept so "Try again" resends the same body with a new key. */
@@ -297,6 +324,9 @@ export type DeckReviewValue = {
   deckFailed: boolean
   /** Failure code from the latest generation, if any. */
   deckFailureCode: string | null
+  /** Retries a failed deck from its original note/Space scope and opens the generation screen. */
+  retryDeck: () => Promise<void>
+  retryingDeck: boolean
   /** Deletes a failed deck and returns to the Space. */
   deleteDeck: () => Promise<void>
   deletingDeck: boolean
@@ -348,6 +378,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const client = useQueryClient()
   const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
   const { openStudy } = useNavigation()
+  const { retryingId, retryFailedDeck } = useRetryFailedDeck()
   const [pollChecks, setPollChecks] = useState(0)
   const [deletingDeck, setDeletingDeck] = useState(false)
 
@@ -384,6 +415,16 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     setPollChecks(0)
     await artifactQuery.refetch()
   }, [artifactQuery])
+  const retryingDeck = retryingId === deckId
+  const retryDeck = useCallback(async () => {
+    const current = artifactQuery.data
+    await retryFailedDeck({
+      id: deckId,
+      title: current?.title ?? '',
+      sourceNoteId: current?.sourceNoteId ?? null,
+      spaceId: current?.spaceId ?? null,
+    })
+  }, [artifactQuery.data, deckId, retryFailedDeck])
   const deleteDeck = useCallback(async () => {
     if (deletingDeck) return
     setDeletingDeck(true)
@@ -591,6 +632,8 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     checkDueAgain,
     deckFailed,
     deckFailureCode,
+    retryDeck,
+    retryingDeck,
     deleteDeck,
     deletingDeck,
     items,
@@ -631,5 +674,5 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     confirmRegen,
     regenError: regenMachine.state.error ?? (regenQuery.isError ? regenQuery.error : null) ?? (regenOutcome === 'failed' && regenGeneration && generationFailureCode(regenGeneration) ? new ApiError(500, generationFailureCode(regenGeneration) as string, null, null) : null),
     regenProgress: regenPending && regenOutcome === 'pending' ? 'Writing replacement cards…' : null,
-  }), [online, deckMaking, deckMakingStalled, recheckDeck, checkingAgain, checkDueAgain, deckFailed, deckFailureCode, deleteDeck, deletingDeck, artifactQuery, artifactReady, items, dueQuery, carriedReviewed, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
+  }), [online, deckMaking, deckMakingStalled, recheckDeck, checkingAgain, checkDueAgain, deckFailed, deckFailureCode, retryDeck, retryingDeck, deleteDeck, deletingDeck, artifactQuery, artifactReady, items, dueQuery, carriedReviewed, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
 }

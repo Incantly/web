@@ -277,9 +277,8 @@ function GenerateForm({ value }: { value: DeckGenerateValue }) {
 }
 
 function DeckReviewScreen({ deckId }: { deckId: string }) {
-  const { navigate } = useNavigation()
   const value = useDeckReview(deckId)
-  const { online, items, dueStatus, card, deckMaking, deckMakingStalled, recheckDeck, checkingAgain, deckFailed, deckFailureCode, deleteDeck, deletingDeck, leave } = value
+  const { online, items, dueStatus, card, deckMaking, deckMakingStalled, recheckDeck, checkingAgain, deckFailed, deckFailureCode, retryDeck, retryingDeck, deleteDeck, deletingDeck, leave } = value
   if (deckFailed) {
     const reason = deckFailureCode ? apiErrorMessage(new ApiError(500, deckFailureCode, null, null)) : 'We couldn’t finish building this flashcard deck.'
     return <PageFrame>
@@ -292,8 +291,11 @@ function DeckReviewScreen({ deckId }: { deckId: string }) {
           body={reason}
           action={
             <div className="flex flex-wrap justify-center gap-2.5">
-              <button type="button" onClick={() => navigate('deck:new')} className={buttonPrimary}>Create a new deck</button>
-              <button type="button" onClick={() => void deleteDeck()} disabled={deletingDeck || !online} className={buttonSecondary}>
+              <button type="button" onClick={() => void retryDeck()} disabled={retryingDeck || deletingDeck || !online} className={buttonPrimary}>
+                {retryingDeck ? <span className="size-3.5 animate-spin rounded-full border-2 border-inverse/30 border-t-inverse motion-reduce:animate-none" aria-hidden="true" /> : <AppIcon name="restore" className="size-4" />}
+                {retryingDeck ? 'Retrying…' : 'Retry'}
+              </button>
+              <button type="button" onClick={() => void deleteDeck()} disabled={deletingDeck || retryingDeck || !online} className={buttonSecondary}>
                 {deletingDeck ? 'Deleting…' : 'Delete deck'}
               </button>
             </div>
