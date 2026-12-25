@@ -22,6 +22,7 @@ import {
 import { incantlyDocumentToProseMirror, type DocumentAdapterIssue } from './conversion'
 import type * as Y from 'yjs'
 import { createIncantlyDocumentExtensions } from './schema/index'
+import type { NoteAutocompleteOptions } from './autocompleteExtension'
 import { useNoteParams } from './noteParams'
 import { DocumentEditorProvider } from './DocumentEditorContext'
 import { DocumentBubbleToolbar, DocumentSlashMenu, DocumentToolbar } from './components/FormattingUI'
@@ -93,6 +94,8 @@ export interface DocumentEditorProps extends Pick<AriaAttributes,
   theme?: DocumentEditorTheme
   /** Transient empty-block hint. It is never written to canonical document JSON. */
   placeholder?: string
+  /** Optional inline ghost-text autocomplete configuration. */
+  autocomplete?: NoteAutocompleteOptions | null
   id?: string
   role?: string
   className?: string
@@ -166,10 +169,13 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
   const noteParams = useNoteParams()
   const noteParamsRef = useRef(noteParams)
   noteParamsRef.current = noteParams
+  const autocompleteRef = useRef<NoteAutocompleteOptions | null>(props.autocomplete ?? null)
+  autocompleteRef.current = props.autocomplete ?? null
   const extensionsRef = useRef(createIncantlyDocumentExtensions({
     placeholder: () => placeholderRef.current,
     collaboration: props.collaboration ? { document: props.collaboration.doc, field: props.collaboration.field } : undefined,
     liveChips: { store: () => noteParamsRef.current },
+    autocomplete: () => autocompleteRef.current,
   }))
 
   const editable = props.readonly === true ? false : props.editable ?? true

@@ -14,6 +14,9 @@ import { AppIcon, type IconName } from '../AppIcon'
 import { MascotHeadGlyph } from './AssistantMascotButton'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { notesApi } from '../../../lib/api/notes'
+import { autocompleteApi } from '../../../lib/api/autocomplete'
+import { readAutocompleteEnabled, subscribeAutocompletePref } from '../../../lib/document-editor/autocompletePref'
+import type { NoteAutocompleteOptions } from '../../../lib/document-editor/autocompleteExtension'
 import { loadDocument } from '../../../lib/notes/documentGate'
 import type { SyncState } from '../../../lib/notes/noteSync'
 import type { NoteSession } from './useNoteSession'
@@ -385,6 +388,24 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
     if (liveTitle && listedTitle != null && liveTitle !== listedTitle) cache.upsert({ id: noteId, title: liveTitle })
   }, [liveTitle, listedTitle, cache, noteId])
 
+  const [autocompleteEnabled, setAutocompleteEnabled] = useState<boolean>(() => readAutocompleteEnabled(user.id))
+  useEffect(() => {
+    setAutocompleteEnabled(readAutocompleteEnabled(user.id))
+    return subscribeAutocompletePref(user.id, setAutocompleteEnabled)
+  }, [user.id])
+  const autocompleteEnabledRef = useRef(autocompleteEnabled)
+  autocompleteEnabledRef.current = autocompleteEnabled
+  const editableRef = useRef(editable)
+  editableRef.current = editable
+  const shownTitleRef = useRef(shownTitle)
+  shownTitleRef.current = shownTitle
+  const autocompleteConfig = useRef<NoteAutocompleteOptions | null>(null)
+  autocompleteConfig.current = {
+    enabled: () => autocompleteEnabledRef.current && editableRef.current && navigator.onLine !== false,
+    noteTitle: () => shownTitleRef.current,
+    fetchCompletion: (params, signal) => autocompleteApi.complete(noteId, params, signal),
+  }
+
   return <>
     <TopBar>
       <TopBarLeading />
@@ -446,6 +467,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           <div className={handoff.outgoing ? 'relative' : undefined}>
           {handoff.outgoing ? <DocumentEditor key={handoff.outgoing.key} initialDocument={handoff.outgoing.document} readonly ui="none" aria-label={`Edit ${shownTitle}`} className="pointer-events-none" /> : null}
           <DocumentEditor key={editorKey} initialDocument={session.document} collaboration={liveNote.binding ?? undefined} readonly={!editable} ui="none" aria-label={`Edit ${shownTitle}`} placeholder="Start writing, or type “/” to see commands…"
+            autocomplete={autocompleteConfig.current}
             className={handoff.hideIncoming ? 'invisible absolute inset-x-0 top-0' : undefined}
             onReady={(ready) => { editorRef.current = ready; setEditor(ready); setEditorReady((value) => value + 1); handoff.onReady(editorKey); if (liveNote.binding) liveNote.onEditorReady(ready) }}
             onChange={(document, event) => { if (!session.live) session.record({ mode: event.mode, operations: event.operations, document }) }}>
