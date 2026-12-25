@@ -1,0 +1,57 @@
+# Incantly — Complete Product & Pricing Reference
+
+> Incantly turns your notes into living learning environments. Ask questions, see ideas as interactive 2D/3D visuals, run simulations with live sliders, collaborate in real time, and study with flashcards and roadmaps — all inside your notes.
+
+- Canonical URL: https://www.incantly.xyz/
+- Pricing URL: https://www.incantly.xyz/pricing
+- Sitemap: https://www.incantly.xyz/sitemap.xml
+- Concise summary: https://www.incantly.xyz/llms.txt
+
+## What Incantly Does
+
+Incantly is a web-based study and research workspace built for students, learners, engineers, and researchers who want active understanding rather than static notes.
+
+### 1. Living Notes & Interactive Figures
+- Write structured notes with headings, lists, checklists, tables, code blocks, and inline/block LaTeX math.
+- Embed **interactive 2D and 3D mathematical figures and simulations** (powered by Solutus) directly in a note, complete with real-time parameter sliders and play/pause animations.
+- Render **Mermaid diagrams** (flowcharts, sequence diagrams, state machines, ER diagrams, class diagrams) natively in notes and the AI assistant sidebar.
+- Inline autocomplete and local spellcheck while writing.
+
+### 2. AI Study Assistant
+- Context-aware sidebar assistant grounded in the current note and linked Space library sources.
+- Proposes inline note edits, interactive figures, and connected parameter sliders that learners can preview and Accept or Decline.
+- Generates **Flashcards** (5–40 cards per deck) and step-by-step **Learning Roadmaps** from your notes and study materials.
+
+### 3. Spaces, Library, Notebooks & Whiteboards
+- Group notes, notebooks, whiteboards, PDFs, audio recordings, web pages, and YouTube videos inside dedicated **Spaces**.
+- Draw freehand diagrams and take handwritten notes on **Notebooks** (multi-page) and **Whiteboards** (infinite canvas).
+
+### 4. Real-Time Multiplayer Collaboration
+- Share notes with editors, commenters, or viewers.
+- Live Yjs collaborative editing, presence indicators, inline text/figure comment threads, `@mentions`, emoji reactions, and real-time in-app & email notifications.
+
+## Pricing Plans (https://www.incantly.xyz/pricing)
+
+Incantly is free to start. Paid plans add higher AI limits, more storage, lecture transcription, and expanded collaboration.
+
+| Plan | Monthly Billing | Yearly Billing | Best For |
+| --- | --- | --- | --- |
+| **Free** | $0 / month | $0 / year | Trying Incantly, personal notes, and everyday studying |
+| **Pro** | $8 / month | $6 / month ($72 / year) | Regular learners needing more AI, storage, transcription, and sharing |
+| **Max** | $20 / month | $15 / month ($180 / year) | Heavy researchers, power learners, and maximum AI + storage limits |
+
+### Billing FAQ
+- **Is tax included?** No. Prices are before tax; tax for your country is added at checkout.
+- **Can I cancel anytime?** Yes. You keep your plan until the end of the period you paid for, then move to Free. Nothing is deleted.
+- **Can I get a refund?** Yes, a full refund within 5 days of a payment. A refund ends the paid plan straight away.
+- **What happens if a payment fails?** You keep access for 2 days while we retry. Update your card from Manage billing.
+- **What happens to my files if I downgrade?** They stay. If you are over a Free limit, new uploads pause until you are under it or upgrade.
+- **How does AI usage reset?** Every 4 hours and every week, automatically. You can always see how much you have used.
+- **Who handles payments?** Polar, Incantly's payment provider and merchant of record. Receipts and invoices come from Polar.
+
+## Legal & Official Links
+- Terms of Service: https://www.incantly.xyz/terms
+- Privacy Policy: https://www.incantly.xyz/privacy
+- Cookie Policy: https://www.incantly.xyz/cookies
+- X (Twitter): https://x.com/Incantly
+- LinkedIn: https://www.linkedin.com/company/incantly/
