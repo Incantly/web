@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   alignShapes,
   copySelection,
@@ -160,6 +161,7 @@ export function useBoardLiveTutor(
     voiceLevelRef.current = onVoiceLevel
   }, [onVoiceLevel])
 
+  const queryClient = useQueryClient()
   const wsRef = useRef<WebSocket | null>(null)
   const sessionIdRef = useRef<string | null>(null)
   const startedAtRef = useRef<number>(0)
@@ -1091,14 +1093,22 @@ export function useBoardLiveTutor(
           continue
         }
 
-        // 3. Backend-grounded workspace search
+        // 3. Backend-grounded tools (workspace search + voice-to-note Accept/Decline proposals)
         setPhase('thinking')
-        setActivityLabel('Checking your notes…')
+        setActivityLabel(
+          call.name === 'propose_note_addition'
+            ? 'Adding suggestion to your note…'
+            : 'Checking your notes…',
+        )
         try {
           const result = await tutorApi.executeTool(sessionId, {
             name: call.name,
             args: call.args ?? {},
           })
+          const action = result.clientAction as { type?: string } | undefined
+          if (action?.type === 'refresh_note_proposals') {
+            void queryClient.invalidateQueries({ queryKey: ['note-proposals'] })
+          }
           functionResponses.push({
             id: call.id,
             name: call.name,

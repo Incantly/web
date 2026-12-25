@@ -30,8 +30,10 @@ import type { CSSProperties } from 'react'
 import { dockedPanelWidth, sidebarWidth } from './workspace/panelWidthModel'
 import { PanelResizeHandle } from './workspace/sidePanel'
 
-export function Workspace({ sharedToken }: { sharedToken?: string }) {
-  return <AppProviders><SessionGate><WorkspaceProviders><WorkspaceShell sharedToken={sharedToken} /></WorkspaceProviders></SessionGate></AppProviders>
+import type { WorkspaceView } from './workspace/model'
+
+export function Workspace({ sharedToken, initialView }: { sharedToken?: string; initialView?: WorkspaceView }) {
+  return <AppProviders><SessionGate initialView={initialView}><WorkspaceProviders><WorkspaceShell sharedToken={sharedToken} /></WorkspaceProviders></SessionGate></AppProviders>
 }
 
 /** Layout only: sidebar, content box, right-hand panel column, and the workspace dialogs. */

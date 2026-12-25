@@ -278,6 +278,7 @@ export function HeroMascot() {
         <Incantly
           incantly={store}
           framing="face"
+          still={!inView}
           className={`relative z-10 h-full w-full transition-opacity duration-200 ${
             canvasReady ? 'opacity-100' : 'opacity-0'
           }`}

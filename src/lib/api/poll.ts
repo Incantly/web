@@ -5,6 +5,8 @@ export type PollOptions = {
   /** First delay (default 1000 ms); grows by 1.5× up to `maxMs`. */
   startMs?: number
   maxMs?: number
+  /** Safety cap on total poll iterations (default 30) so a stalled job never loops forever. */
+  maxAttempts?: number
   /** Test seams. */
   isHidden?: () => boolean
   waitUntilVisible?: (signal?: AbortSignal) => Promise<void>
@@ -31,14 +33,16 @@ function visibilityChange(signal?: AbortSignal) {
  * stops (rejecting with the abort reason) when `signal` aborts, e.g. on unmount.
  */
 export async function poll<T>(read: () => Promise<T>, isDone: (value: T) => boolean, options: PollOptions = {}): Promise<T> {
-  const { signal, startMs = 1000, maxMs = 5000, isHidden = documentHidden, waitUntilVisible = visibilityChange, sleep = abortableSleep } = options
+  const { signal, startMs = 1000, maxMs = 5000, maxAttempts = 30, isHidden = documentHidden, waitUntilVisible = visibilityChange, sleep = abortableSleep } = options
   let delay = startMs
-  for (;;) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     if (signal?.aborted) throw signal.reason
     if (isHidden()) await waitUntilVisible(signal)
     const value = await read()
     if (isDone(value)) return value
+    if (attempt + 1 >= maxAttempts) return value
     await sleep(delay, signal)
     delay = Math.min(delay * 1.5, maxMs)
   }
+  return read()
 }

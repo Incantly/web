@@ -5,7 +5,7 @@ import { AppIcon } from '../AppIcon'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useDeckGenerate, useDeckReview, type DeckGenerateValue, type DeckReviewValue } from '@/hooks/use-flashcards'
 import type { DueCard } from '../../../lib/api/flashcards'
-import { apiErrorMessage } from '../../../lib/api/errors'
+import { ApiError, apiErrorMessage } from '../../../lib/api/errors'
 import {
   CARD_TYPES,
   FLASHCARD_ITEM_COUNT_MAX,
@@ -178,11 +178,46 @@ function GenerateForm({ value }: { value: DeckGenerateValue }) {
 }
 
 function DeckReviewScreen({ deckId }: { deckId: string }) {
+  const { navigate } = useNavigation()
   const value = useDeckReview(deckId)
-  const { online, items, dueStatus, card, deckMaking } = value
+  const { online, items, dueStatus, card, deckMaking, deckMakingStalled, recheckDeck, deckFailed, deckFailureCode, deleteDeck, deletingDeck, leave } = value
+  if (deckFailed) {
+    const reason = deckFailureCode ? apiErrorMessage(new ApiError(500, deckFailureCode, null, null)) : 'We couldn’t finish building this flashcard deck.'
+    return <PageFrame>
+      <PageHeading title="Deck failed" subtitle="This deck couldn’t be created."
+        actions={<button type="button" onClick={leave} className={buttonSecondary}>Back to Space</button>} />
+      <div role="alert" className="mt-8">
+        <EmptyState
+          icon="alert"
+          title="Flashcard generation failed"
+          body={reason}
+          action={
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button type="button" onClick={() => navigate('deck:new')} className={buttonPrimary}>Create a new deck</button>
+              <button type="button" onClick={() => void deleteDeck()} disabled={deletingDeck || !online} className={buttonSecondary}>
+                {deletingDeck ? 'Deleting…' : 'Delete deck'}
+              </button>
+            </div>
+          }
+        />
+      </div>
+    </PageFrame>
+  }
   if (deckMaking) return <PageFrame>
-    <PageHeading title="Review deck" subtitle="Making your cards…" />
-    <div role="status" className="mt-8"><EmptyState icon="sparkles" title="Making your cards…" body="The cards are being written from your material. This page opens them as soon as they are ready." /></div>
+    <PageHeading title="Review deck" subtitle="Making your cards…"
+      actions={<button type="button" onClick={leave} className={buttonSecondary}>Back to Space</button>} />
+    <div role="status" className="mt-8">
+      <EmptyState
+        icon="sparkles"
+        title={deckMakingStalled ? 'Still building your deck…' : 'Making your cards…'}
+        body={deckMakingStalled
+          ? 'This is taking longer than usual. You can check again or come back later.'
+          : 'The cards are being written from your material. This page opens them as soon as they are ready.'}
+        action={deckMakingStalled
+          ? <button type="button" onClick={recheckDeck} className={buttonSecondary}>Check again</button>
+          : undefined}
+      />
+    </div>
   </PageFrame>
   return <div className="mx-auto flex w-full max-w-2xl flex-col px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-6">
     <ReviewTopBar value={value} />
@@ -263,15 +298,28 @@ function CurrentCard({ value, card }: { value: DeckReviewValue; card: DueCard })
   const hint = readText(card.hint as unknown)
   const tag = cardTagLabel(card.tags)
   const cloze = card.type === 'CLOZE'
+  const replacing = regenState === 'working' || Boolean(regenProgress)
   return <article aria-label="Flashcard" className="grid gap-6">
     <div className="relative pb-5">
       <div aria-hidden className="absolute inset-x-8 bottom-0 top-8 rounded-[1.4rem] border border-default bg-surface opacity-50" />
       <div aria-hidden className="absolute inset-x-4 bottom-2.5 top-4 rounded-[1.4rem] border border-default bg-surface opacity-80" />
       <div key={card.id} data-leaving={leaving} className="fc-slot relative z-10">
         <div className="absolute right-2 top-2 z-20">
-          <ActionMenu label="Card actions" items={[{ label: 'Replace this card', icon: 'sparkles', onSelect: requestRegen, disabled: regenState === 'working' || !online, hint: !online ? 'Offline' : undefined }]} />
+          <ActionMenu label="Card actions" items={[{ label: 'Replace this card', icon: 'sparkles', onSelect: requestRegen, disabled: replacing || !online, hint: !online ? 'Offline' : undefined }]} />
         </div>
-        <div className="fc-flip">
+        {replacing ? (
+          <div
+            role="status"
+            aria-label="Replacing card"
+            className="absolute inset-0 z-30 flex items-center justify-center rounded-[1.4rem] bg-raised/45"
+          >
+            <span
+              aria-hidden="true"
+              className="size-8 animate-spin rounded-full border-[2.5px] border-default border-t-[#2B62D9] motion-reduce:animate-none"
+            />
+          </div>
+        ) : null}
+        <div className={`fc-flip transition-[filter,opacity] duration-200 ${replacing ? 'blur-[6px] opacity-65' : ''}`}>
           <div className="fc-inner" data-flipped={flipped}>
             <button type="button" onClick={reveal} disabled={!online || revealStatus.loading} inert={flipped} aria-label={flipped ? undefined : 'Question. Show answer'} className={`${FACE} fc-front cursor-pointer text-left`}>
               <span className="pr-12 text-xs font-semibold uppercase tracking-[0.12em] text-muted">Question{tag ? ` · ${tag}` : ''}</span>
@@ -317,7 +365,6 @@ function CurrentCard({ value, card }: { value: DeckReviewValue; card: DueCard })
       <span className="min-w-0 flex-1 basis-48">{apiErrorMessage(gradeError)}{gradeStale ? ' Grade the current card again — nothing was sent twice.' : ''}</span>
       <button type="button" onClick={clearGradeError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
     </div> : null}
-    {regenProgress ? <p role="status" className="flex items-center gap-2 text-sm text-muted"><AppIcon name="clock" className="size-4 shrink-0" />{regenProgress}</p> : null}
     {regenError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1 basis-48">{apiErrorMessage(regenError)}</span>
       <button type="button" onClick={requestRegen} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Try again</button>

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { stageLabel } from './sourceStatus'
 import { AppIcon, type IconName } from '../AppIcon'
+import { StatusIcon } from './StatusIcon'
 import type { SourceStatus } from './model'
 
 export const buttonPrimary = 'gloss-btn gloss-btn--fill inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-button px-4 text-sm font-semibold text-inverse hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60'
@@ -181,36 +182,11 @@ export function SharedBadge() {
  * - PENDING / FAILED / QUARANTINED / ARCHIVED / DELETED / AWAITING_PROCESSOR: distinct stage icons.
  */
 export function StatusChip({ status, stage }: { status: SourceStatus; stage?: string | null }) {
-  const style = statusStyles[status] ?? statusStyles.PENDING
   const awaiting = stage === 'AWAITING_PROCESSOR'
   const processing = !awaiting && status === 'PROCESSING'
-  const label = awaiting ? 'Not searchable' : processing ? stageLabel(stage) ?? style.label : style.label
-  const circleClass = awaiting ? 'bg-surface text-subtle' : style.className
-
-  return (
-    <span className="group/st relative inline-flex shrink-0 items-center" title={label} aria-label={label}>
-      <span
-        aria-hidden="true"
-        className={`grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-200 ${circleClass}`}
-      >
-        {processing ? (
-          <span className="size-3.5 animate-spin rounded-full border-2 border-default border-t-[#2B62D9] motion-reduce:animate-none" />
-        ) : awaiting ? (
-          <AppIcon name="minus" className="size-3.5" strokeWidth={2.2} />
-        ) : status === 'READY' ? (
-          <AppIcon name="check" className="size-3.5" strokeWidth={2.5} />
-        ) : (
-          <AppIcon name={style.icon} className="size-3.5" strokeWidth={2} />
-        )}
-      </span>
-      <span
-        role="tooltip"
-        className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 w-max rounded-lg border border-default bg-raised px-2 py-1 text-xs font-medium text-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/st:opacity-100"
-      >
-        {label}
-      </span>
-    </span>
-  )
+  const fallback = statusStyles[status]?.label ?? 'Waiting'
+  const label = awaiting ? 'Not searchable' : processing ? stageLabel(stage) ?? fallback : fallback
+  return <StatusIcon status={awaiting ? 'AWAITING_PROCESSOR' : status} label={label} />
 }
 
 /**

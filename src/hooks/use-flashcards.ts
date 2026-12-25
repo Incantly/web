@@ -283,8 +283,19 @@ export type DeckReviewValue = {
   /** Every loaded due card, reviewed or not, in server order. */
   items: DueCard[]
   dueStatus: ListStatus
-  /** True while the deck's cards are still being written; the due query keeps checking. */
+  /** True while the deck's cards are still being written; artifact status polls with a strict cap. */
   deckMaking: boolean
+  /** True when the capped generation check finished while the deck is still generating. */
+  deckMakingStalled: boolean
+  /** Re-checks the artifact status manually (e.g. after polling paused). */
+  recheckDeck: () => void
+  /** True when the deck's generation permanently failed. */
+  deckFailed: boolean
+  /** Failure code from the latest generation, if any. */
+  deckFailureCode: string | null
+  /** Deletes a failed deck and returns to the Space. */
+  deleteDeck: () => Promise<void>
+  deletingDeck: boolean
   reviewedCount: number
   /** Bar width and the "3 of 20" label for this session. */
   progress: { percent: number; label: string }
@@ -323,8 +334,9 @@ export type DeckReviewValue = {
  * grading. Scheduling stays server-side; this only sends ratings and renders
  * what comes back. Never auto-submits a second rating after a conflict.
  */
-const DECK_WAIT_MS = 2500
-const DECK_WAIT_TRIES = 150
+const DECK_POLL_MS = 3_000
+const DECK_POLL_MAX_CHECKS = 6
+const DUE_MAX_RETRIES = 3
 const CARD_EXIT_MS = 180
 
 export function useDeckReview(deckId: string): DeckReviewValue {
@@ -332,32 +344,76 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const client = useQueryClient()
   const { online, pending, trackGeneration, clearGeneration } = useFlashcards()
   const { openStudy } = useNavigation()
+  const [pollChecks, setPollChecks] = useState(0)
+  const [deletingDeck, setDeletingDeck] = useState(false)
+
   const artifactQuery = useQuery({
     queryKey: artifactKey(user.id, deckId),
     queryFn: ({ signal }) => artifactsApi.get(deckId, signal),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      if (status !== 'GENERATING') return false
+      if (pollChecks >= DECK_POLL_MAX_CHECKS) return false
+      return DECK_POLL_MS
+    },
     meta: { silentErrors: true },
   })
+
+  useEffect(() => {
+    if (artifactQuery.data?.status === 'GENERATING' && artifactQuery.dataUpdatedAt > 0) {
+      setPollChecks((n) => n + 1)
+    } else if (artifactQuery.data?.status && artifactQuery.data.status !== 'GENERATING') {
+      setPollChecks(0)
+    }
+  }, [artifactQuery.data?.status, artifactQuery.dataUpdatedAt])
+
+  const artifactStatus = artifactQuery.data?.status ?? null
+  const deckMaking = artifactStatus === 'GENERATING'
+  const deckMakingStalled = deckMaking && pollChecks >= DECK_POLL_MAX_CHECKS
+  const deckFailed = artifactStatus === 'FAILED'
+  const rawFailureCode = artifactQuery.data?.latestGeneration?.failureCode
+  const deckFailureCode = typeof rawFailureCode === 'string' ? rawFailureCode : null
+  const artifactReady = artifactStatus === 'READY' || artifactStatus === 'ARCHIVED'
+
   const leave = useCallback(() => openStudy(artifactSpaceId(artifactQuery.data, null)), [openStudy, artifactQuery.data])
+  const recheckDeck = useCallback(() => {
+    setPollChecks(0)
+    void artifactQuery.refetch()
+  }, [artifactQuery])
+  const deleteDeck = useCallback(async () => {
+    if (deletingDeck) return
+    setDeletingDeck(true)
+    try {
+      await artifactsApi.remove(deckId)
+      void client.invalidateQueries({ queryKey: ['artifacts-list', user.id] })
+      void client.invalidateQueries({ queryKey: ['space-study'] })
+      leave()
+    } finally {
+      setDeletingDeck(false)
+    }
+  }, [deletingDeck, deckId, client, user.id, leave])
 
   const dueQuery = useInfiniteQuery({
     queryKey: flashcardsDueKey(user.id, deckId),
     queryFn: ({ signal, pageParam }) => flashcardsApi.due(deckId, { limit: FLASHCARD_DUE_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) }, signal),
     initialPageParam: '',
     getNextPageParam: (last) => dueNextCursor(last) ?? undefined,
-    // A deck opened while its cards are still being written: keep checking (about 6 minutes) instead of failing.
-    retry: (count, error) => isApiError(error, 'FLASHCARD_DECK_NOT_READY') ? count < DECK_WAIT_TRIES : count < 3,
-    retryDelay: (count, error) => isApiError(error, 'FLASHCARD_DECK_NOT_READY') ? DECK_WAIT_MS : Math.min(1000 * 2 ** count, 8000),
+    enabled: artifactReady,
+    // Never retry 4xx errors (like 409 NOT_READY); cap transient 5xx/network retries at 3.
+    retry: (count, error) => !(isApiError(error) && error.status >= 400 && error.status < 500) && count < DUE_MAX_RETRIES,
+    retryDelay: (count) => Math.min(1000 * 2 ** count, 8000),
     meta: { silentErrors: true },
   })
-  const deckMaking = dueQuery.isPending && isApiError(dueQuery.failureReason, 'FLASHCARD_DECK_NOT_READY')
   const pages = useMemo(() => dueQuery.data?.pages ?? [], [dueQuery.data])
   const items = useMemo(() => pages.flatMap((page: DueCards) => page.items), [pages])
   // The cursor pins one version across pages: every item shares the first page's version.
   const cardVersionId = pages[0]?.versionId ?? null
 
   const [reviewedIds, setReviewedIds] = useState<string[]>([])
+  const [carriedReviewed, setCarriedReviewed] = useState(0)
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [requestedIds, setRequestedIds] = useState<string[]>([])
+  const replacingCardIdRef = useRef<string | null>(null)
   const card = currentCard(items, reviewedIds, pickedId)
   const revealRequested = card !== null && cardVersionId !== null && requestedIds.includes(card.id)
   const revealQuery = useQuery({
@@ -378,12 +434,17 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const [gradeStale, setGradeStale] = useState(false)
   const [leaving, setLeaving] = useState(false)
 
-  const refreshDue = useCallback(() => {
+  const refreshDue = useCallback((options?: { preserveSession?: boolean; keepCardId?: string | null }) => {
+    if (options?.preserveSession) {
+      setCarriedReviewed((prev) => prev + reviewedIds.length)
+    } else {
+      setCarriedReviewed(0)
+    }
     setReviewedIds([])
     setRequestedIds([])
-    setPickedId(null)
+    setPickedId(options?.keepCardId ?? null)
     void client.invalidateQueries({ queryKey: flashcardsDueKey(user.id, deckId) })
-  }, [client, user.id, deckId])
+  }, [client, user.id, deckId, reviewedIds.length])
 
   useEffect(() => {
     if (!revealQuery.isError) return
@@ -471,10 +532,12 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   useEffect(() => {
     if (!regenPending || regenOutcome === 'pending' || regenOutcome === null) return
     if (regenOutcome === 'ready') {
+      const replacedId = replacingCardIdRef.current
+      replacingCardIdRef.current = null
       clearGeneration()
       regenMachine.dispatch({ type: 'SUCCEED' })
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset local due queue state when replacement finishes
-      refreshDue()
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- preserve session count and stay on replaced card
+      refreshDue({ preserveSession: true, keepCardId: replacedId })
     } else {
       clearGeneration()
       const code = regenGeneration ? generationFailureCode(regenGeneration) : null
@@ -487,6 +550,7 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const confirmRegen = useCallback(async () => {
     if (!card || regenMachine.state.tag === 'working' || grading) return
     const run = regenMachine.beginEpoch()
+    replacingCardIdRef.current = card.id
     regenMachine.dispatch({ type: 'CONFIRM' })
     try {
       const accepted = await flashcardsApi.regenerate(deckId, [card.id], newIdempotencyKey())
@@ -503,17 +567,23 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   return useMemo<DeckReviewValue>(() => ({
     online,
     deckMaking,
+    deckMakingStalled,
+    recheckDeck,
+    deckFailed,
+    deckFailureCode,
+    deleteDeck,
+    deletingDeck,
     items,
     dueStatus: {
-      loading: dueQuery.isPending,
-      error: dueQuery.isError ? dueQuery.error : null,
-      retry: () => void dueQuery.refetch(),
+      loading: artifactQuery.isPending || (artifactReady && dueQuery.isPending),
+      error: artifactQuery.isError ? artifactQuery.error : dueQuery.isError ? dueQuery.error : null,
+      retry: () => { if (artifactQuery.isError) void artifactQuery.refetch(); else void dueQuery.refetch() },
       hasMore: dueQuery.hasNextPage,
       loadMore: () => void dueQuery.fetchNextPage(),
       loadingMore: dueQuery.isFetchingNextPage,
     },
-    reviewedCount: reviewedIds.length,
-    progress: reviewProgress(reviewedIds.length, items.length),
+    reviewedCount: carriedReviewed + reviewedIds.length,
+    progress: reviewProgress(carriedReviewed + reviewedIds.length, carriedReviewed + items.length),
     flipped,
     leaving,
     leave,
@@ -541,5 +611,5 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     confirmRegen,
     regenError: regenMachine.state.error ?? (regenQuery.isError ? regenQuery.error : null) ?? (regenOutcome === 'failed' && regenGeneration && generationFailureCode(regenGeneration) ? new ApiError(500, generationFailureCode(regenGeneration) as string, null, null) : null),
     regenProgress: regenPending && regenOutcome === 'pending' ? 'Writing replacement cards…' : null,
-  }), [online, items, dueQuery, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
+  }), [online, deckMaking, deckMakingStalled, recheckDeck, deckFailed, deckFailureCode, deleteDeck, deletingDeck, artifactQuery, artifactReady, items, dueQuery, carriedReviewed, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
 }
