@@ -82,6 +82,7 @@ export function useSolutusFigure({
   const [aiPrompt, setAiPrompt] = useState('')
   const [saving, setSaving] = useState(false)
   const [drawing, setDrawing] = useState(false)
+  const [aiBusy, setAiBusy] = useState(false)
   const [runVersion, setRunVersion] = useState(0)
 
   const mountRef = useRef<HTMLDivElement | null>(null)
@@ -333,6 +334,22 @@ export function useSolutusFigure({
     return startLoad(figureId)
   }, [figureId, displayRev, startLoad])
 
+  useEffect(() => {
+    if (!figureId || typeof window === 'undefined') return
+    const onAiBusy = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ figureId?: string; busy?: boolean }>).detail
+      if (!detail) return
+      if (!detail.figureId || detail.figureId === figureId) {
+        setAiBusy(Boolean(detail.busy))
+        if (!detail.busy) {
+          startLoad(figureId)
+        }
+      }
+    }
+    window.addEventListener('incantly:figure-ai-busy', onAiBusy)
+    return () => window.removeEventListener('incantly:figure-ai-busy', onAiBusy)
+  }, [figureId, startLoad])
+
   const persistPatch = useCallback(async (patch: {
     script?: string
     height?: number
@@ -525,6 +542,7 @@ export function useSolutusFigure({
     setAiPrompt,
     saving,
     drawing,
+    aiBusy,
     updateSlider,
     runScript,
     saveScript,
