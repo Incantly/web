@@ -70,7 +70,7 @@ export function StatusIcon({
         : 'right-0'
 
   return (
-    <span className="group/st relative inline-flex shrink-0 items-center" title={text} aria-label={text}>
+    <span className="group/st relative inline-flex shrink-0 items-center" aria-label={text}>
       <span
         aria-hidden="true"
         className={`grid ${circleSize} shrink-0 place-items-center rounded-full transition-colors duration-200 ${visual.circleClass}`}

@@ -75,7 +75,7 @@ export function Camera3DViewStrip({
           </button>
           <span
             role="tooltip"
-            className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg bg-foreground px-2 py-1 text-[0.6875rem] font-medium text-inverse opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+            className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
           >
             {preset.id === 'iso' ? 'Isometric view' : `${preset.label} view`}
           </span>

@@ -176,14 +176,13 @@ const statusStyles: Record<SourceStatus, { label: string; className: string; ico
 export function SharedBadge() {
   return (
     <span
-      title="Shared"
       aria-label="Shared"
       className="group/shared relative inline-grid size-6 shrink-0 place-items-center rounded-full bg-surface text-muted transition-colors hover:text-foreground"
     >
       <AppIcon name="share" className="size-3.5" />
       <span
         role="tooltip"
-        className="pointer-events-none absolute -top-7 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-1.5 py-0.5 text-[10px] font-medium text-inverse opacity-0 shadow-sm transition-opacity group-hover/shared:opacity-100"
+        className="pointer-events-none absolute -top-8 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-0.5 text-[11px] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/shared:opacity-100"
       >
         Shared
       </span>
