@@ -177,6 +177,84 @@
   --ui-viz-4: var(--palette-viz-orange);
 }
 
+/*
+ * Notes / Workspace Dark Mode — scoped strictly to `data-workspace-theme="dark"`
+ * so the marketing landing page stays in its light theme.
+ */
+:root[data-workspace-theme='dark'] {
+  color-scheme: dark;
+
+  --ui-canvas: #141517;
+  --ui-surface: #0e0f11;
+  --ui-surface-raised: #1a1c20;
+  --ui-border: #2a2d34;
+  --ui-border-strong: #464b56;
+  --ui-text: #eceef2;
+  --ui-text-muted: #9ca3af;
+  --ui-text-subtle: #6e7684;
+  --ui-text-inverse: #ffffff;
+  --ui-action: #eceef2;
+  --ui-action-hover: #ffffff;
+  --ui-focus: #6b9bff;
+  --ui-disabled: #343842;
+
+  --ui-feature-note: #1a1c20;
+  --ui-feature-research: #192620;
+  --ui-feature-visual: #1f1e1c;
+  --ui-feature-experiment: #18231e;
+  --ui-feature-journal: #1a1c20;
+
+  --ui-accent: #52a376;
+  --ui-button: #3b74f0;
+  --ui-button-hover: #2f65db;
+
+  --ui-path-done: #38b256;
+  --ui-path-current: #3b74f0;
+  --ui-path-todo: #252830;
+  --ui-path-todo-ink: #8b93a2;
+
+  /* Glass folders and paper sheets in dark mode */
+  --ui-folder-ink: #eceef2;
+  --ui-folder-sheet-ink: #e5e7eb;
+  --ui-folder-glass: #22252b;
+  --ui-folder-back-top: #1d2026;
+  --ui-folder-back-bottom: #15171c;
+  --ui-folder-paper: #1c1e24;
+  --ui-folder-paper-bottom: #16181d;
+  --ui-folder-shade: #000000;
+  --ui-folder-key-glass: #e2e2e6;
+  --ui-folder-menu: #1e2026;
+
+  /* Status & diff accents */
+  --ui-danger: #f87171;
+  --ui-danger-surface: #2d1619;
+  --ui-added: #4ade80;
+  --ui-added-surface: #13291c;
+  --ui-removed: #f87171;
+  --ui-removed-surface: #2d1619;
+
+  /* High-contrast syntax highlighting on dark code blocks */
+  --ui-code-keyword: #ff7b72;
+  --ui-code-string: #a5d6ff;
+  --ui-code-comment: #8b949e;
+  --ui-code-number: #79c0ff;
+  --ui-code-function: #d2a8ff;
+  --ui-code-title: #ffa657;
+}
+
+:root[data-workspace-theme='dark'] .gloss-surface,
+:root[data-workspace-theme='dark'] .gloss-card {
+  background: linear-gradient(180deg, #1f2228 0%, #17191e 100%);
+  border-color: #2e323b;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+
+:root[data-workspace-theme='dark'] .gloss-pill {
+  background: linear-gradient(180deg, #252830 0%, #1b1d23 100%);
+  border-color: #323640;
+  color: #eceef2;
+}
+
 /* Tailwind theme: colors, fonts, breakpoints, animations. */
 @theme inline {
   /* Mobile-first viewport tiers */

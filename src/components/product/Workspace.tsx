@@ -1,6 +1,7 @@
 'use client'
 
 import { AppProviders } from './AppProviders'
+import { useWorkspaceThemeSync } from '@/lib/workspaceTheme'
 import { SessionGate, useCurrentUser } from './SessionGate'
 import { AssistantPanel } from './assistant/AssistantPanel'
 import { WorkspaceProviders } from './features/WorkspaceProviders'
@@ -33,6 +34,7 @@ import { PanelResizeHandle } from './workspace/sidePanel'
 import type { WorkspaceView } from './workspace/model'
 
 export function Workspace({ sharedToken, initialView }: { sharedToken?: string; initialView?: WorkspaceView }) {
+  useWorkspaceThemeSync()
   return <AppProviders><SessionGate initialView={initialView}><WorkspaceProviders><WorkspaceShell sharedToken={sharedToken} /></WorkspaceProviders></SessionGate></AppProviders>
 }
 

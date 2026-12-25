@@ -18,6 +18,7 @@ import { iconButton } from './ui'
 import { TrashList } from './TrashViews'
 import { readAutocompleteEnabled, writeAutocompleteEnabled } from '@/lib/document-editor/autocompletePref'
 import { readSpellcheckEnabled, writeSpellcheckEnabled } from '@/lib/document-editor/spellcheckPref'
+import { useWorkspaceThemePreference, type WorkspaceThemePreference } from '@/lib/workspaceTheme'
 
 type Row = { id: string; label: string; description?: string; keywords?: string; control: ReactNode }
 type Section = { id: string; label: string; icon: IconName; rows: Row[]; lead?: ReactNode }
@@ -42,6 +43,44 @@ function Value({ children }: { children: ReactNode }) {
 function resetTime(iso: string) {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? null : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+const APPEARANCE_OPTIONS: { value: WorkspaceThemePreference; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+
+function AppearanceControl() {
+  const { preference, resolved, select } = useWorkspaceThemePreference()
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Appearance"
+      className="inline-flex shrink-0 items-center rounded-xl border border-default bg-surface p-0.5"
+    >
+      {APPEARANCE_OPTIONS.map((option) => {
+        const active = preference === option.value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => select(option.value)}
+            title={option.value === 'system' ? `Follows your system (currently ${resolved})` : option.label}
+            className={`min-h-8 rounded-[0.6rem] px-3 text-xs font-medium transition-colors ${
+              active
+                ? 'bg-raised text-foreground shadow-xs'
+                : 'text-muted hover:text-foreground'
+            }`}
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 function SpellcheckToggle({ userId }: { userId: string }) {
@@ -163,6 +202,13 @@ function useSections(): Section[] {
   return [
     {
       id: 'general', label: 'General', icon: 'settings', rows: [
+        {
+          id: 'appearance',
+          label: 'Appearance',
+          description: 'Switch Notes between Light, Dark, or match your system appearance automatically.',
+          keywords: 'theme dark mode light mode system appearance color',
+          control: <AppearanceControl />,
+        },
         {
           id: 'space-memory',
           label: 'Shared Space memory',

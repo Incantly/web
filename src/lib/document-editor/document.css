@@ -19,14 +19,15 @@
   color-scheme: light;
 }
 
-.incantly-document-editor[data-theme='dark'] {
-  --incantly-document-background: #17181b;
-  --incantly-document-surface: #1d1f23;
+.incantly-document-editor[data-theme='dark'],
+:root[data-workspace-theme='dark'] .incantly-document-editor {
+  --incantly-document-background: #1a1c20;
+  --incantly-document-surface: #1a1c20;
   --incantly-document-text: #eceef2;
-  --incantly-document-muted: #9ba1aa;
+  --incantly-document-muted: #9ca3af;
   --incantly-document-selection: rgb(110 155 255 / 32%);
-  --incantly-document-focus: #87a8ff;
-  --incantly-document-border: #363940;
+  --incantly-document-focus: #6b9bff;
+  --incantly-document-border: #2a2d34;
 
   color-scheme: dark;
 }
