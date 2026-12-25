@@ -19,7 +19,8 @@ import {
   type DeckScopeKind,
 } from './flashcardModel'
 import { readText } from './quizModel'
-import { ActionMenu, ConfirmDialog, Dialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, iconButton, inputClass, labelClass } from './ui'
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, iconButton, inputClass, labelClass } from './ui'
+import { SidePanel } from './sidePanel'
 import { LiveText } from './LiveText'
 import { StudySources } from './StudySources'
 import { Select } from '@/components/product/workspace/Select'
@@ -341,13 +342,13 @@ function ReviewTopBar({ value }: { value: DeckReviewValue }) {
       <div className="fc-bar h-full rounded-full bg-path-done" style={{ width: `${progress.percent}%` }} />
     </div>
     <p className="shrink-0 text-sm font-semibold tabular-nums text-muted">{progress.label}</p>
-    {items.length > 0 && !dueStatus.loading ? <button type="button" onClick={() => setQueueOpen(true)} className={buttonQuiet} aria-label="Open queue">
+    {items.length > 0 && !dueStatus.loading ? <button type="button" onClick={() => setQueueOpen((open) => !open)} aria-expanded={queueOpen} className={buttonQuiet} aria-label="Toggle queue">
       <AppIcon name="menu" className="size-4" /><span className="hidden sm:inline">Queue</span>
     </button> : null}
-    <Dialog open={queueOpen} onClose={() => setQueueOpen(false)} variant="drawer" title="Queue"
+    <SidePanel open={queueOpen} onClose={() => setQueueOpen(false)} title="Queue"
       description={dueQueueCopy(Math.max(0, items.length - value.reviewedCount), value.reviewedCount, dueStatus.hasMore ?? false)}>
       <DueList value={value} onPick={() => setQueueOpen(false)} current={card?.id ?? null} />
-    </Dialog>
+    </SidePanel>
   </header>
 }
 
