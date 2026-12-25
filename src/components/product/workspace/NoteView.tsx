@@ -537,6 +537,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
         : null}
       {/* No full-height stretch: the top bar shares this scroll box, so an empty note would scroll by its height. */}
       <div ref={editorSurfaceRef} className="relative">
+          <NoteSuggestionsBar review={review} />
           {/* Live: one editor per room binding, never remounted on connection changes; until the
               room has loaded it shows the checkpoint read-only. Legacy: as before. While a shared
               note's next editor mounts, the previous read-only one keeps its place (same key). */}
@@ -592,7 +593,6 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
               onClearPending={() => setPendingCommentAnchor(null)}
             />
           ) : null}
-          <NoteSuggestionsBar review={review} />
           <SpellcheckPopover
             editor={editor}
             active={activeSpellcheck}

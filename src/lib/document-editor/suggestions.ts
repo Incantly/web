@@ -75,7 +75,14 @@ function blocksById(doc: ProseMirrorNode): Map<string, Located> {
   const blocks = new Map<string, Located>()
   doc.descendants((node, pos) => {
     const id = node.attrs?.id
-    if (typeof id === 'string' && !blocks.has(id)) blocks.set(id, { pos, node })
+    if (typeof id === 'string' && id) {
+      const entry = { pos, node }
+      if (!blocks.has(id)) blocks.set(id, entry)
+      const bare = id.replace(/^node:/, '')
+      if (bare && !blocks.has(bare)) blocks.set(bare, entry)
+      const prefixed = id.startsWith('node:') ? id : `node:${id}`
+      if (!blocks.has(prefixed)) blocks.set(prefixed, entry)
+    }
     return !node.isTextblock
   })
   return blocks
