@@ -2,6 +2,7 @@ import type { Room } from '@liveblocks/client'
 import { LiveblocksYjsProvider } from '@liveblocks/yjs'
 import type { Schema } from '@tiptap/pm/model'
 import { createDocumentNodeId, type DocumentNode, type DocumentOperation, type IncantlyDocument } from '@incantly/canvas-core/document'
+import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from 'y-prosemirror'
 import { IndexeddbPersistence } from 'y-indexeddb'
@@ -48,6 +49,8 @@ export interface YjsRoomDoc {
   readonly doc: Y.Doc
   readonly fragment: Y.XmlFragment
   readonly field: string
+  /** Optional Yjs Awareness instance for live remote cursors and selection highlights. */
+  readonly awareness?: Awareness
   /** The offline copy's load result; it never changes after `loading`. */
   offlineState(): YjsOfflineState
   onOfflineState(listener: (state: YjsOfflineState) => void): () => void

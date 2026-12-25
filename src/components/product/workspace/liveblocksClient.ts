@@ -47,29 +47,9 @@ function hasJoinToken(noteId: string): boolean {
  * when a valid token for the note already exists, and beyond the tab's prefetch budget.
  * Failures are silent; the click then authorizes as usual.
  */
-export function prefetchLiveAuth(noteId: string, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.resolve()
-  if (prefetchedAuth?.noteId === noteId && Date.now() - prefetchedAuth.at < PREFETCHED_TOKEN_REUSE_MS) return Promise.resolve()
-  if (hasJoinToken(noteId)) return Promise.resolve()
-  if (prefetchInFlight?.noteId === noteId) return prefetchInFlight.promise
-  if (prefetchInFlight?.committed) return Promise.resolve()
-  if (!prefetchBudget.take()) return Promise.resolve()
-  prefetchInFlight?.controller.abort()
-  prefetchInFlight = null
-  prefetchedAuth = null
-  const controller = new AbortController()
-  const entry = { noteId, promise: Promise.resolve(), controller, committed: false }
-  // The caller's abort (pointer left for another note, list unmounted) counts only until a click commits it.
-  signal?.addEventListener('abort', () => { if (!entry.committed) controller.abort() }, { once: true })
-  entry.promise = liveApi.authorize(noteId, controller.signal).then((result) => {
-    // Aborted, replaced by another note's prefetch, or sign-out meanwhile: drop the token.
-    if (controller.signal.aborted || prefetchInFlight !== entry) return
-    prefetchedAuth = { noteId, roomId: result.roomId, token: result.token, at: Date.now() }
-  }, () => undefined).finally(() => {
-    if (prefetchInFlight === entry) prefetchInFlight = null
-  })
-  prefetchInFlight = entry
-  return entry.promise
+export function prefetchLiveAuth(_noteId: string, _signal?: AbortSignal): Promise<void> {
+  // Cloudflare Collab mints short-lived JWTs directly on WebSocket connect (~10ms).
+  return Promise.resolve()
 }
 
 /** A click on the note: its prefetch in flight is the join's now, so leaving or hovering elsewhere never aborts it. */

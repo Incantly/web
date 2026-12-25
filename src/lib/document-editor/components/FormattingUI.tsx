@@ -388,8 +388,16 @@ export function DocumentBubbleToolbar({ editor: suppliedEditor, className, leadi
     <BubbleMenu
       editor={editor}
       shouldShow={({ state: current }) => {
-        const selectedNode = 'node' in current.selection ? (current.selection as { node?: { type?: { name?: string } } }).node : null
+        const selectedNode = 'node' in current.selection
+          ? (current.selection as { node?: { type?: { name?: string }; attrs?: { language?: unknown } } }).node
+          : null
         if (selectedNode?.type?.name === 'incantlyFigure') return false
+        if (
+          selectedNode?.type?.name === 'codeBlock' &&
+          String(selectedNode.attrs?.language ?? '').trim().toLowerCase() === 'mermaid'
+        ) {
+          return false
+        }
         return !current.selection.empty || findDollarMathCandidate(current) !== null
       }}
     >

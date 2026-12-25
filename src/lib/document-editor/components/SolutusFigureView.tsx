@@ -10,6 +10,7 @@ import {
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
 import { Select } from '@/components/product/workspace/Select'
 import { Camera3DViewStrip } from '@/components/product/workspace/Camera3DViewStrip'
+import { FigureGenerationOverlay } from './FigureGenerationOverlay'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
@@ -104,11 +105,16 @@ function FigurePresetIcon({ kind }: { kind: 'cartesian' | 'first_quadrant' | 'fr
 }
 
 /** Draw-only TipTap NodeView for `incantlyFigure`. All SDK & state logic lives in `useSolutusFigure`. */
-export function SolutusFigureView({ node, selected, editor, deleteNode, updateAttributes }: ReactNodeViewProps) {
+export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, updateAttributes }: ReactNodeViewProps) {
   const editable = editor.isEditable
   const figureId = strAttr(node.attrs.figureId)
+  const nodeId = strAttr(node.attrs.id) ?? (figureId ? `figure:${figureId}` : undefined)
   const title = strAttr(node.attrs.concept)
   const caption = strAttr(node.attrs.description)
+  const displayRev =
+    node.attrs.display && typeof node.attrs.display === 'object' && typeof (node.attrs.display as { rev?: unknown }).rev === 'number'
+      ? (node.attrs.display as { rev: number }).rev
+      : undefined
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
@@ -116,6 +122,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
     figureId,
     title,
     caption,
+    displayRev,
     editable,
     deleteNode,
     updateAttributes,
@@ -141,9 +148,26 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
     </div>
   ) : null
 
+  const selectFigure = (event: React.PointerEvent) => {
+    if (!editable) return
+    const target = event.target as HTMLElement | null
+    if (
+      target?.closest(
+        'input, textarea, select, button, a, .incantly-figure-view__drawer, .incantly-figure-view__corner-actions',
+      )
+    ) {
+      return
+    }
+    const pos = typeof getPos === 'function' ? getPos() : undefined
+    if (typeof pos === 'number') {
+      editor.chain().setNodeSelection(pos).focus().run()
+    }
+  }
+
   return (
     <NodeViewWrapper
       as="figure"
+      data-node-id={nodeId}
       data-incantly-figure=""
       data-figure-id={figureId ?? undefined}
       data-incantly-node="figure"
@@ -152,6 +176,7 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
       data-editing={editingOpen ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
       contentEditable={false}
+      onPointerDownCapture={selectFigure}
       className="incantly-figure-view"
     >
       {!fig.isControlsOnly ? (
@@ -184,16 +209,10 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               onMouseDown={(event) => event.stopPropagation()}
             />
           )}
-          {fig.drawing ? (
-            <div className="incantly-figure-view__ai-overlay" role="status" aria-live="polite">
-              <div className="incantly-figure-view__ai-shimmer" aria-hidden="true" />
-              <span className="incantly-figure-view__ai-pill">
-                <span className="incantly-figure-view__ai-dot" aria-hidden="true" />
-                Updating graph…
-              </span>
-            </div>
-          ) : null}
-          {fig.renderError ? <div className="incantly-figure-view__error-bar">{fig.renderError}</div> : null}
+          <FigureGenerationOverlay
+            visible={fig.drawing || fig.aiBusy}
+            label={fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
+          />
         </div>
       ) : (
         <>
@@ -255,7 +274,6 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
               })}
             </div>
           )}
-          {fig.renderError ? <div className="incantly-figure-view__error-bar">{fig.renderError}</div> : null}
         </>
       )}
 
@@ -439,7 +457,6 @@ export function SolutusFigureView({ node, selected, editor, deleteNode, updateAt
         </div>
       ) : null}
 
-      {caption ? <figcaption className="incantly-figure-view__caption">{caption}</figcaption> : null}
     </NodeViewWrapper>
   )
 }

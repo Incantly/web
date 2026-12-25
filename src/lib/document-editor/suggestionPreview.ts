@@ -2,6 +2,8 @@ import type { DocumentNode } from '@incantly/canvas-core/document'
 import { DOMSerializer, type Schema } from '@tiptap/pm/model'
 import type { JSONContent } from '@tiptap/core'
 import katex from 'katex'
+import { createApp } from '@incantly/sdk'
+import { resolveFigureMode } from '@/components/product/workspace/figureModel'
 import { incantlyBlocksToProseMirror } from './conversion'
 
 /**
@@ -27,6 +29,83 @@ function imageAssets(json: JSONContent, found: { assetId: string; alt: string }[
   if (json.type === 'image') found.push({ assetId: String(json.attrs?.assetId ?? ''), alt: String(json.attrs?.alt ?? '') })
   for (const child of json.content ?? []) imageAssets(child, found)
   return found
+}
+
+function figureRefs(json: JSONContent, found: { figureId: string; title: string }[] = []) {
+  if (json.type === 'incantlyFigure') {
+    found.push({
+      figureId: String(json.attrs?.figureId ?? ''),
+      title: String(json.attrs?.concept ?? json.attrs?.description ?? 'Interactive figure'),
+    })
+  }
+  for (const child of json.content ?? []) figureRefs(child, found)
+  return found
+}
+
+/** Hydrates a proposed figure/simulation live inside the Accept/Decline suggestion preview. */
+function hydrateFigurePreview(figureEl: HTMLElement, figureId: string, title: string) {
+  figureEl.classList.add('incantly-figure-view')
+  const frame = document.createElement('div')
+  frame.className = 'incantly-figure-view__frame'
+  frame.style.position = 'relative'
+  frame.style.minHeight = '220px'
+
+  const stage = document.createElement('div')
+  stage.className = 'incantly-figure-view__stage'
+  stage.style.minHeight = '220px'
+
+  const overlay = document.createElement('div')
+  overlay.className = 'incantly-figure-view__ai-overlay'
+  overlay.innerHTML =
+    '<div class="incantly-figure-view__ai-shimmer" aria-hidden="true"></div>' +
+    '<span class="incantly-figure-view__ai-pill"><span class="incantly-figure-view__ai-dot" aria-hidden="true"></span>Rendering preview…</span>'
+
+  frame.append(stage, overlay)
+  figureEl.append(frame)
+
+  if (!figureId) return
+  fetch(`/v1/figures/${encodeURIComponent(figureId)}`, { credentials: 'include' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((record) => {
+      if (!record || !stage.isConnected) return
+      const height = typeof record.height === 'number' ? Math.max(180, Math.min(480, record.height)) : 240
+      frame.style.minHeight = `${height}px`
+      stage.style.minHeight = `${height}px`
+      const mode = resolveFigureMode(record.mode)
+      void createApp({
+        container: stage,
+        mode,
+        size: { width: 'fill', height },
+        ui: {
+          fileFeatures: false,
+          menu: false,
+          undoRedo: false,
+          resetButton: false,
+          zoomButtons: false,
+          clockBar: true,
+        },
+      })
+        .then((app) => {
+          if (!stage.isConnected) {
+            app.destroy()
+            return
+          }
+          if (typeof record.script === 'string' && record.script.trim()) {
+            try {
+              app.run(record.script)
+            } catch {
+              // Keep shimmer overlay instead of showing raw error text
+              return
+            }
+          }
+          app.screen.paint()
+          overlay.remove()
+        })
+        .catch(() => {
+          // Suppress raw error text
+        })
+    })
+    .catch(() => {})
 }
 
 /** Makes serialized HTML safe and inert to show inside the editor. */
@@ -56,6 +135,12 @@ function finish(root: HTMLElement, json: JSONContent, options: PreviewOptions) {
     options.resolveImage(asset.assetId)
       .then((url) => { image.src = url })
       .catch(() => { figure.textContent = asset.alt || 'Image unavailable' })
+  })
+  const figures = figureRefs(json)
+  root.querySelectorAll<HTMLElement>('figure[data-incantly-figure]').forEach((figureEl, index) => {
+    const ref = figures[index]
+    if (!ref) return
+    hydrateFigurePreview(figureEl, ref.figureId, ref.title)
   })
 }
 

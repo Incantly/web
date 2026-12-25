@@ -100,6 +100,20 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
         if (events.some(touchesApprovals)) void readApprovals()
         if (requestedClarification) void readClarification()
         if (events.some(isWebSearchFinished)) void readWebSources()
+        // Signal live figure rendering animation & refresh inline note previews immediately when tools run
+        const scopeNoteId = requestNoteId()
+        for (const ev of events) {
+          const tool = typeof ev.data?.tool === 'string' ? ev.data.tool : ''
+          const figId = typeof ev.data?.figureId === 'string' ? ev.data.figureId : undefined
+          if (ev.type === 'TOOL_STARTED' && (tool === 'draw_figure' || tool.includes('figure'))) {
+            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: true } }))
+          } else if (ev.type === 'TOOL_FINISHED' && (tool === 'draw_figure' || tool.includes('figure'))) {
+            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: false } }))
+            if (scopeNoteId) void client.invalidateQueries({ queryKey: noteProposalsKey(userId, scopeNoteId) })
+          } else if (ev.type === 'TOOL_FINISHED' && tool === 'propose_note_edits' && scopeNoteId) {
+            void client.invalidateQueries({ queryKey: noteProposalsKey(userId, scopeNoteId) })
+          }
+        }
       }
       // Live over the stream; if it can't be used or closes early, poll on from the last event seen.
       const streamed = await streamJobEvents(jobId, cursor, (event) => take([event]), signal)

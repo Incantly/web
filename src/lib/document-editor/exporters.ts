@@ -33,12 +33,20 @@ export interface PagedPreviewResult {
   cleanup: () => void
 }
 
+export interface FigureControlSnapshot {
+  label: string
+  valueText: string
+  pct: number
+  color?: string
+}
+
 export interface FigureSnapshot {
   dataUrl?: string
   svgMarkup?: string
   title?: string
   caption?: string
   isControlsOnly?: boolean
+  controls?: FigureControlSnapshot[]
 }
 
 export interface WebExportOptions {
@@ -61,8 +69,25 @@ export function collectLiveFigureSnapshots(editorRoot: HTMLElement | null): Reco
   for (const el of figureEls) {
     const figureId = el.getAttribute('data-figure-id')?.trim()
     if (!figureId) continue
-    if (el.getAttribute('data-layout') === 'controls') {
-      snapshots[figureId] = { isControlsOnly: true }
+    if (el.getAttribute('data-mode') === 'controls' || el.getAttribute('data-layout') === 'controls') {
+      const controls: FigureControlSnapshot[] = []
+      for (const sliderEl of Array.from(el.querySelectorAll<HTMLElement>('.incantly-figure-view__slider'))) {
+        const input = sliderEl.querySelector<HTMLInputElement>('input[type="range"]')
+        const labelEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-label')
+        const valueEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-value')
+        const min = Number(input?.min ?? 0)
+        const max = Number(input?.max ?? 1)
+        const val = Number(input?.value ?? min)
+        const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 50
+        const color = sliderEl.style.getPropertyValue('--incantly-slider-color')?.trim() || '#2563eb'
+        controls.push({
+          label: labelEl?.textContent?.trim() || 'Parameter',
+          valueText: valueEl?.textContent?.trim() || String(val),
+          pct,
+          color,
+        })
+      }
+      snapshots[figureId] = { isControlsOnly: true, controls }
       continue
     }
     const stage = el.querySelector<HTMLElement>('.incantly-figure-view__stage')
@@ -188,7 +213,41 @@ export function printableHtml(documentValue: IncantlyDocument, options: WebExpor
       if (!snap) continue
 
       if (snap.isControlsOnly) {
-        aside.remove()
+        if (snap.controls && snap.controls.length > 0) {
+          const card = parsed.createElement('div')
+          card.className = 'incantly-export-controls'
+          card.style.cssText = 'border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;background:#f9fafb;margin:12px 0;'
+          if (matchedMeta?.title) {
+            const heading = parsed.createElement('div')
+            heading.style.cssText = 'font-weight:600;font-size:13px;color:#111827;margin-bottom:8px;'
+            heading.textContent = matchedMeta.title
+            card.append(heading)
+          }
+          for (const ctrl of snap.controls) {
+            const row = parsed.createElement('div')
+            row.style.cssText = 'margin-top:8px;'
+            const head = parsed.createElement('div')
+            head.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;color:#374151;margin-bottom:4px;'
+            const nameSpan = parsed.createElement('span')
+            nameSpan.textContent = ctrl.label
+            const valSpan = parsed.createElement('span')
+            valSpan.style.cssText = 'font-variant-numeric:tabular-nums;font-weight:600;'
+            valSpan.textContent = ctrl.valueText
+            head.append(nameSpan, valSpan)
+            const track = parsed.createElement('div')
+            track.style.cssText = 'position:relative;height:6px;border-radius:9999px;background:#e5e7eb;'
+            const fill = parsed.createElement('div')
+            fill.style.cssText = `height:100%;border-radius:9999px;width:${ctrl.pct.toFixed(1)}%;background:${ctrl.color || '#2563eb'};`
+            const thumb = parsed.createElement('div')
+            thumb.style.cssText = `position:absolute;top:50%;left:${ctrl.pct.toFixed(1)}%;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:9999px;background:${ctrl.color || '#2563eb'};border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,0.2);`
+            track.append(fill, thumb)
+            row.append(head, track)
+            card.append(row)
+          }
+          aside.replaceWith(card)
+        } else {
+          aside.remove()
+        }
         continue
       }
 
@@ -206,12 +265,6 @@ export function printableHtml(documentValue: IncantlyDocument, options: WebExpor
         fig.append(holder)
       } else {
         continue
-      }
-      const captionText = matchedMeta?.caption || matchedMeta?.title
-      if (captionText) {
-        const figcaption = parsed.createElement('figcaption')
-        figcaption.textContent = captionText
-        fig.append(figcaption)
       }
       aside.replaceWith(fig)
     }

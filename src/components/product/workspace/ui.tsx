@@ -145,9 +145,12 @@ export function ListSkeleton({ rows = 4, label = 'Loading' }: { rows?: number; l
  * One sticky wrapper holds both so they never overlap.
  */
 export function TopBar({ banner, children }: { banner?: ReactNode; children: ReactNode }) {
-  return <div className="sticky top-0 z-20 bg-raised">
-    {banner}
-    <div className="flex min-h-12 items-center gap-1.5 px-2 pt-1 sm:px-4">{children}</div>
+  return <div className="sticky top-0 z-20">
+    <div aria-hidden="true" className="topbar-blur-fade pointer-events-none absolute inset-x-0 top-0 -bottom-10" />
+    <div className="relative">
+      {banner}
+      <div className="flex min-h-12 items-center gap-1.5 px-2 pt-1 sm:px-4">{children}</div>
+    </div>
   </div>
 }
 
@@ -171,7 +174,20 @@ const statusStyles: Record<SourceStatus, { label: string; className: string; ico
 
 /** Marks a note row as shared: the backend reports a live-room collaboration on it. */
 export function SharedBadge() {
-  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs text-muted"><AppIcon name="share" className="size-3.5" />Shared</span>
+  return (
+    <span
+      aria-label="Shared"
+      className="group/shared relative inline-grid size-6 shrink-0 place-items-center rounded-full bg-surface text-muted transition-colors hover:text-foreground"
+    >
+      <AppIcon name="share" className="size-3.5" />
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute -top-8 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-0.5 text-[11px] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/shared:opacity-100"
+      >
+        Shared
+      </span>
+    </span>
+  )
 }
 
 /**

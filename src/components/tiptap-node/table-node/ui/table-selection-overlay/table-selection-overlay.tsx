@@ -594,6 +594,11 @@ export const TableSelectionOverlay: React.FC<TableSelectionOverlayProps> = ({
 
   if (!editor) return null
 
+  // Never fall back to document.body (0, 0) if the table overlay portal container is missing/detached.
+  if (!portalToBody && (!portalRoot.container || !portalRoot.container.isConnected)) {
+    return null
+  }
+
   const renderCellMenu = () => {
     if (!CellMenu) return null
 

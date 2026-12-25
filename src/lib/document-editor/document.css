@@ -1898,9 +1898,14 @@ a.incantly-asset__button {
   overflow: hidden;
 }
 
-.incantly-document-editor .incantly-figure-view[data-selected='true'] .incantly-figure-view__frame {
+.incantly-document-editor .incantly-figure-view[data-selected='true'] .incantly-figure-view__frame,
+.incantly-document-editor .incantly-figure-view[data-selected='true'] .incantly-figure-view__sliders {
   border-color: var(--ui-button);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-button) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-button) 28%, transparent);
+}
+
+.incantly-document-editor .incantly-figure-view[data-selected='true'] .incantly-figure-view__sliders {
+  border-radius: 0.5rem;
 }
 
 .incantly-document-editor .incantly-figure-view__bar {

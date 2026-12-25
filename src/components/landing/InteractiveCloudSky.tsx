@@ -600,8 +600,16 @@ export function InteractiveCloudSky({ className = '' }: { className?: string }) 
   }, [])
 
   return (
-    <div aria-hidden="true" className={`pointer-events-none select-none overflow-hidden ${className}`}>
-      <canvas ref={canvasRef} className="h-full w-full object-cover" />
+    <div
+      aria-hidden="true"
+      className={`pointer-events-none select-none overflow-hidden ${className}`}
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'hidden', pointerEvents: 'none' }}
+    >
+      <canvas
+        ref={canvasRef}
+        className="h-full w-full object-cover"
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', objectFit: 'cover' }}
+      />
     </div>
   )
 }

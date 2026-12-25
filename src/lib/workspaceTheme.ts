@@ -37,6 +37,9 @@ export function applyWorkspaceTheme(pref: WorkspaceThemePreference): ResolvedWor
   const resolved = resolveWorkspaceTheme(pref)
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.workspaceTheme = resolved
+    // Keep `.dark` in sync so Tiptap UI primitives (menus, popovers, color pickers,
+    // table handles, slash menus) automatically use their dark-mode palette.
+    document.documentElement.classList.toggle('dark', resolved === 'dark')
   }
   return resolved
 }
@@ -44,6 +47,7 @@ export function applyWorkspaceTheme(pref: WorkspaceThemePreference): ResolvedWor
 export function clearWorkspaceTheme(): void {
   if (typeof document !== 'undefined') {
     delete document.documentElement.dataset.workspaceTheme
+    document.documentElement.classList.remove('dark')
   }
 }
 

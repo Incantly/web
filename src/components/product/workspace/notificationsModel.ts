@@ -69,6 +69,9 @@ export function notificationAction(type: string): { text: string; actor: 'person
     case 'note.shared': return { text: 'shared a note with you', actor: 'person' }
     case 'note.invitation': return { text: 'invited you to a note', actor: 'person' }
     case 'note.access_removed': return { text: 'removed your access to a note', actor: 'person' }
+    case 'note.comment': return { text: 'commented on a note', actor: 'person' }
+    case 'comment.reply': return { text: 'replied to a comment thread', actor: 'person' }
+    case 'comment.mention': return { text: 'mentioned you in a comment', actor: 'person' }
     case 'collaboration.checkpoint_quarantined': return { text: 'A change needs your review', actor: 'system' }
     case 'collaboration.live_budget_80': return { text: 'You’ve used 80% of your live minutes', actor: 'system' }
     default: return { text: 'sent you an update', actor: 'person' }

@@ -1,4 +1,5 @@
 import { Node, mergeAttributes, type Extensions } from '@tiptap/core'
+import { NodeSelection } from '@tiptap/pm/state'
 import { CURRENT_DOCUMENT_SCHEMA_VERSION } from '@incantly/canvas-core/document'
 import { Blockquote } from '@tiptap/extension-blockquote'
 import { CodeBlockLowlight } from '@tiptap/extension-code-block-lowlight'
@@ -170,11 +171,49 @@ const HorizontalRule = leaf('horizontalRule', 'hr')
  * canonical or migration change is required for highlighting.
  */
 const HighlightedCodeBlock = CodeBlockLowlight.extend({
+  selectable: true,
   addAttributes() {
     return { ...this.parent?.(), ...nodeIdAttribute }
   },
+  addKeyboardShortcuts() {
+    const isSelectedMermaid = () => {
+      const sel = this.editor.state.selection
+      return (
+        sel instanceof NodeSelection &&
+        sel.node.type.name === 'codeBlock' &&
+        String(sel.node.attrs.language ?? '').trim().toLowerCase() === 'mermaid'
+      )
+    }
+    const moveBelowSelectedMermaid = () => {
+      if (!isSelectedMermaid()) return false
+      const sel = this.editor.state.selection
+      const afterPos = sel.to
+      const nextNode = this.editor.state.doc.nodeAt(afterPos)
+      if (nextNode && nextNode.isTextblock) {
+        return this.editor.commands.setTextSelection(afterPos + 1)
+      }
+      return this.editor
+        .chain()
+        .insertContentAt(afterPos, { type: 'paragraph' })
+        .setTextSelection(afterPos + 1)
+        .run()
+    }
+    return {
+      ...this.parent?.(),
+      Backspace: () => (isSelectedMermaid() ? this.editor.commands.deleteSelection() : false),
+      Delete: () => (isSelectedMermaid() ? this.editor.commands.deleteSelection() : false),
+      Enter: moveBelowSelectedMermaid,
+      ArrowDown: moveBelowSelectedMermaid,
+    }
+  },
   addNodeView() {
-    return ReactNodeViewRenderer(CodeBlockNodeView)
+    return ReactNodeViewRenderer(CodeBlockNodeView, {
+      stopEvent: ({ event }) => {
+        const target = event.target as HTMLElement | null
+        if (!target) return false
+        return Boolean(target.closest('[data-mermaid-toolbar], [data-mermaid-below-hit]'))
+      },
+    })
   },
 }).configure({ lowlight: incantlyLowlight })
 
@@ -293,6 +332,32 @@ const IncantlyFigure = Node.create({
       contenteditable: 'false',
     }),
   ],
+  addKeyboardShortcuts() {
+    const isSelectedFigure = () => {
+      const sel = this.editor.state.selection
+      return sel instanceof NodeSelection && sel.node.type.name === 'incantlyFigure'
+    }
+    const moveBelowSelectedFigure = () => {
+      if (!isSelectedFigure()) return false
+      const sel = this.editor.state.selection
+      const afterPos = sel.to
+      const nextNode = this.editor.state.doc.nodeAt(afterPos)
+      if (nextNode && nextNode.isTextblock) {
+        return this.editor.commands.setTextSelection(afterPos + 1)
+      }
+      return this.editor
+        .chain()
+        .insertContentAt(afterPos, { type: 'paragraph' })
+        .setTextSelection(afterPos + 1)
+        .run()
+    }
+    return {
+      Backspace: () => (isSelectedFigure() ? this.editor.commands.deleteSelection() : false),
+      Delete: () => (isSelectedFigure() ? this.editor.commands.deleteSelection() : false),
+      Enter: moveBelowSelectedFigure,
+      ArrowDown: moveBelowSelectedFigure,
+    }
+  },
   addNodeView: () =>
     ReactNodeViewRenderer(SolutusFigureView, {
       stopEvent: ({ event }) => {

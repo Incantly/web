@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
+import { forgetLiveStatuses } from '@/lib/notes/noteOpenCache'
 import { sharedWithMeKey } from '@/components/product/workspace/useNotes'
 import { buildShareRequest, canManageSharing, isNoteOwner, sharedViewPath, validateShareEmail } from '@/components/product/workspace/sharingModel'
 import type { ListStatus } from '@/components/product/workspace/views'
@@ -184,7 +185,10 @@ export function useShareDialog(noteId: string): ShareDialogValue {
   const { isPending, isError, error, refetch } = query
   const refresh = useCallback(() => {
     // Roles, revocations and leaves apply immediately: never trust the cached list after a mutation.
+    forgetLiveStatuses(client)
     void client.invalidateQueries({ queryKey: collaboratorsKey(noteId) })
+    void client.invalidateQueries({ queryKey: ['notes'] })
+    window.dispatchEvent(new CustomEvent('incantly:note-shared', { detail: { noteId } }))
   }, [client, noteId])
 
   const [email, setEmailState] = useState('')

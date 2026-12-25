@@ -11,7 +11,7 @@ import { MermaidDiagram } from '@/components/product/MermaidDiagram'
  *   diagram reveals icon-only Edit / Copy / Expand actions, and Edit toggles the native
  *   `<NodeViewContent>` source drawer underneath.
  */
-export function CodeBlockNodeView({ node }: NodeViewProps) {
+export function CodeBlockNodeView({ node, selected, editor, getPos }: NodeViewProps) {
   const language = typeof node.attrs.language === 'string' ? node.attrs.language.trim().toLowerCase() : ''
   const isMermaid = language === 'mermaid'
   const text = node.textContent
@@ -27,16 +27,47 @@ export function CodeBlockNodeView({ node }: NodeViewProps) {
     )
   }
 
+  const selectMermaid = (event: React.MouseEvent) => {
+    if (!editor.isEditable || editing) return
+    const target = event.target as HTMLElement | null
+    if (target?.closest('[data-mermaid-toolbar]')) return
+    event.preventDefault()
+    const pos = typeof getPos === 'function' ? getPos() : undefined
+    if (typeof pos === 'number') {
+      editor.chain().setNodeSelection(pos).focus().run()
+    }
+  }
+
+  const placeCursorBelow = () => {
+    if (!editor.isEditable) return
+    const pos = typeof getPos === 'function' ? getPos() : undefined
+    if (typeof pos !== 'number') return
+    const afterPos = pos + node.nodeSize
+    const nextNode = editor.state.doc.nodeAt(afterPos)
+    if (nextNode && nextNode.isTextblock) {
+      editor.chain().setTextSelection(afterPos + 1).focus().run()
+    } else {
+      editor.chain().insertContentAt(afterPos, { type: 'paragraph' }).setTextSelection(afterPos + 1).focus().run()
+    }
+  }
+
   return (
-    <NodeViewWrapper data-mermaid-block="true" className="my-3">
-      <div contentEditable={false}>
+    <NodeViewWrapper
+      data-mermaid-block="true"
+      data-selected={selected && !editing ? 'true' : undefined}
+      className="my-3"
+    >
+      <div contentEditable={false} onMouseDown={selectMermaid}>
         <MermaidDiagram
           code={text}
           editing={editing}
+          selected={selected && !editing}
           onToggleEdit={() => setEditing((v) => !v)}
         />
       </div>
       <pre
+        contentEditable={editing ? undefined : false}
+        aria-hidden={editing ? undefined : true}
         className={editing
           ? 'mt-0 overflow-x-auto rounded-none border border-t-0 border-default bg-surface p-3 font-mono text-[0.8125rem] leading-6 text-foreground'
           : 'sr-only'}
@@ -45,6 +76,18 @@ export function CodeBlockNodeView({ node }: NodeViewProps) {
           <NodeViewContent />
         </code>
       </pre>
+      {editor.isEditable && !editing ? (
+        <div
+          contentEditable={false}
+          data-mermaid-below-hit="true"
+          onMouseDown={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            placeCursorBelow()
+          }}
+          className="h-3 w-full cursor-text"
+        />
+      ) : null}
     </NodeViewWrapper>
   )
 }

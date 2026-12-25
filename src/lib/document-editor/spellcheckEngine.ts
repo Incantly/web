@@ -38,13 +38,26 @@ export function isAllowedLintKind(kind: string): boolean {
   return SPELLING_KINDS.has(kind) || GRAMMAR_KINDS.has(kind)
 }
 
-let linterPromise: Promise<Linter> | null = null
+let linterPromise: Promise<Linter | null> | null = null
 let linterInstance: Linter | null = null
 const blockCache = new Map<string, SpellcheckIssue[]>()
 
-async function getLinter(): Promise<Linter> {
+let wasmAbortGuardInstalled = false
+function installWasmAbortGuard(): void {
+  if (wasmAbortGuardInstalled || typeof window === 'undefined') return
+  wasmAbortGuardInstalled = true
+  window.addEventListener('unhandledrejection', (event) => {
+    const msg = event.reason instanceof Error ? event.reason.message : String(event.reason ?? '')
+    if (msg.includes('WebAssembly compilation aborted')) {
+      event.preventDefault()
+    }
+  })
+}
+
+async function getLinter(): Promise<Linter | null> {
   if (linterInstance) return linterInstance
   if (!linterPromise) {
+    installWasmAbortGuard()
     linterPromise = (async () => {
       const harper = await import('harper.js')
       const wasmUrl =
@@ -59,9 +72,9 @@ async function getLinter(): Promise<Linter> {
       await linter.setup()
       linterInstance = linter
       return linter
-    })().catch((error) => {
+    })().catch(() => {
       linterPromise = null
-      throw error
+      return null
     })
   }
   return linterPromise
@@ -153,14 +166,15 @@ export async function lintTextBlock(
     return filterSpellcheckIssues(text, cached, ignoredWords)
   }
 
-  let linter: Linter
+  const linter = await getLinter()
+  if (!linter) return []
+
+  let rawLints
   try {
-    linter = await getLinter()
+    rawLints = await linter.lint(text, { language: 'plaintext', dedup: true })
   } catch {
     return []
   }
-
-  const rawLints = await linter.lint(text, { language: 'plaintext', dedup: true })
   const extracted: SpellcheckIssue[] = []
 
   for (const lint of rawLints) {
