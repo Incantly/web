@@ -1,11 +1,13 @@
 'use client'
 
-import { useReducer, useState } from 'react'
+import { useMemo, useReducer, useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { useCurrentUser } from '../SessionGate'
 import { displayName, firstName, greeting } from '../../../lib/identity'
 import type { NoteRecord, SpaceRecord } from './model'
 import { updatedLabel } from './SpaceViews'
+import { useSpaceActions } from './useSpaces'
+import { BulkActionBar, SelectToggleButton, SelectionCheckbox, runBatched, useBulkSelection } from './bulkSelection'
 import { confirmTargetReducer, DELETE_NOTE_COPY, deleteNoteTitle, LEAVE_SHARED_NOTE_COPY, leaveSharedNoteTitle } from './trashModel'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { SharedWithMeItemDto } from '../../../lib/api/notes'
@@ -95,7 +97,71 @@ export function HomeView() {
     }
   }
   const user = useCurrentUser()
+  const spaceActions = useSpaceActions(user.id)
   const noteById = (id: string) => notes.find((note) => note.id === id)
+
+  const recentIds = useMemo(() => home.items.map((item) => item.id), [home.items])
+  const recentSelection = useBulkSelection(recentIds)
+  const [confirmRecentBulk, setConfirmRecentBulk] = useState(false)
+  const [recentBulkBusy, setRecentBulkBusy] = useState(false)
+  const [recentBulkError, setRecentBulkError] = useState<string | null>(null)
+
+  const topSpaceIds = useMemo(() => home.topSpaces.map((space) => space.id), [home.topSpaces])
+  const spaceSelection = useBulkSelection(topSpaceIds)
+  const [confirmSpaceBulk, setConfirmSpaceBulk] = useState(false)
+  const [spaceBulkBusy, setSpaceBulkBusy] = useState(false)
+  const [spaceBulkError, setSpaceBulkError] = useState<string | null>(null)
+
+  const selectedRecentItems = useMemo(() => {
+    const picked = new Set(recentSelection.selectedVisibleIds)
+    return home.items.filter((item) => picked.has(item.id))
+  }, [home.items, recentSelection.selectedVisibleIds])
+
+  const selectedTopSpaces = useMemo(() => {
+    const picked = new Set(spaceSelection.selectedVisibleIds)
+    return home.topSpaces.filter((space) => picked.has(space.id))
+  }, [home.topSpaces, spaceSelection.selectedVisibleIds])
+
+  const onConfirmRecentBulk = async () => {
+    if (!selectedRecentItems.length || recentBulkBusy) return
+    setRecentBulkBusy(true)
+    setRecentBulkError(null)
+    try {
+      const { failed } = await runBatched(selectedRecentItems, (item) =>
+        item.kind === 'note' ? deleteNote(item.id) : trashBoard(item.id),
+      )
+      recentSelection.clear()
+      if (failed.length) {
+        setRecentBulkError(
+          `Could not move ${failed.length} ${failed.length === 1 ? 'item' : 'items'} to Trash: ${apiErrorMessage(failed[0]!.error)}`,
+        )
+      }
+    } finally {
+      setRecentBulkBusy(false)
+      setConfirmRecentBulk(false)
+    }
+  }
+
+  const onConfirmSpaceBulk = async () => {
+    if (!selectedTopSpaces.length || spaceBulkBusy) return
+    setSpaceBulkBusy(true)
+    setSpaceBulkError(null)
+    try {
+      const { failed } = await runBatched(selectedTopSpaces, (space) =>
+        spaceActions.remove.mutateAsync(space.id),
+      )
+      spaceSelection.clear()
+      if (failed.length) {
+        setSpaceBulkError(
+          `Could not delete ${failed.length} ${failed.length === 1 ? 'Space' : 'Spaces'}: ${apiErrorMessage(failed[0]!.error)}`,
+        )
+      }
+    } finally {
+      setSpaceBulkBusy(false)
+      setConfirmSpaceBulk(false)
+    }
+  }
+
   return <PageFrame wide>
     <PageHeading title={`${greeting()}, ${firstName(user)}.`} subtitle="Write a note, draw on a board, or pick up where you left off." />
     <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Start something new">
@@ -109,8 +175,30 @@ export function HomeView() {
       </button>)}
     </section>
     {notesStatus.loading || notesStatus.error || home.workTotal ? <section aria-labelledby="continue-heading" className="mt-10 min-w-0">
-      <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Recent</h2>{showSeeAll(home.notesTotal, CONTINUE_LIMIT) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Recent</h2>
+        <div className="flex items-center gap-2">
+          {home.items.length ? (
+            <SelectToggleButton
+              active={recentSelection.active}
+              onToggle={() => (recentSelection.active ? recentSelection.clear() : recentSelection.enter())}
+            />
+          ) : null}
+          {showSeeAll(home.notesTotal, CONTINUE_LIMIT) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}
+        </div>
+      </div>
       <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
+      <div className="mt-4">
+        <BulkActionBar
+          selection={recentSelection}
+          totalCount={home.items.length}
+          deleteLabel="Move to Trash"
+          busy={recentBulkBusy}
+          error={recentBulkError}
+          onClearError={() => setRecentBulkError(null)}
+          onRequestDelete={() => setConfirmRecentBulk(true)}
+        />
+      </div>
       {notesStatus.loading ? <div className="mt-5"><NotesGridSkeleton count={4} label="Loading recent work" /></div>
         : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
         : home.items.length ? <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -118,12 +206,18 @@ export function HomeView() {
             if (item.kind !== 'note') return <li key={item.id} className="min-w-0">
               <GlassFile id={item.id} name={item.title} meta={[KIND_LABEL[item.kind], spaceName(spaces, item.spaceId), `Edited ${updatedLabel(item.updatedAt)}`].filter(Boolean).join(' · ')} icon={KIND_ICON[item.kind]}
                 art={item.kind === 'notebook' ? 'lines' : 'dots'} picture={item.thumbnailRevision != null ? boardThumbnailUrl(item.id, item.thumbnailRevision) : null} onOpen={() => openBoard(item.id)}
+                selected={recentSelection.isSelected(item.id)}
+                selectionActive={recentSelection.active}
+                onToggleSelect={(shiftKey) => recentSelection.toggle(item.id, shiftKey)}
                 actions={<ActionMenu label={`Actions for ${item.title}`} items={[{ label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(item.id).catch(() => {}) }]} />} />
             </li>
             const note = noteById(item.id)
             return <li key={item.id} className="min-w-0">
               <GlassFile id={item.id} name={item.title} meta={[KIND_LABEL[item.kind], spaceName(spaces, item.spaceId), `Edited ${updatedLabel(item.updatedAt)}`].filter(Boolean).join(' · ')} icon={KIND_ICON[item.kind]}
                 onOpen={() => navigate(`note:${item.id}`)} intent={noteIntent(item.id)} badge={item.shared ? <SharedBadge /> : null}
+                selected={recentSelection.isSelected(item.id)}
+                selectionActive={recentSelection.active}
+                onToggleSelect={(shiftKey) => recentSelection.toggle(item.id, shiftKey)}
                 actions={note ? <NoteRowMenu note={note} onShare={() => openShareDialog(note.id)} onRequestDelete={() => dispatchDelete({ type: 'OPEN', target: note })} /> : null} />
             </li>
           })}
@@ -132,9 +226,42 @@ export function HomeView() {
         : <div className="mt-4"><EmptyState icon="document" title="Nothing here yet" body="Your first note can be a question, a lecture outline or a thought worth keeping." action={<button type="button" onClick={() => createNote()} className={buttonPrimary}>Write a note</button>} /></div>}
     </section> : null}
     <section aria-labelledby="spaces-heading" className="mt-12 min-w-0">
-      <div className="flex items-center justify-between gap-4"><h2 id="spaces-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Spaces</h2><div className="flex items-center gap-2">{showSeeAll(home.spacesTotal) ? <button type="button" onClick={() => navigate('spaces')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}<NewSpaceKey onClick={home.newSpace} /></div></div>
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="spaces-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Spaces</h2>
+        <div className="flex items-center gap-2">
+          {home.topSpaces.length ? (
+            <SelectToggleButton
+              active={spaceSelection.active}
+              onToggle={() => (spaceSelection.active ? spaceSelection.clear() : spaceSelection.enter())}
+            />
+          ) : null}
+          {showSeeAll(home.spacesTotal) ? <button type="button" onClick={() => navigate('spaces')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}
+          <NewSpaceKey onClick={home.newSpace} />
+        </div>
+      </div>
+      <div className="mt-3">
+        <BulkActionBar
+          selection={spaceSelection}
+          totalCount={home.topSpaces.length}
+          deleteLabel="Delete Spaces"
+          busy={spaceBulkBusy}
+          error={spaceBulkError}
+          onClearError={() => setSpaceBulkError(null)}
+          onRequestDelete={() => setConfirmSpaceBulk(true)}
+        />
+      </div>
       <ul className="mt-2 grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {home.topSpaces.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={index * 140} /></li>)}
+        {home.topSpaces.map((space, index) => (
+          <li key={space.id} className="flex w-full min-w-0 justify-center">
+            <SpaceFolder
+              space={space}
+              appearDelay={index * 140}
+              selected={spaceSelection.isSelected(space.id)}
+              selectionActive={spaceSelection.active}
+              onToggleSelect={(shiftKey) => spaceSelection.toggle(space.id, shiftKey)}
+            />
+          </li>
+        ))}
       </ul>
     </section>
     <ConfirmDialog
@@ -145,6 +272,24 @@ export function HomeView() {
       title={deleteNoteTitle(deleteState.phase === 'idle' ? '' : deleteState.target.title)}
       body={DELETE_NOTE_COPY.body}
       onConfirm={() => { void onConfirmDelete() }}
+    />
+    <ConfirmDialog
+      open={confirmRecentBulk}
+      onClose={() => { if (!recentBulkBusy) setConfirmRecentBulk(false) }}
+      destructive
+      confirmLabel={recentBulkBusy ? 'Moving…' : 'Move to Trash'}
+      title={`Move ${selectedRecentItems.length} ${selectedRecentItems.length === 1 ? 'item' : 'items'} to Trash?`}
+      body="Deleted notes and boards stay in Trash for 30 days, and you can restore them any time from Settings → Trash."
+      onConfirm={() => { void onConfirmRecentBulk() }}
+    />
+    <ConfirmDialog
+      open={confirmSpaceBulk}
+      onClose={() => { if (!spaceBulkBusy) setConfirmSpaceBulk(false) }}
+      destructive
+      confirmLabel={spaceBulkBusy ? 'Deleting…' : 'Delete Spaces'}
+      title={`Delete ${selectedTopSpaces.length} ${selectedTopSpaces.length === 1 ? 'Space' : 'Spaces'}?`}
+      body="Notes inside these Spaces become standalone; nothing else is deleted. Linked Library sources stay in your Library."
+      onConfirm={() => { void onConfirmSpaceBulk() }}
     />
   </PageFrame>
 }
@@ -268,12 +413,55 @@ export function NotesView() {
         return title.includes(trimmedQuery) || space.includes(trimmedQuery) || entry.owner.label.toLowerCase().includes(trimmedQuery) || kindWord.includes(trimmedQuery)
       })
     : entries
+
+  const visibleIds = useMemo(() => filtered.map((entry) => entry.id), [filtered])
+  const selection = useBulkSelection(visibleIds)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+
+  const selectedEntries = useMemo(() => {
+    const picked = new Set(selection.selectedVisibleIds)
+    return filtered.filter((entry) => picked.has(entry.id))
+  }, [filtered, selection.selectedVisibleIds])
+
+  const selectedOwnedCount = selectedEntries.filter((e) => e.entryKind === 'board' || !e.sharedGrant).length
+  const selectedSharedCount = selectedEntries.length - selectedOwnedCount
+
+  const onConfirmBulkDelete = async () => {
+    if (!selectedEntries.length || bulkBusy) return
+    setBulkBusy(true)
+    setBulkError(null)
+    try {
+      const { failed } = await runBatched(selectedEntries, (entry) => {
+        if (entry.entryKind === 'board') return trashBoard(entry.board.id)
+        if (entry.sharedGrant) return leaveSharedNote(entry.note.id, entry.sharedGrant.id)
+        return deleteNote(entry.note.id)
+      })
+      selection.clear()
+      if (failed.length) {
+        setBulkError(
+          `Could not remove ${failed.length} ${failed.length === 1 ? 'item' : 'items'}: ${apiErrorMessage(failed[0]!.error)}`,
+        )
+      }
+    } finally {
+      setBulkBusy(false)
+      setConfirmBulkDelete(false)
+    }
+  }
+
   return <PageFrame wide>
     <PageHeading
       title="Notes"
       subtitle="All your notes, notebooks and whiteboards, newest first."
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          {filtered.length ? (
+            <SelectToggleButton
+              active={selection.active}
+              onToggle={() => (selection.active ? selection.clear() : selection.enter())}
+            />
+          ) : null}
           <div
             role="group"
             aria-label="Notes layout"
@@ -349,11 +537,20 @@ export function NotesView() {
         : notesStatus.error ? <ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} />
         : entries.length ? (
           filtered.length ? <>
+            <BulkActionBar
+              selection={selection}
+              totalCount={filtered.length}
+              deleteLabel="Move to Trash"
+              busy={bulkBusy}
+              error={bulkError}
+              onClearError={() => setBulkError(null)}
+              onRequestDelete={() => setConfirmBulkDelete(true)}
+            />
             {viewMode === 'grid' ? (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {filtered.map((entry) => {
                   if (entry.entryKind === 'board') {
-                    const { board, owner } = entry
+                    const { board } = entry
                     return (
                       <li key={board.id} className="min-w-0">
                         <GlassFile
@@ -364,6 +561,9 @@ export function NotesView() {
                           art={board.kind === 'notebook' ? 'lines' : 'dots'}
                           picture={board.thumbnailRevision != null ? boardThumbnailUrl(board.id, board.thumbnailRevision) : null}
                           onOpen={() => openBoard(board.id)}
+                          selected={selection.isSelected(board.id)}
+                          selectionActive={selection.active}
+                          onToggleSelect={(shiftKey) => selection.toggle(board.id, shiftKey)}
                           actions={
                             <ActionMenu
                               label={`Actions for ${entry.title}`}
@@ -387,6 +587,9 @@ export function NotesView() {
                         onOpen={() => navigate(`note:${note.id}`)}
                         intent={noteIntent(note.id)}
                         badge={note.shared ? <SharedBadge /> : null}
+                        selected={selection.isSelected(note.id)}
+                        selectionActive={selection.active}
+                        onToggleSelect={(shiftKey) => selection.toggle(note.id, shiftKey)}
                         actions={
                           <NoteRowMenu
                             note={note}
@@ -408,7 +611,14 @@ export function NotesView() {
               </ul>
             ) : (
               <div>
-                <div className="hidden grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid md:grid-cols-[minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem]">
+                <div className="hidden grid-cols-[1.5rem_minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid md:grid-cols-[1.5rem_minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem]">
+                  <SelectionCheckbox
+                    checked={selection.allSelected}
+                    indeterminate={selection.someSelected}
+                    onToggle={() => selection.toggleAll()}
+                    label={selection.allSelected ? 'Deselect all notes' : 'Select all notes'}
+                    alwaysVisible
+                  />
                   <span>Name</span>
                   <span className="hidden md:block">Owner</span>
                   <span>Space</span>
@@ -419,16 +629,31 @@ export function NotesView() {
                   {filtered.map((entry) => {
                     const space = spaces.find((item) => item.id === entry.spaceId)
                     const updated = updatedLabel(entry.updatedAt)
+                    const isChecked = selection.isSelected(entry.id)
                     if (entry.entryKind === 'board') {
                       const { board, owner } = entry
                       return (
                         <li
                           key={board.id}
-                          className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem]"
+                          className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[1.5rem_minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem] ${
+                            isChecked ? 'bg-button/[0.08]' : 'hover:bg-surface/60'
+                          }`}
                         >
+                          <SelectionCheckbox
+                            checked={isChecked}
+                            alwaysVisible={selection.active}
+                            onToggle={(shiftKey) => selection.toggle(board.id, shiftKey)}
+                            label={`${isChecked ? 'Deselect' : 'Select'} ${entry.title}`}
+                          />
                           <button
                             type="button"
-                            onClick={() => openBoard(board.id)}
+                            onClick={(event) => {
+                              if (selection.active) {
+                                selection.toggle(board.id, event.shiftKey)
+                                return
+                              }
+                              openBoard(board.id)
+                            }}
                             className="flex min-h-[4rem] min-w-0 items-center gap-3 py-3 text-left"
                           >
                             <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
@@ -480,12 +705,26 @@ export function NotesView() {
                     return (
                       <li
                         key={note.id}
-                        className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem]"
+                        className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[1.5rem_minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem] ${
+                          isChecked ? 'bg-button/[0.08]' : 'hover:bg-surface/60'
+                        }`}
                       >
+                        <SelectionCheckbox
+                          checked={isChecked}
+                          alwaysVisible={selection.active}
+                          onToggle={(shiftKey) => selection.toggle(note.id, shiftKey)}
+                          label={`${isChecked ? 'Deselect' : 'Select'} ${title}`}
+                        />
                         <button
                           type="button"
-                          onClick={() => navigate(`note:${note.id}`)}
-                          {...noteIntent(note.id)}
+                          onClick={(event) => {
+                            if (selection.active) {
+                              selection.toggle(note.id, event.shiftKey)
+                              return
+                            }
+                            navigate(`note:${note.id}`)
+                          }}
+                          {...(selection.active ? {} : noteIntent(note.id))}
                           className="flex min-h-[4rem] min-w-0 items-center gap-3 py-3 text-left"
                         >
                           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
@@ -596,6 +835,25 @@ export function NotesView() {
       title={leaveSharedNoteTitle(removeSharedState.phase === 'idle' ? '' : removeSharedState.target.note.title)}
       body={LEAVE_SHARED_NOTE_COPY.body}
       onConfirm={() => { void onConfirmRemoveShared() }}
+    />
+    <ConfirmDialog
+      open={confirmBulkDelete}
+      onClose={() => { if (!bulkBusy) setConfirmBulkDelete(false) }}
+      destructive
+      confirmLabel={bulkBusy ? 'Moving…' : selectedOwnedCount > 0 ? 'Move to Trash' : 'Remove'}
+      title={
+        selectedOwnedCount > 0
+          ? `Move ${selectedEntries.length} ${selectedEntries.length === 1 ? 'item' : 'items'} to Trash?`
+          : `Remove ${selectedSharedCount} shared ${selectedSharedCount === 1 ? 'note' : 'notes'}?`
+      }
+      body={
+        selectedOwnedCount > 0 && selectedSharedCount > 0
+          ? `${selectedOwnedCount} owned ${selectedOwnedCount === 1 ? 'item' : 'items'} will move to Trash for 30 days. ${selectedSharedCount} shared ${selectedSharedCount === 1 ? 'note' : 'notes'} will be removed from your list without deleting the owner’s copy.`
+          : selectedOwnedCount > 0
+            ? 'Deleted notes and boards stay in Trash for 30 days, and you can restore them any time from Settings → Trash.'
+            : 'These shared notes will be removed from your list. The owners’ copies won’t be deleted.'
+      }
+      onConfirm={() => { void onConfirmBulkDelete() }}
     />
   </PageFrame>
 }
