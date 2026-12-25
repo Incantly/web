@@ -41,8 +41,45 @@ async function getMermaid(): Promise<MermaidApi> {
 }
 
 /**
+ * Repairs common single-character truncations at the end of a Mermaid diagram
+ * (e.g. a stray Backspace deleting a trailing `]` or `"` like `C["Done"`).
+ */
+function repairTruncatedMermaid(source: string): string | null {
+  const lines = source.split('\n')
+  const lastIdx = lines.length - 1
+  if (lastIdx < 0) return null
+  const last = lines[lastIdx] ?? ''
+  let fixed = last
+  const quotes = (fixed.match(/"/g) ?? []).length
+  if (quotes % 2 === 1) fixed += '"'
+  const openBrackets = (fixed.match(/\[/g) ?? []).length - (fixed.match(/\]/g) ?? []).length
+  if (openBrackets > 0) fixed += ']'.repeat(openBrackets)
+  const openParens = (fixed.match(/\(/g) ?? []).length - (fixed.match(/\)/g) ?? []).length
+  if (openParens > 0) fixed += ')'.repeat(openParens)
+  const openBraces = (fixed.match(/\{/g) ?? []).length - (fixed.match(/\}/g) ?? []).length
+  if (openBraces > 0) fixed += '}'.repeat(openBraces)
+  if (fixed === last) return null
+  lines[lastIdx] = fixed
+  return lines.join('\n')
+}
+
+async function tryRenderOnce(mermaid: MermaidApi, source: string): Promise<string | null> {
+  const id = `incantly-mmd-${++renderCounter}`
+  try {
+    const { svg } = await mermaid.render(id, source)
+    return svg || null
+  } catch {
+    document.getElementById(`d${id}`)?.remove()
+    document.getElementById(id)?.remove()
+    return null
+  }
+}
+
+/**
  * Renders Mermaid syntax to a sanitized SVG string via a serialized queue so
  * concurrent diagrams never race inside Mermaid's shared DOM scratchpad.
+ * Retries once on transient cold-load failures and attempts a safe bracket
+ * repair if the source was accidentally truncated.
  */
 export function renderMermaidSvg(code: string): Promise<string | null> {
   const source = code.trim()
@@ -50,15 +87,20 @@ export function renderMermaidSvg(code: string): Promise<string | null> {
 
   const run = async (): Promise<string | null> => {
     const mermaid = await getMermaid()
-    const id = `incantly-mmd-${++renderCounter}`
-    try {
-      const { svg } = await mermaid.render(id, source)
-      return svg || null
-    } catch {
-      document.getElementById(`d${id}`)?.remove()
-      document.getElementById(id)?.remove()
-      return null
+    const first = await tryRenderOnce(mermaid, source)
+    if (first) return first
+
+    // Retry once after a short tick for transient cold-load/font layout races
+    await new Promise((resolve) => window.setTimeout(resolve, 150))
+    const retry = await tryRenderOnce(mermaid, source)
+    if (retry) return retry
+
+    // Safe fallback if the last line is missing a closing quote/bracket
+    const repaired = repairTruncatedMermaid(source)
+    if (repaired) {
+      return tryRenderOnce(mermaid, repaired)
     }
+    return null
   }
 
   const next = renderQueue.then(run, run)

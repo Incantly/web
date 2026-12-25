@@ -66,6 +66,8 @@ export function CodeBlockNodeView({ node, selected, editor, getPos }: NodeViewPr
         />
       </div>
       <pre
+        contentEditable={editing ? undefined : false}
+        aria-hidden={editing ? undefined : true}
         className={editing
           ? 'mt-0 overflow-x-auto rounded-none border border-t-0 border-default bg-surface p-3 font-mono text-[0.8125rem] leading-6 text-foreground'
           : 'sr-only'}
