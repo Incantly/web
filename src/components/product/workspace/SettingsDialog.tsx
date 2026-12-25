@@ -16,6 +16,7 @@ import { formatAiAllowanceStatus } from './entitlementsModel'
 import { CollaborationEmailToggle, NoteEmailToggle, ThreadEmailToggle } from './NotificationsSettings'
 import { iconButton } from './ui'
 import { TrashList } from './TrashViews'
+import { readAutocompleteEnabled, writeAutocompleteEnabled } from '@/lib/document-editor/autocompletePref'
 
 type Row = { id: string; label: string; description?: string; keywords?: string; control: ReactNode }
 type Section = { id: string; label: string; icon: IconName; rows: Row[]; lead?: ReactNode }
@@ -40,6 +41,36 @@ function Value({ children }: { children: ReactNode }) {
 function resetTime(iso: string) {
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? null : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+function AutocompleteToggle({ userId }: { userId: string }) {
+  const [enabled, setEnabled] = useState<boolean>(() => readAutocompleteEnabled(userId))
+
+  function toggle() {
+    const next = !enabled
+    setEnabled(next)
+    writeAutocompleteEnabled(userId, next)
+  }
+
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label="Inline autocomplete"
+      onClick={toggle}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 ${
+        enabled ? 'bg-[#2B62D9]' : 'bg-default'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`block size-5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+          enabled ? 'translate-x-5' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  )
 }
 
 function SharedSpaceMemoryToggle({ userId }: { userId: string }) {
@@ -107,6 +138,13 @@ function useSections(): Section[] {
           description: 'Allow the assistant to remember helpful preferences, goals, and key facts across notes within the same Space.',
           keywords: 'spaces memory ai context shared learning',
           control: <SharedSpaceMemoryToggle userId={user.id} />,
+        },
+        {
+          id: 'inline-autocomplete',
+          label: 'Inline autocomplete',
+          description: 'Show ghost-text suggestions after a short pause while writing notes. Press Tab to accept or Esc to dismiss.',
+          keywords: 'autocomplete ghost text tab completion writing ai',
+          control: <AutocompleteToggle userId={user.id} />,
         },
         { id: 'editor', label: 'Note editor', description: 'Notes open in the Incantly document editor.', keywords: 'writing document', control: <Value>Incantly editor</Value> },
         ...SHORTCUTS.map((shortcut) => ({ id: `shortcut-${shortcut.label}`, label: shortcut.label, description: undefined, keywords: 'keyboard shortcut', control: <Keys keys={shortcut.keys} /> })),
