@@ -89,7 +89,7 @@ export function NotificationsBell() {
       role="dialog"
       aria-label="Notifications"
       inert={!open}
-      className={`absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] origin-top-right rounded-[1.15rem] gloss-panel duration-200 ease-out motion-reduce:transition-none ${open ? 'visible scale-100 opacity-100 transition-[opacity,scale]' : 'pointer-events-none invisible scale-95 opacity-0 transition-[opacity,scale,visibility]'}`}
+      className={`fixed left-3 right-3 top-16 z-50 origin-top rounded-[1.15rem] gloss-panel duration-200 ease-out motion-reduce:transition-none sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 sm:origin-top-right ${open ? 'visible scale-100 opacity-100 transition-[opacity,scale]' : 'pointer-events-none invisible scale-95 opacity-0 transition-[opacity,scale,visibility]'}`}
     >
       <div className="flex min-h-14 items-center justify-between gap-3 border-b border-default px-4">
         <h2 className="font-display text-lg text-foreground">Notifications</h2>

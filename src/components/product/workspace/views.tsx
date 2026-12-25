@@ -109,7 +109,7 @@ export function HomeView() {
       </button>)}
     </section>
     {notesStatus.loading || notesStatus.error || home.workTotal ? <section aria-labelledby="continue-heading" className="mt-10 min-w-0">
-      <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Continue</h2>{showSeeAll(home.notesTotal, CONTINUE_LIMIT) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
+      <div className="flex items-center justify-between gap-4"><h2 id="continue-heading" className="font-display text-[1.6rem] font-normal tracking-[-0.03em] text-foreground">Recent</h2>{showSeeAll(home.notesTotal, CONTINUE_LIMIT) ? <button type="button" onClick={() => navigate('notes')} className="min-h-11 rounded-lg px-3 text-sm font-medium text-button hover:bg-surface">See all</button> : null}</div>
       <div className="mt-2"><Tabs tabs={home.tabs} value={home.filter} onChange={home.setFilter} label="Filter recent work" /></div>
       {notesStatus.loading ? <div className="mt-5"><NotesGridSkeleton count={4} label="Loading recent work" /></div>
         : notesStatus.error ? <div className="mt-4"><ErrorState message={apiErrorMessage(notesStatus.error)} onRetry={notesStatus.retry} /></div>
@@ -152,9 +152,10 @@ export function HomeView() {
 export function NotesView() {
   const user = useCurrentUser()
   const { notes, status: notesStatus, createNote, deleteNote } = useNotes()
+  const { boards, trashBoard } = useBoards()
   const { shared, leaveSharedNote } = useSharedNotes()
   const { spaces, addNoteToSpace } = useSpaces()
-  const { navigate } = useNavigation()
+  const { navigate, openBoard } = useNavigation()
   const { openShareDialog } = useSharing()
   const noteIntent = useNoteIntent()
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
@@ -192,15 +193,49 @@ export function NotesView() {
   }
   const ownIds = new Set(notes.map((note) => note.id))
   const ownerInitial = (displayName(user).trim()[0] ?? 'M').toUpperCase()
-  const entries = [
-    ...notes.map((note) => ({
+  type AllNotesEntry =
+    | {
+        entryKind: 'note'
+        id: string
+        title: string
+        updatedAt: number
+        spaceId: string | null
+        owner: NoteOwnerInfo
+        note: NoteRecord
+        sharedGrant: SharedWithMeItemDto | null
+      }
+    | {
+        entryKind: 'board'
+        id: string
+        title: string
+        updatedAt: number
+        spaceId: string | null
+        owner: NoteOwnerInfo
+        board: (typeof boards)[number]
+      }
+  const entries: AllNotesEntry[] = [
+    ...notes.map((note): AllNotesEntry => ({
+      entryKind: 'note',
+      id: note.id,
+      title: note.title || 'Untitled note',
+      updatedAt: note.updatedAt,
+      spaceId: resolvedSpaceId(note),
+      owner: { label: 'me', initial: ownerInitial, avatarUrl: null },
       note,
-      owner: { label: 'me', initial: ownerInitial, avatarUrl: null } as NoteOwnerInfo,
-      sharedGrant: null as SharedWithMeItemDto | null,
+      sharedGrant: null,
+    })),
+    ...boards.map((board): AllNotesEntry => ({
+      entryKind: 'board',
+      id: board.id,
+      title: board.title || (board.kind === 'notebook' ? 'Untitled notebook' : 'Untitled whiteboard'),
+      updatedAt: board.updatedAt,
+      spaceId: board.spaceId,
+      owner: { label: 'me', initial: ownerInitial, avatarUrl: null },
+      board,
     })),
     ...shared
       .filter((item) => !ownIds.has(item.note.id))
-      .map((item) => {
+      .map((item): AllNotesEntry => {
         const ownerObj = item.note.owner as typeof item.note.owner & { email?: string | null }
         const note: NoteRecord = {
           id: item.note.id,
@@ -213,24 +248,30 @@ export function NotesView() {
         const ownerLabel = ownerObj.email || ownerObj.name || 'Shared user'
         const sharedInitial = ((ownerObj.name || ownerObj.email || 'S').trim()[0] ?? 'S').toUpperCase()
         return {
+          entryKind: 'note',
+          id: note.id,
+          title: note.title || 'Untitled note',
+          updatedAt: note.updatedAt,
+          spaceId: null,
+          owner: { label: ownerLabel, initial: sharedInitial, avatarUrl: ownerObj.avatarUrl ?? null },
           note,
-          owner: { label: ownerLabel, initial: sharedInitial, avatarUrl: ownerObj.avatarUrl ?? null } as NoteOwnerInfo,
           sharedGrant: item,
         }
       }),
-  ].sort((a, b) => b.note.updatedAt - a.note.updatedAt)
+  ].sort((a, b) => b.updatedAt - a.updatedAt)
   const trimmedQuery = query.trim().toLowerCase()
   const filtered = trimmedQuery
-    ? entries.filter(({ note, owner }) => {
-        const title = (note.title || 'Untitled note').toLowerCase()
-        const space = (spaceName(spaces, resolvedSpaceId(note)) ?? '').toLowerCase()
-        return title.includes(trimmedQuery) || space.includes(trimmedQuery) || owner.label.toLowerCase().includes(trimmedQuery)
+    ? entries.filter((entry) => {
+        const title = entry.title.toLowerCase()
+        const space = (spaceName(spaces, entry.spaceId) ?? '').toLowerCase()
+        const kindWord = entry.entryKind === 'board' ? KIND_LABEL[entry.board.kind].toLowerCase() : 'note'
+        return title.includes(trimmedQuery) || space.includes(trimmedQuery) || entry.owner.label.toLowerCase().includes(trimmedQuery) || kindWord.includes(trimmedQuery)
       })
     : entries
   return <PageFrame wide>
     <PageHeading
       title="Notes"
-      subtitle="All your notes, newest first. A note can live in one Space or stand on its own."
+      subtitle="All your notes, notebooks and whiteboards, newest first."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <div
@@ -310,7 +351,30 @@ export function NotesView() {
           filtered.length ? <>
             {viewMode === 'grid' ? (
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                {filtered.map(({ note, owner, sharedGrant }) => {
+                {filtered.map((entry) => {
+                  if (entry.entryKind === 'board') {
+                    const { board, owner } = entry
+                    return (
+                      <li key={board.id} className="min-w-0">
+                        <GlassFile
+                          id={board.id}
+                          name={entry.title}
+                          meta={[KIND_LABEL[board.kind], spaceName(spaces, board.spaceId), `Edited ${updatedLabel(board.updatedAt)}`].filter(Boolean).join(' · ')}
+                          icon={KIND_ICON[board.kind]}
+                          art={board.kind === 'notebook' ? 'lines' : 'dots'}
+                          picture={board.thumbnailRevision != null ? boardThumbnailUrl(board.id, board.thumbnailRevision) : null}
+                          onOpen={() => openBoard(board.id)}
+                          actions={
+                            <ActionMenu
+                              label={`Actions for ${entry.title}`}
+                              items={[{ label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(board.id).catch(() => {}) }]}
+                            />
+                          }
+                        />
+                      </li>
+                    )
+                  }
+                  const { note, owner, sharedGrant } = entry
                   const currentSpaceId = resolvedSpaceId(note)
                   const hasMoveTargets = activeSpaces.some((item) => item.id !== currentSpaceId)
                   return (
@@ -352,12 +416,67 @@ export function NotesView() {
                   <span className="sr-only">Actions</span>
                 </div>
                 <ul className="divide-y divide-default/60">
-                  {filtered.map(({ note, owner, sharedGrant }) => {
+                  {filtered.map((entry) => {
+                    const space = spaces.find((item) => item.id === entry.spaceId)
+                    const updated = updatedLabel(entry.updatedAt)
+                    if (entry.entryKind === 'board') {
+                      const { board, owner } = entry
+                      return (
+                        <li
+                          key={board.id}
+                          className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openBoard(board.id)}
+                            className="flex min-h-[4rem] min-w-0 items-center gap-3 py-3 text-left"
+                          >
+                            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
+                              <AppIcon name={KIND_ICON[board.kind]} className="size-4" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-2">
+                                <span className="truncate text-sm font-medium text-foreground">{entry.title}</span>
+                                <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">{KIND_LABEL[board.kind]}</span>
+                              </span>
+                              <span className="mt-0.5 block truncate text-xs text-muted md:hidden">
+                                {[owner.label, space?.name, `Updated ${updated}`].filter(Boolean).join(' · ')}
+                              </span>
+                            </span>
+                          </button>
+
+                          <div className="hidden min-w-0 md:block">
+                            <OwnerCell owner={owner} />
+                          </div>
+
+                          <div className="hidden min-w-0 sm:block">
+                            {space ? (
+                              <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full bg-surface px-2.5 py-1 text-xs text-muted">
+                                <SpaceGlyph icon={space.icon} size="sm" />
+                                <span className="truncate">{space.name}</span>
+                              </span>
+                            ) : (
+                              <span className="text-xs text-subtle">—</span>
+                            )}
+                          </div>
+
+                          <div className="hidden truncate text-xs text-muted sm:block">
+                            {updated}
+                          </div>
+
+                          <div className="flex justify-end">
+                            <ActionMenu
+                              label={`Actions for ${entry.title}`}
+                              items={[{ label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(board.id).catch(() => {}) }]}
+                            />
+                          </div>
+                        </li>
+                      )
+                    }
+                    const { note, owner, sharedGrant } = entry
                     const currentSpaceId = resolvedSpaceId(note)
-                    const space = spaces.find((item) => item.id === currentSpaceId)
                     const hasMoveTargets = activeSpaces.some((item) => item.id !== currentSpaceId)
                     const title = note.title || 'Untitled note'
-                    const updated = updatedLabel(note.updatedAt)
                     return (
                       <li
                         key={note.id}
