@@ -177,6 +177,99 @@
   --ui-viz-4: var(--palette-viz-orange);
 }
 
+/*
+ * Notes / Workspace Dark Mode — scoped strictly to `data-workspace-theme="dark"`
+ * so the marketing landing page stays in its light theme.
+ */
+:root[data-workspace-theme='dark'] {
+  color-scheme: dark;
+
+  --ui-canvas: #141517;
+  --ui-surface: #0e0f11;
+  --ui-surface-raised: #1a1c20;
+  --ui-border: #2a2d34;
+  --ui-border-strong: #464b56;
+  --ui-text: #eceef2;
+  --ui-text-muted: #9ca3af;
+  --ui-text-subtle: #6e7684;
+  --ui-text-inverse: #ffffff;
+  --ui-action: #eceef2;
+  --ui-action-hover: #ffffff;
+  --ui-focus: #6b9bff;
+  --ui-disabled: #343842;
+
+  --ui-feature-note: #1a1c20;
+  --ui-feature-research: #192620;
+  --ui-feature-visual: #1f1e1c;
+  --ui-feature-experiment: #18231e;
+  --ui-feature-journal: #1a1c20;
+
+  --ui-accent: #52a376;
+  --ui-button: #3b74f0;
+  --ui-button-hover: #2f65db;
+
+  --ui-path-done: #38b256;
+  --ui-path-current: #3b74f0;
+  --ui-path-todo: #252830;
+  --ui-path-todo-ink: #8b93a2;
+
+  /* Glass folders and paper sheets in dark mode */
+  --ui-folder-ink: #eceef2;
+  --ui-folder-sheet-ink: #e5e7eb;
+  --ui-folder-glass: #22252b;
+  --ui-folder-back-top: #1d2026;
+  --ui-folder-back-bottom: #15171c;
+  --ui-folder-paper: #1c1e24;
+  --ui-folder-paper-bottom: #16181d;
+  --ui-folder-shade: #000000;
+  --ui-folder-key-glass: #1a1d23;
+  --ui-folder-menu: #1e2026;
+
+  /* Status & diff accents */
+  --ui-danger: #f87171;
+  --ui-danger-surface: #2d1619;
+  --ui-added: #4ade80;
+  --ui-added-surface: #13291c;
+  --ui-removed: #f87171;
+  --ui-removed-surface: #2d1619;
+
+  /* High-contrast syntax highlighting on dark code blocks */
+  --ui-code-keyword: #ff7b72;
+  --ui-code-string: #a5d6ff;
+  --ui-code-comment: #8b949e;
+  --ui-code-number: #79c0ff;
+  --ui-code-function: #d2a8ff;
+  --ui-code-title: #ffa657;
+}
+
+:root[data-workspace-theme='dark'] .gloss-surface,
+:root[data-workspace-theme='dark'] .gloss-card {
+  background: linear-gradient(180deg, #1f2228 0%, #17191e 100%);
+  border-color: #2e323b;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 45%), inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+
+:root[data-workspace-theme='dark'] .gloss-pill {
+  background: linear-gradient(180deg, #252830 0%, #1b1d23 100%);
+  border-color: #323640;
+  color: #eceef2;
+}
+
+/* Soft progressive frosted blur + fade beneath the sticky workspace TopBar (no hard cut-off line). */
+.topbar-blur-fade {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ui-surface-raised) 92%, transparent) 0%,
+    color-mix(in srgb, var(--ui-surface-raised) 72%, transparent) 38%,
+    color-mix(in srgb, var(--ui-surface-raised) 28%, transparent) 72%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, rgb(0 0 0 / 55%) 68%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, rgb(0 0 0 / 55%) 68%, transparent 100%);
+}
+
 /* Tailwind theme: colors, fonts, breakpoints, animations. */
 @theme inline {
   /* Mobile-first viewport tiers */
@@ -483,4 +576,113 @@ main[data-workspace] *:hover {
   main[data-workspace] *:hover::-webkit-scrollbar-thumb {
     background-color: var(--ui-border);
   }
+}
+
+/* Live multiplayer Yjs collaborator cursors & selection highlights */
+.ProseMirror-yjs-cursor {
+  position: relative;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left: 2px solid #2b62d9;
+  border-right: 1px solid transparent;
+  word-break: normal;
+  pointer-events: none;
+}
+
+.ProseMirror-yjs-cursor-label {
+  position: absolute;
+  top: -1.4em;
+  left: -2px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: #ffffff;
+  padding: 2px 6px;
+  border-radius: 6px 6px 6px 0;
+  user-select: none;
+  pointer-events: none;
+  z-index: 20;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+}
+
+/* Persistent subtle highlight on exact commented text via CSS Custom Highlight API */
+::highlight(incantly-comment) {
+  background-color: rgba(245, 158, 11, 0.22);
+  text-decoration: underline;
+  text-decoration-color: rgba(245, 158, 11, 0.7);
+  text-underline-offset: 3px;
+}
+
+::highlight(incantly-comment-active) {
+  background-color: rgba(245, 158, 11, 0.42);
+  text-decoration: underline;
+  text-decoration-color: rgb(245, 158, 11);
+  text-underline-offset: 3px;
+}
+
+/* Subtle persistent marker on commented blocks (also covers figures, LaTeX, tables) */
+[data-node-id][data-has-comment="true"] {
+  background-color: rgba(245, 158, 11, 0.06);
+  border-radius: 6px;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+/* Anchored comment block highlights (hover & active popover) */
+[data-node-id][data-comment-highlight="hover"] {
+  background-color: rgba(245, 158, 11, 0.13);
+  border-radius: 6px;
+  transition: background-color 140ms ease;
+}
+
+[data-node-id][data-comment-highlight="active"] {
+  background-color: rgba(245, 158, 11, 0.20);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
+  border-radius: 6px;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+/* Dark mode fix for floating Selection Bubble Toolbar (portaled outside editor) */
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar,
+:root[data-workspace-theme='dark'] .tiptap-toolbar[data-variant='floating'] {
+  --tt-toolbar-bg-color: #1c1f26;
+  --tt-toolbar-border-color: rgba(255, 255, 255, 0.12);
+  --incantly-document-surface: #1c1f26;
+  --incantly-document-text: #f1f3f5;
+  --incantly-document-border: rgba(255, 255, 255, 0.14);
+  --incantly-document-selection: rgba(255, 255, 255, 0.12);
+  background-color: #1c1f26 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f1f3f5 !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+}
+
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .incantly-format-button,
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .tiptap-button,
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar select,
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar input {
+  color: #e5e7eb !important;
+  background-color: transparent;
+}
+
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .incantly-format-button svg,
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .tiptap-button svg {
+  color: #e5e7eb !important;
+}
+
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .incantly-format-button:hover:not(:disabled),
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .tiptap-button:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff !important;
+}
+
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .incantly-format-button[aria-pressed='true'],
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .tiptap-button[data-active-state='on'] {
+  background-color: rgba(59, 130, 246, 0.25) !important;
+  border-color: rgba(96, 165, 250, 0.45) !important;
+  color: #93c5fd !important;
+}
+
+:root[data-workspace-theme='dark'] .incantly-document-bubble-toolbar .tiptap-separator {
+  background-color: rgba(255, 255, 255, 0.14) !important;
 }

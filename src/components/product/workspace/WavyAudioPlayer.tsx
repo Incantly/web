@@ -187,7 +187,7 @@ export function WavyAudioPlayer({ src, title }: { src: string; title?: string })
           type="button"
           onClick={togglePlay}
           aria-label={playing ? 'Pause audio' : 'Play audio'}
-          className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-surface text-foreground transition-colors hover:bg-foreground hover:text-inverse active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
+          className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-surface text-foreground transition-colors hover:bg-button hover:text-inverse active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60"
         >
           <AppIcon name={playing ? 'pause' : 'play'} className={`size-3.5 ${playing ? '' : 'translate-x-[0.5px]'}`} />
         </button>

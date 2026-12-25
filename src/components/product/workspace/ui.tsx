@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { stageLabel } from './sourceStatus'
 import { AppIcon, type IconName } from '../AppIcon'
+import { StatusIcon } from './StatusIcon'
 import type { SourceStatus } from './model'
 
 export const buttonPrimary = 'gloss-btn gloss-btn--fill inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-button px-4 text-sm font-semibold text-inverse hover:bg-button-hover disabled:cursor-not-allowed disabled:opacity-60'
@@ -144,9 +145,12 @@ export function ListSkeleton({ rows = 4, label = 'Loading' }: { rows?: number; l
  * One sticky wrapper holds both so they never overlap.
  */
 export function TopBar({ banner, children }: { banner?: ReactNode; children: ReactNode }) {
-  return <div className="sticky top-0 z-20 bg-raised">
-    {banner}
-    <div className="flex min-h-12 items-center gap-1.5 px-2 pt-1 sm:px-4">{children}</div>
+  return <div className="sticky top-0 z-20">
+    <div aria-hidden="true" className="topbar-blur-fade pointer-events-none absolute inset-x-0 top-0 -bottom-10" />
+    <div className="relative">
+      {banner}
+      <div className="flex min-h-12 items-center gap-1.5 px-2 pt-1 sm:px-4">{children}</div>
+    </div>
   </div>
 }
 
@@ -170,7 +174,20 @@ const statusStyles: Record<SourceStatus, { label: string; className: string; ico
 
 /** Marks a note row as shared: the backend reports a live-room collaboration on it. */
 export function SharedBadge() {
-  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs text-muted"><AppIcon name="share" className="size-3.5" />Shared</span>
+  return (
+    <span
+      aria-label="Shared"
+      className="group/shared relative inline-grid size-6 shrink-0 place-items-center rounded-full bg-surface text-muted transition-colors hover:text-foreground"
+    >
+      <AppIcon name="share" className="size-3.5" />
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute -top-8 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-0.5 text-[11px] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/shared:opacity-100"
+      >
+        Shared
+      </span>
+    </span>
+  )
 }
 
 /**
@@ -181,36 +198,11 @@ export function SharedBadge() {
  * - PENDING / FAILED / QUARANTINED / ARCHIVED / DELETED / AWAITING_PROCESSOR: distinct stage icons.
  */
 export function StatusChip({ status, stage }: { status: SourceStatus; stage?: string | null }) {
-  const style = statusStyles[status] ?? statusStyles.PENDING
   const awaiting = stage === 'AWAITING_PROCESSOR'
   const processing = !awaiting && status === 'PROCESSING'
-  const label = awaiting ? 'Not searchable' : processing ? stageLabel(stage) ?? style.label : style.label
-  const circleClass = awaiting ? 'bg-surface text-subtle' : style.className
-
-  return (
-    <span className="group/st relative inline-flex shrink-0 items-center" title={label} aria-label={label}>
-      <span
-        aria-hidden="true"
-        className={`grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-200 ${circleClass}`}
-      >
-        {processing ? (
-          <span className="size-3.5 animate-spin rounded-full border-2 border-default border-t-[#2B62D9] motion-reduce:animate-none" />
-        ) : awaiting ? (
-          <AppIcon name="minus" className="size-3.5" strokeWidth={2.2} />
-        ) : status === 'READY' ? (
-          <AppIcon name="check" className="size-3.5" strokeWidth={2.5} />
-        ) : (
-          <AppIcon name={style.icon} className="size-3.5" strokeWidth={2} />
-        )}
-      </span>
-      <span
-        role="tooltip"
-        className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 w-max rounded-lg border border-default bg-raised px-2 py-1 text-xs font-medium text-foreground opacity-0 shadow-md transition-opacity duration-150 group-hover/st:opacity-100"
-      >
-        {label}
-      </span>
-    </span>
-  )
+  const fallback = statusStyles[status]?.label ?? 'Waiting'
+  const label = awaiting ? 'Not searchable' : processing ? stageLabel(stage) ?? fallback : fallback
+  return <StatusIcon status={awaiting ? 'AWAITING_PROCESSOR' : status} label={label} />
 }
 
 /**

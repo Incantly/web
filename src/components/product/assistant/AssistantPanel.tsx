@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { proposalsApi } from '@/lib/api/proposals'
 import katex from 'katex'
 import type { AiCommand, AnswerCitation, GroundedAnswer, PendingApproval, RunClarifyOption } from '../../../lib/api/ai'
 import { useCurrentUser } from '../SessionGate'
@@ -11,6 +13,7 @@ import { useNotes } from '@/hooks/use-notes'
 import { useNoteProposalsQuery } from '@/hooks/use-note-suggestions'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { AppIcon, type IconName } from '../AppIcon'
+import { MermaidDiagram } from '../MermaidDiagram'
 import { extractPublicHost } from '../SiteFavicon'
 import type { EvidenceTarget } from '../workspace/ContextSearch'
 import { suggestionBlockId, suggestionCountLabel } from '../workspace/suggestionModel'
@@ -638,7 +641,6 @@ function AssistantReply(props: { turn: AssistantTurn; isLatest: boolean; lookup:
 
 function ReplyBody({ turn, lookup, onRetry, onClarify, onRevealed, onApproval, onAnswer }: { turn: AssistantTurn; lookup: Lookup; onRetry: () => void; onClarify: (option: NonNullable<AssistantTurn['options']>[number]) => void; onRevealed: () => void; onApproval: (toolCallId: string, decision: 'approve' | 'reject') => void; onAnswer: (option: Pick<RunClarifyOption, 'option'>) => void }) {
   if (turn.state === 'sending' || turn.state === 'running') return <div className="space-y-3">
-    <LiveSources turn={turn} lookup={lookup} />
     {turn.approvals?.map((approval) => <ApprovalCard key={approval.toolCallId} approval={approval} busy={turn.deciding === approval.toolCallId} disabled={Boolean(turn.deciding)} onDecide={(decision) => onApproval(approval.toolCallId, decision)} />)}
     {turn.approvalError ? <p role="alert" className="text-sm text-danger">{turn.approvalError}</p> : null}
     {turn.clarification ? <ClarifyCard turn={turn} onAnswer={onAnswer} /> : null}
@@ -716,7 +718,7 @@ function LiveSources({ turn, lookup }: { turn: AssistantTurn; lookup: Lookup }) 
 /** Inline Markdown nodes: text, emphasis, code, math and citation markers. */
 function Inline({ nodes, idPrefix, onCite }: { nodes: InlineNode[]; idPrefix: string; onCite: (ref: string) => void }) {
   return <>{nodes.map((node, index) => node.kind === 'text' ? <span key={index}>{node.text}</span>
-    : node.kind === 'code' ? <code key={index} className="rounded bg-surface px-1 py-0.5 font-mono text-[0.85em]">{node.text}</code>
+    : node.kind === 'code' ? <code key={index} className="break-words rounded bg-surface px-1 py-0.5 font-mono text-[0.85em] [box-decoration-break:clone]">{node.text}</code>
     : node.kind === 'math' ? <TeX key={index} tex={node.tex} />
     : node.kind === 'strong' ? <strong key={index} className="font-semibold"><Inline nodes={node.children} idPrefix={idPrefix} onCite={onCite} /></strong>
     : node.kind === 'em' ? <em key={index}><Inline nodes={node.children} idPrefix={idPrefix} onCite={onCite} /></em>
@@ -741,12 +743,17 @@ const headingClass = { 1: 'font-display text-lg leading-snug', 2: 'font-display 
 const tableAlignClass = { left: 'text-left', center: 'text-center', right: 'text-right' } as const
 
 /** Renders an answer's Markdown as React elements (never HTML): model text stays untrusted text. */
-function AnswerText({ segments, idPrefix, onCite }: { segments: AnswerSegment[]; idPrefix: string; onCite: (ref: string) => void }) {
+function AnswerText({ segments, idPrefix, onCite, streaming = false }: { segments: AnswerSegment[]; idPrefix: string; onCite: (ref: string) => void; streaming?: boolean }) {
   const blocks = useMemo(() => answerBlocks(segments), [segments])
   return <div className="space-y-3">{blocks.map((block, index) => {
     if (block.kind === 'heading') { const Heading = block.level === 1 ? 'h4' : 'h5'; return <Heading key={index} className={`text-foreground ${headingClass[block.level]} ${index ? 'pt-1' : ''}`}><Inline nodes={block.content} idPrefix={idPrefix} onCite={onCite} /></Heading> }
     if (block.kind === 'math') return <TeX key={index} tex={block.tex} display />
-    if (block.kind === 'code') return <pre key={index} className="overflow-x-auto rounded-xl border border-default bg-surface p-3 text-[0.8125rem] leading-6"><code className="font-mono">{block.text}</code></pre>
+    if (block.kind === 'code') {
+      if (block.language === 'mermaid') {
+        return <MermaidDiagram key={index} code={block.text} streaming={streaming} compact />
+      }
+      return <pre key={index} className="overflow-x-auto rounded-xl border border-default bg-surface p-3 text-[0.8125rem] leading-6"><code className="font-mono">{block.text}</code></pre>
+    }
     if (block.kind === 'table') return <div key={index} role="region" aria-label="Table" tabIndex={0} className="overflow-x-auto rounded-xl border border-default">
       <table className="w-full border-collapse text-[0.8125rem] leading-6">
         <thead><tr className="bg-surface">{block.header.map((cell, cellIndex) => <th key={cellIndex} scope="col" className={`border-b border-default px-3 py-2 font-semibold text-foreground ${tableAlignClass[block.align[cellIndex]]}`}><Inline nodes={cell} idPrefix={idPrefix} onCite={onCite} /></th>)}</tr></thead>
@@ -893,6 +900,46 @@ function SuggestionsLink({ noteId, proposalIds, lookup }: { noteId: string; prop
   </div>
 }
 
+function AddToNoteButton({ noteId, markdown }: { noteId: string; markdown: string }) {
+  const client = useQueryClient()
+  const [state, setState] = useState<'idle' | 'saving' | 'added' | 'error'>('idle')
+
+  async function add() {
+    if (state === 'saving' || state === 'added') return
+    setState('saving')
+    try {
+      const firstLine = markdown.split('\n').find((l) => l.trim().length > 0)?.replace(/^#+\s*/, '').trim() ?? ''
+      const summary = firstLine ? `Add: ${firstLine.slice(0, 60)}` : 'Add suggested notes'
+      await proposalsApi.create(noteId, { markdown, summary })
+      void client.invalidateQueries({ queryKey: ['note-proposals'] })
+      setState('added')
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void add()}
+      disabled={state === 'saving' || state === 'added'}
+      title={state === 'added' ? 'Opened as an Accept / Decline suggestion in your note' : 'Propose adding this to your note (Accept / Decline)'}
+      className={`ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+        state === 'added'
+          ? 'border-accent/30 bg-accent/10 text-accent'
+          : state === 'error'
+            ? 'border-danger/40 bg-danger-surface text-danger hover:bg-danger-surface/80'
+            : 'border-default bg-surface text-foreground hover:bg-raised'
+      }`}
+    >
+      <AppIcon name={state === 'added' ? 'check' : 'plus'} className="size-3.5" />
+      <span>
+        {state === 'saving' ? 'Adding…' : state === 'added' ? 'Suggested in note' : state === 'error' ? 'Retry add' : 'Add to note'}
+      </span>
+    </button>
+  )
+}
+
 function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: AssistantTurn; result: CitedResult; lookup: Lookup; onRetry: () => void; onRevealed: () => void }) {
   const idPrefix = `answer-${turn.id}`
   const { segments, order } = useMemo(() => segmentAnswer(result?.answer ?? '', new Set(result?.citations.map((item: AnswerCitation) => item.ref))), [result])
@@ -903,11 +950,25 @@ function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: As
   const merged = mergeWebSources(order, result.citations, turn.webSources)
   const items = resolveCitations(merged.order, merged.citations, turn.passages).map((item) => toItem(item, lookup))
   const plain = segments.map((segment) => (segment.kind === 'text' ? segment.text : '')).join('').trim()
+  const noteId = turn.request.scope.scope.noteId ?? null
+  const alreadyProposed = isNoteAssist(turn.job) && turn.job.result.proposalIds.length > 0
+  const canAddToNote = Boolean(noteId) && !alreadyProposed && plain.length > 0
   return <div className="space-y-2">
     {result.sufficiency === 'PARTIAL' ? <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs text-muted"><AppIcon name="alert" className="size-3.5" />Only partly covered by your material</p> : null}
     {webSearchBusy(turn.steps) ? <Notice>{WEB_BUSY_MESSAGE}</Notice> : null}
-    <StreamingResponse status={chars < total ? 'streaming' : 'complete'} announce={false} copyText={plain} onRetry={onRetry} sources={items} sourceIdPrefix={idPrefix} sourcesOpen={cite.open} onSourcesOpenChange={cite.setOpen} highlightedSourceId={cite.highlightedId}>
-      <AnswerText segments={revealSegments(segments, chars)} idPrefix={idPrefix} onCite={cite.cite} />
+    <StreamingResponse
+      status={chars < total ? 'streaming' : 'complete'}
+      announce={false}
+      copyText={plain}
+      onRetry={onRetry}
+      extraActions={canAddToNote && noteId ? <AddToNoteButton noteId={noteId} markdown={plain} /> : undefined}
+      sources={items}
+      sourceIdPrefix={idPrefix}
+      sourcesOpen={cite.open}
+      onSourcesOpenChange={cite.setOpen}
+      highlightedSourceId={cite.highlightedId}
+    >
+      <AnswerText segments={revealSegments(segments, chars)} idPrefix={idPrefix} onCite={cite.cite} streaming={status === 'streaming'} />
     </StreamingResponse>
   </div>
 }

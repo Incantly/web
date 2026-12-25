@@ -445,7 +445,7 @@ export const MAX_PROMPT = 2000
 /** Inline Markdown in an answer: plain text, emphasis, code, and citation markers. */
 export type InlineNode =
   | { kind: 'text'; text: string }
-  | { kind: 'code'; text: string }
+  | { kind: 'code'; text: string; language?: string }
   | { kind: 'math'; tex: string }
   | { kind: 'strong'; children: InlineNode[] }
   | { kind: 'em'; children: InlineNode[] }
@@ -457,7 +457,7 @@ export type AnswerBlock =
   | { kind: 'heading'; level: 1 | 2 | 3; content: InlineNode[] }
   | { kind: 'paragraph'; content: InlineNode[] }
   | { kind: 'list'; ordered: boolean; items: InlineNode[][] }
-  | { kind: 'code'; text: string }
+  | { kind: 'code'; text: string; language?: string }
   | { kind: 'math'; tex: string }
   | { kind: 'table'; align: TableAlign[]; header: InlineNode[][]; rows: InlineNode[][][] }
 
@@ -545,11 +545,13 @@ export function answerBlocks(segments: AnswerSegment[]): AnswerBlock[] {
   const lines = source.split('\n')
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]
-    if (/^\s*```/.test(line)) {
+    const fenceOpen = /^\s*```([\w-]+)?/.exec(line)
+    if (fenceOpen) {
       flush()
+      const language = fenceOpen[1]?.trim().toLowerCase() || undefined
       const code: string[] = []
       while (++index < lines.length && !/^\s*```/.test(lines[index])) code.push(lines[index])
-      blocks.push({ kind: 'code', text: plainRefs(code.join('\n')) })
+      blocks.push({ kind: 'code', text: plainRefs(code.join('\n')), ...(language ? { language } : {}) })
       continue
     }
     // Display math: $$…$$ or \[…\], on one line or across several.

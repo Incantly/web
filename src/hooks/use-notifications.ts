@@ -1,9 +1,10 @@
 'use client'
 
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
 import { useCurrentUser } from '@/components/product/SessionGate'
+import { UserInboxClient } from '@/lib/collab/user-inbox-client'
 import {
   NOTIFICATION_PAGE_SIZE,
   NOTIFICATION_POLL_MS,
@@ -35,6 +36,8 @@ type InboxPages = InfiniteData<InboxPageDto, string | null>
 /** One inbox row, ready to draw: actor and note names are resolved text, links are IDs. */
 export type NotificationRow = {
   id: string
+  /** Resolved actor name for person rows (e.g. "Alice Chen"), or null for system rows. */
+  actorName: string | null
   /** "{actor} {action}" for person rows, the system text otherwise. */
   title: string
   /** The note title (or "Thread on {title}") when the row points at a note. */
@@ -108,27 +111,70 @@ export function useNotificationsState(): NotificationsValue {
   const { shared } = useSharedNotes()
   const online = useOnlineStatus()
   const [actionError, setActionError] = useState<string | null>(null)
+  const [inboxWsConnected, setInboxWsConnected] = useState(false)
+
+  // Instant <50ms notification push via Cloudflare UserInbox Durable Object (eliminates 45s polling while connected)
+  useEffect(() => {
+    if (!online || !user?.id) {
+      setInboxWsConnected(false)
+      return
+    }
+    const inboxClient = new UserInboxClient({
+      onConnectionChange: setInboxWsConnected,
+      onNotification: (incoming) => {
+        client.setQueryData<InboxPages>(inboxKey(user.id), (data) => {
+          if (!data || data.pages.length === 0) return data
+          const first = data.pages[0]
+          if (first.items.some((item) => item.id === incoming.id)) return data
+          const nextItem: InboxNotificationDto = {
+            id: incoming.id,
+            type: incoming.type as InboxNotificationDto['type'],
+            payload: incoming.payload,
+            createdAt: incoming.createdAt,
+            readAt: null,
+          }
+          return {
+            ...data,
+            pages: [{ ...first, items: [nextItem, ...first.items] }, ...data.pages.slice(1)],
+          }
+        })
+      },
+    })
+    return () => inboxClient.destroy()
+  }, [client, online, user?.id])
 
   const inbox = useInfiniteQuery({
     queryKey: inboxKey(user.id),
     queryFn: ({ pageParam, signal }) => notificationsApi.inbox({ cursor: pageParam ?? undefined, limit: NOTIFICATION_PAGE_SIZE }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    // Visible tabs only: the interval pauses in the background, focus refetches.
-    refetchInterval: NOTIFICATION_POLL_MS,
+    // Polling is disabled while the UserInbox WebSocket is connected; falls back automatically if disconnected.
+    refetchInterval: inboxWsConnected ? false : NOTIFICATION_POLL_MS,
     meta: { silentErrors: true },
   })
   const items = useMemo(() => inbox.data?.pages.flatMap((page) => page.items) ?? [], [inbox.data])
 
   const actorIds = useMemo(() => [...new Set(items.map((item) => notificationActorId(item.payload)).filter((value): value is string => value != null))], [items])
+  const resolveActorIds = useMemo(
+    () => actorIds.map((id) => (id.startsWith('user:') || id.startsWith('agent:') ? id : `user:${id}`)),
+    [actorIds],
+  )
   const actors = useQuery({
-    queryKey: ['notification-actors', user.id, ...actorIds] as const,
-    queryFn: ({ signal }) => liveApi.resolveUsers(actorIds, signal),
-    enabled: actorIds.length > 0,
+    queryKey: ['notification-actors', user.id, ...resolveActorIds] as const,
+    queryFn: ({ signal }) => liveApi.resolveUsers(resolveActorIds, signal),
+    enabled: resolveActorIds.length > 0,
     staleTime: 5 * 60_000,
     meta: { silentErrors: true },
   })
-  const actorNames = useMemo(() => new Map((actors.data ?? []).map((author) => [author.id, author.name] as const)), [actors.data])
+  const actorNames = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const author of actors.data ?? []) {
+      map.set(author.id, author.name)
+      const stripped = author.id.replace(/^user:/, '')
+      if (stripped) map.set(stripped, author.name)
+    }
+    return map
+  }, [actors.data])
 
   const titles = useMemo(() => {
     const map = new Map<string, string>()
@@ -251,6 +297,7 @@ export function useNotificationsState(): NotificationsValue {
         : null
       return {
         id: item.id,
+        actorName: actor,
         title: actor ? `${actor} ${action.text}` : action.text,
         detail: title ? (threadId ? `Thread on ${title}` : title) : null,
         noteId,

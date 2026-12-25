@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { authClient, googleAuthEnabled } from '../../lib/auth-client'
-import { type AuthClientError, type AuthProblem, describeAuthError, describeNetworkError, retryAfterSeconds, WAITLIST_ONLY_PROBLEM } from '../../lib/auth-errors'
+import { type AuthClientError, type AuthProblem, describeAuthError, describeNetworkError, describeOAuthCallbackError, retryAfterSeconds } from '../../lib/auth-errors'
 import { WaitlistButton } from '../WaitlistButton'
 import { GrowthShader } from '../landing/GrowthShader'
 import { useSignOut } from '@/hooks/use-sign-out'
@@ -60,7 +60,7 @@ export function AuthScreen({ initialMode = 'login', oauthError }: { initialMode?
   const [mode, setMode] = useState<Mode>(initialMode)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
-  const [problem, setProblem] = useState<AuthProblem | null>(oauthError === 'WAITLIST_ONLY' ? WAITLIST_ONLY_PROBLEM : oauthError ? { message: 'Google sign-in was cancelled or didn’t finish. Please try again or use email.' } : null)
+  const [problem, setProblem] = useState<AuthProblem | null>(() => describeOAuthCallbackError(oauthError))
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [codeSent, setCodeSent] = useState(false)
@@ -120,7 +120,7 @@ export function AuthScreen({ initialMode = 'login', oauthError }: { initialMode?
 
   async function google() {
     setPending(true); setProblem(null)
-    const failure = await attempt('google', onError => authClient.signIn.social({ provider: 'google', callbackURL: window.location.origin + safeNext(), errorCallbackURL: window.location.origin + '/auth?error=oauth', fetchOptions: { onError } }))
+    const failure = await attempt('google', onError => authClient.signIn.social({ provider: 'google', callbackURL: window.location.origin + safeNext(), errorCallbackURL: window.location.origin + '/auth', fetchOptions: { onError } }))
     if (failure) { setProblem(failure); setPending(false) }
   }
 

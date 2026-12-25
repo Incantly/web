@@ -20,8 +20,11 @@ import {
   type IncantlyDocument,
 } from '@incantly/canvas-core/document'
 import { incantlyDocumentToProseMirror, type DocumentAdapterIssue } from './conversion'
+import type { Awareness } from 'y-protocols/awareness'
 import type * as Y from 'yjs'
 import { createIncantlyDocumentExtensions } from './schema/index'
+import type { NoteAutocompleteOptions } from './autocompleteExtension'
+import type { NoteSpellcheckOptions } from './spellcheckExtension'
 import { useNoteParams } from './noteParams'
 import { DocumentEditorProvider } from './DocumentEditorContext'
 import { DocumentBubbleToolbar, DocumentSlashMenu, DocumentToolbar } from './components/FormattingUI'
@@ -83,7 +86,7 @@ export interface DocumentEditorProps extends Pick<AriaAttributes,
    * rooms). The legacy path passes nothing and behaves exactly as before.
    * Fixed per mount: the host remounts for a new binding.
    */
-  collaboration?: { doc: Y.Doc; field: string }
+  collaboration?: { doc: Y.Doc; field: string; awareness?: Awareness }
   readonly?: boolean
   /** Overrides the default editable state unless readonly is true. */
   editable?: boolean
@@ -93,6 +96,10 @@ export interface DocumentEditorProps extends Pick<AriaAttributes,
   theme?: DocumentEditorTheme
   /** Transient empty-block hint. It is never written to canonical document JSON. */
   placeholder?: string
+  /** Optional inline ghost-text autocomplete configuration. */
+  autocomplete?: NoteAutocompleteOptions | null
+  /** Optional local WASM spelling & grammar checker configuration. */
+  spellcheck?: NoteSpellcheckOptions | null
   id?: string
   role?: string
   className?: string
@@ -166,10 +173,18 @@ export const DocumentEditor = forwardRef<DocumentEditorRef, DocumentEditorProps>
   const noteParams = useNoteParams()
   const noteParamsRef = useRef(noteParams)
   noteParamsRef.current = noteParams
+  const autocompleteRef = useRef<NoteAutocompleteOptions | null>(props.autocomplete ?? null)
+  autocompleteRef.current = props.autocomplete ?? null
+  const spellcheckRef = useRef<NoteSpellcheckOptions | null>(props.spellcheck ?? null)
+  spellcheckRef.current = props.spellcheck ?? null
   const extensionsRef = useRef(createIncantlyDocumentExtensions({
     placeholder: () => placeholderRef.current,
-    collaboration: props.collaboration ? { document: props.collaboration.doc, field: props.collaboration.field } : undefined,
+    collaboration: props.collaboration
+      ? { document: props.collaboration.doc, field: props.collaboration.field, awareness: props.collaboration.awareness }
+      : undefined,
     liveChips: { store: () => noteParamsRef.current },
+    autocomplete: () => autocompleteRef.current,
+    spellcheck: () => spellcheckRef.current,
   }))
 
   const editable = props.readonly === true ? false : props.editable ?? true

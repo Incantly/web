@@ -15,9 +15,9 @@ export function NewSpaceFolder({ onAdd, appearDelay = 0 }: { onAdd: () => void; 
   return <GlassFolder label="New Space" meta="A course, topic or project" art="none" sheets={[]} action="add" onAdd={onAdd} addLabel="New Space" labelPlacement="top-left" appearDelay={appearDelay} />
 }
 
-/** The glossy black + key that makes a new Space. */
+/** The glossy brand-blue + key that makes a new Space. */
 export function NewSpaceKey({ onClick, label = 'New Space' }: { onClick: () => void; label?: string }) {
-  return <button type="button" onClick={onClick} aria-label={label} title={label} className="gloss-btn gloss-btn--ink gloss-key">
+  return <button type="button" onClick={onClick} aria-label={label} title={label} className="gloss-btn gloss-btn--fill gloss-key bg-button text-inverse hover:bg-button-hover">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15" /></svg>
   </button>
 }

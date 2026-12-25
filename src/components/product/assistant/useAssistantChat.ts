@@ -8,7 +8,7 @@ import { ApiError, apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { poll } from '../../../lib/api/poll'
 import { createdArtifacts } from './studyCardModel'
-import { activitySteps, clarifyKey, eventLabel, failureMessage, isNoteAssist, isWebSearchFinished, touchesApprovals, touchesClarification, type ActivityStep, type AssistantTurn, type ScopeChoice, type Turn } from './aiModel'
+import { activitySteps, clarifyKey, eventLabel, failureMessage, isNoteAssist, isWebSearchFinished, touchesApprovals, type ActivityStep, type AssistantTurn, type ScopeChoice, type Turn } from './aiModel'
 import { loadThreadTurns, saveThreadTurns } from './chatThreads'
 
 function errorCopy(error: unknown) {
@@ -83,10 +83,10 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
       return scope?.kind === 'NOTE' ? scope.noteId : undefined
     }
     try {
-      // A resumed job may already be waiting: its APPROVAL_REQUESTED event is behind the cursor.
+      // A resumed job may already be waiting: only fetch clarification if a choice card was open.
       if (after >= 0) {
         await readApprovals()
-        await readClarification()
+        if (resumed?.clarification) await readClarification()
       }
       const take = (events: AiJobEvent[], next = cursor) => {
         cursor = Math.max(next, ...events.map((event) => event.seq))
@@ -95,10 +95,25 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
         const label = events.map(eventLabel).filter(Boolean).at(-1)
         // An answered or expired choice leaves no card: the run continues or ends from here.
         const settled = events.some((event) => event.type === 'CLARIFIED' || event.type === 'CLARIFICATION_EXPIRED')
+        const requestedClarification = !settled && events.some((event) => event.type === 'CLARIFICATION_REQUESTED')
         update(turnId, { after: cursor, steps, ...(artifacts ? { artifacts } : {}), ...(label ? { progress: label } : {}), ...(settled ? { clarification: undefined, clarifying: undefined } : {}) })
         if (events.some(touchesApprovals)) void readApprovals()
-        if (events.some(touchesClarification)) void readClarification()
+        if (requestedClarification) void readClarification()
         if (events.some(isWebSearchFinished)) void readWebSources()
+        // Signal live figure rendering animation & refresh inline note previews immediately when tools run
+        const scopeNoteId = requestNoteId()
+        for (const ev of events) {
+          const tool = typeof ev.data?.tool === 'string' ? ev.data.tool : ''
+          const figId = typeof ev.data?.figureId === 'string' ? ev.data.figureId : undefined
+          if (ev.type === 'TOOL_STARTED' && (tool === 'draw_figure' || tool.includes('figure'))) {
+            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: true } }))
+          } else if (ev.type === 'TOOL_FINISHED' && (tool === 'draw_figure' || tool.includes('figure'))) {
+            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: false } }))
+            if (scopeNoteId) void client.invalidateQueries({ queryKey: noteProposalsKey(userId, scopeNoteId) })
+          } else if (ev.type === 'TOOL_FINISHED' && tool === 'propose_note_edits' && scopeNoteId) {
+            void client.invalidateQueries({ queryKey: noteProposalsKey(userId, scopeNoteId) })
+          }
+        }
       }
       // Live over the stream; if it can't be used or closes early, poll on from the last event seen.
       const streamed = await streamJobEvents(jobId, cursor, (event) => take([event]), signal)

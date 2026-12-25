@@ -14,6 +14,22 @@ import { AppIcon, type IconName } from '../AppIcon'
 import { MascotHeadGlyph } from './AssistantMascotButton'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { notesApi } from '../../../lib/api/notes'
+import { autocompleteApi } from '../../../lib/api/autocomplete'
+import { readAutocompleteEnabled, subscribeAutocompletePref } from '../../../lib/document-editor/autocompletePref'
+import type { NoteAutocompleteOptions } from '../../../lib/document-editor/autocompleteExtension'
+import {
+  addSpellcheckDictionaryWord,
+  readSpellcheckDictionary,
+  readSpellcheckEnabled,
+  subscribeSpellcheckDictionary,
+  subscribeSpellcheckPref,
+} from '../../../lib/document-editor/spellcheckPref'
+import {
+  triggerSpellcheckRecheck,
+  type ActiveSpellcheckPopover,
+  type NoteSpellcheckOptions,
+} from '../../../lib/document-editor/spellcheckExtension'
+import { SpellcheckPopover } from '../../../lib/document-editor/components/SpellcheckPopover'
 import { loadDocument } from '../../../lib/notes/documentGate'
 import type { SyncState } from '../../../lib/notes/noteSync'
 import type { NoteSession } from './useNoteSession'
@@ -52,6 +68,7 @@ import { useNoteSession } from './useNoteSession'
 import { libraryFollowUp, useServerAssetHost } from './useAssets'
 import { SaveStatusIndicator, TopBarLeading, TopBarTrailing } from './WorkspaceChrome'
 import { LiveCollabNotice, LivePresence } from './LivePresence'
+import { NoteMarginComments, type PendingCommentAnchor } from './NoteMarginComments'
 import { CommentsPanel } from './CommentsPanel'
 import { NoteContextPanel } from './NoteContextPanel'
 import { NoteSourcesSection } from './NoteSourcesSection'
@@ -87,8 +104,14 @@ const liveSaveIcon: Record<LiveSaveStatus, IconName> = { connecting: 'clock', sa
  * Live notes: Saving… · Saved · Reconnecting… · Offline – changes will sync, from the Liveblocks
  * sync status. Never a conflict. It subscribes itself, so sync traffic re-renders only this.
  */
-function LiveSaveIndicator({ bound }: { bound: boolean }) {
-  const status = useLiveSaveStatus(bound)
+function LiveSaveIndicator({ bound, phase }: { bound: boolean; phase: string }) {
+  const { connection } = useLiveCollab()
+  const fallback = useLiveSaveStatus(bound)
+  const status: LiveSaveStatus =
+    connection === 'reconnecting' ? 'reconnecting'
+    : connection === 'connecting' || phase === 'connecting' || phase === 'loading' || phase === 'seeding' ? 'connecting'
+    : connection === 'live' && bound ? 'saved'
+    : fallback
   const label = LIVE_SAVE_COPY[status]
   return <SaveStatusIndicator label={label} icon={liveSaveIcon[status]} />
 }
@@ -336,6 +359,8 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   const onBack = () => navigate('notes')
   const [contextOpen, setContextOpen] = useState(false)
   const [commentsOpen, setCommentsOpen] = useState(false)
+  const [pendingCommentAnchor, setPendingCommentAnchor] = useState<PendingCommentAnchor | null>(null)
+  const editorSurfaceRef = useRef<HTMLDivElement>(null)
   const [pageSetupOpen, setPageSetupOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const editorRef = useRef<Editor | null>(null)
@@ -385,6 +410,81 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
     if (liveTitle && listedTitle != null && liveTitle !== listedTitle) cache.upsert({ id: noteId, title: liveTitle })
   }, [liveTitle, listedTitle, cache, noteId])
 
+  const [autocompleteEnabled, setAutocompleteEnabled] = useState<boolean>(() => readAutocompleteEnabled(user.id))
+  useEffect(() => {
+    setAutocompleteEnabled(readAutocompleteEnabled(user.id))
+    return subscribeAutocompletePref(user.id, setAutocompleteEnabled)
+  }, [user.id])
+  const autocompleteEnabledRef = useRef(autocompleteEnabled)
+  autocompleteEnabledRef.current = autocompleteEnabled
+  const editableRef = useRef(editable)
+  editableRef.current = editable
+  const shownTitleRef = useRef(shownTitle)
+  shownTitleRef.current = shownTitle
+  const autocompleteConfig = useRef<NoteAutocompleteOptions | null>(null)
+  autocompleteConfig.current = {
+    enabled: () => autocompleteEnabledRef.current && editableRef.current && navigator.onLine !== false,
+    noteTitle: () => shownTitleRef.current,
+    fetchCompletion: (params, signal) => autocompleteApi.complete(noteId, params, signal),
+  }
+
+  const [spellcheckEnabled, setSpellcheckEnabled] = useState<boolean>(() => readSpellcheckEnabled(user.id))
+  const [dictionaryWords, setDictionaryWords] = useState<string[]>(() => readSpellcheckDictionary(user.id))
+  const [sessionIgnoredWords, setSessionIgnoredWords] = useState<string[]>([])
+  const [activeSpellcheck, setActiveSpellcheck] = useState<ActiveSpellcheckPopover | null>(null)
+
+  useEffect(() => {
+    setSpellcheckEnabled(readSpellcheckEnabled(user.id))
+    return subscribeSpellcheckPref(user.id, setSpellcheckEnabled)
+  }, [user.id])
+
+  useEffect(() => {
+    setDictionaryWords(readSpellcheckDictionary(user.id))
+    return subscribeSpellcheckDictionary(user.id, setDictionaryWords)
+  }, [user.id])
+
+  // Clear session-ignored words & popover when switching notes.
+  useEffect(() => {
+    setSessionIgnoredWords([])
+    setActiveSpellcheck(null)
+  }, [noteId])
+
+  const spellcheckEnabledRef = useRef(spellcheckEnabled)
+  spellcheckEnabledRef.current = spellcheckEnabled
+  const ignoredWordsSetRef = useRef<Set<string>>(new Set())
+  ignoredWordsSetRef.current = new Set([
+    ...dictionaryWords.map((w) => w.trim().toLowerCase()),
+    ...sessionIgnoredWords.map((w) => w.trim().toLowerCase()),
+  ])
+
+  const spellcheckConfig = useRef<NoteSpellcheckOptions | null>(null)
+  spellcheckConfig.current = {
+    enabled: () => spellcheckEnabledRef.current && editableRef.current,
+    ignoredWords: () => ignoredWordsSetRef.current,
+    onSelectIssue: setActiveSpellcheck,
+  }
+
+  // Re-lint & toggle native browser spellcheck attribute whenever settings/dictionary change.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    editor.view.dom.setAttribute('spellcheck', spellcheckEnabled ? 'false' : 'true')
+    if (!spellcheckEnabled) setActiveSpellcheck(null)
+    triggerSpellcheckRecheck(editor)
+  }, [editor, spellcheckEnabled, dictionaryWords, sessionIgnoredWords])
+
+  const handleIgnoreWord = useCallback((word: string) => {
+    const clean = word.trim()
+    if (!clean) return
+    setSessionIgnoredWords((prev) =>
+      prev.some((w) => w.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean],
+    )
+  }, [])
+
+  const handleAddDictionaryWord = useCallback((word: string) => {
+    const next = addSpellcheckDictionaryWord(user.id, word)
+    setDictionaryWords(next)
+  }, [user.id])
+
   return <>
     <TopBar>
       <TopBarLeading />
@@ -396,9 +496,10 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
         <LivePresence />
         {session.phase === 'ready' || session.phase === 'cached'
           ? session.live
-            ? <LiveSaveIndicator bound={liveNote.bound} />
+            ? <LiveSaveIndicator bound={liveNote.bound} phase={liveNote.phase} />
             : <SyncIndicator state={session.sync} cached={session.phase === 'cached'} onResolve={() => setDialog('conflict')} />
           : null}
+        <TopBarTrailing />
         <ActionMenu label="Note actions" items={[
           { label: 'Find in note', icon: 'search', hint: '⌘F', onSelect: () => setFindOpen(true), disabled: !session.document },
           { label: 'Note context', icon: 'link', onSelect: () => setContextOpen(true) },
@@ -414,7 +515,6 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
           { label: noteMuted(noteId) ? 'Unmute email for this note' : 'Mute email for this note', icon: 'bell', onSelect: () => toggleNoteMute(noteId), disabled: muting || prefsLoading },
           { label: sharedGrant ? 'Remove shared note' : 'Delete note', icon: 'trash', destructive: true, onSelect: () => setDialog('delete') },
         ]} />
-        <TopBarTrailing />
       </div>
     </TopBar>
 
@@ -429,9 +529,6 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
       {selectionToChat.error ? <p role="status" className="mx-auto mt-2 flex w-fit items-center gap-1 rounded-full bg-surface pl-3 text-xs text-muted">{selectionToChat.error}<button type="button" onClick={selectionToChat.dismissError} aria-label="Dismiss" className="grid size-8 place-items-center rounded-full hover:text-foreground"><AppIcon name="close" className="size-3.5" /></button></p> : null}
       <LiveCollabNotice />
       {session.repaired ? <p role="status" className="mx-auto mt-2 w-fit rounded-full bg-surface px-3 py-1 text-xs text-muted">Some content in this note was repaired when it opened.</p> : null}
-      {session.live && session.phase === 'ready' && (liveNote.phase === 'connecting' || liveNote.phase === 'loading' || liveNote.phase === 'seeding')
-        ? <p role="status" className="mx-auto mt-2 w-fit rounded-full bg-surface px-3 py-1 text-xs text-muted">Loading note…</p>
-        : null}
       {session.live && liveNote.notice
         ? <p role="status" className="mx-auto mt-2 flex w-fit max-w-full items-center gap-1 rounded-2xl bg-surface pl-3 text-xs text-muted">
           <span className="min-w-0 break-words">{liveNote.notice}</span>
@@ -439,20 +536,70 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
         </p>
         : null}
       {/* No full-height stretch: the top bar shares this scroll box, so an empty note would scroll by its height. */}
-      <div>
+      <div ref={editorSurfaceRef} className="relative">
           {/* Live: one editor per room binding, never remounted on connection changes; until the
               room has loaded it shows the checkpoint read-only. Legacy: as before. While a shared
               note's next editor mounts, the previous read-only one keeps its place (same key). */}
           <div className={handoff.outgoing ? 'relative' : undefined}>
           {handoff.outgoing ? <DocumentEditor key={handoff.outgoing.key} initialDocument={handoff.outgoing.document} readonly ui="none" aria-label={`Edit ${shownTitle}`} className="pointer-events-none" /> : null}
           <DocumentEditor key={editorKey} initialDocument={session.document} collaboration={liveNote.binding ?? undefined} readonly={!editable} ui="none" aria-label={`Edit ${shownTitle}`} placeholder="Start writing, or type “/” to see commands…"
+            autocomplete={autocompleteConfig.current}
+            spellcheck={spellcheckConfig.current}
             className={handoff.hideIncoming ? 'invisible absolute inset-x-0 top-0' : undefined}
             onReady={(ready) => { editorRef.current = ready; setEditor(ready); setEditorReady((value) => value + 1); handoff.onReady(editorKey); if (liveNote.binding) liveNote.onEditorReady(ready) }}
             onChange={(document, event) => { if (!session.live) session.record({ mode: event.mode, operations: event.operations, document }) }}>
-            <DocumentBubbleToolbar leading={(current) => <DocumentToolbarAction label="Add to chat" onRun={() => void selectionToChat.addToChat(current)}><MascotHeadGlyph className="size-5" /></DocumentToolbarAction>} /><DocumentSlashMenu items={incantlySlashMenuItems} /><TableHandle /><TableSelectionOverlay showResizeHandles cellMenu={WorkspaceTableCellMenu} /><TableExtendRowColumnButtons /><DocumentFileUploads afterUpload={libraryFollowUp} /><DocumentFindBar open={findOpen} onOpenChange={setFindOpen} showToggle={false} />
+            <DocumentBubbleToolbar leading={(current) => <>
+              <DocumentToolbarAction label="Add to chat" onRun={() => void selectionToChat.addToChat(current)}><MascotHeadGlyph className="size-5" /></DocumentToolbarAction>
+              {shared ? (
+                <DocumentToolbarAction
+                  label="Comment"
+                  onRun={() => {
+                    const { from, to } = current.state.selection
+                    const quote = current.state.doc.textBetween(from, to, ' ').trim().slice(0, 160)
+                    let blockId: string | null = null
+                    const resolved = current.state.selection.$from
+                    for (let depth = resolved.depth; depth >= 1; depth -= 1) {
+                      const candidate = resolved.node(depth).attrs?.id
+                      if (typeof candidate === 'string' && candidate.trim()) {
+                        blockId = candidate
+                        break
+                      }
+                    }
+                    if (!blockId) {
+                      const domNode = current.view.domAtPos(from).node
+                      const el = domNode instanceof HTMLElement ? domNode : domNode.parentElement
+                      blockId = el?.closest<HTMLElement>('[data-node-id]')?.getAttribute('data-node-id') ?? null
+                    }
+                    if (blockId) {
+                      setPendingCommentAnchor({ blockId, quote: quote || undefined })
+                    } else {
+                      setCommentsOpen(true)
+                    }
+                  }}
+                >
+                  <AppIcon name="comment" className="size-4" />
+                </DocumentToolbarAction>
+              ) : null}
+            </>} /><DocumentSlashMenu items={incantlySlashMenuItems} /><TableHandle /><TableSelectionOverlay showResizeHandles cellMenu={WorkspaceTableCellMenu} /><TableExtendRowColumnButtons /><DocumentFileUploads afterUpload={libraryFollowUp} /><DocumentFindBar open={findOpen} onOpenChange={setFindOpen} showToggle={false} />
           </DocumentEditor>
           </div>
+          {shared ? (
+            <NoteMarginComments
+              noteId={noteId}
+              containerRef={editorSurfaceRef}
+              pendingAnchor={pendingCommentAnchor}
+              onRequestComment={setPendingCommentAnchor}
+              onClearPending={() => setPendingCommentAnchor(null)}
+            />
+          ) : null}
           <NoteSuggestionsBar review={review} />
+          <SpellcheckPopover
+            editor={editor}
+            active={activeSpellcheck}
+            onClose={() => setActiveSpellcheck(null)}
+            onIgnore={handleIgnoreWord}
+            onAddToDictionary={handleAddDictionaryWord}
+          />
       </div>
     </> : null}
 

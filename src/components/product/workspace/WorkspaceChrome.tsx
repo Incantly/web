@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
 import { ThinkingStatus } from '../assistant/ThinkingStates'
-import { InboxPopover } from '../InboxPopover'
 import { useAssistant } from '@/hooks/use-assistant'
 import { useBilling } from '@/hooks/use-billing'
 import { useImports } from '@/hooks/use-imports'
@@ -139,14 +138,12 @@ export function TopBarLeading() {
   </>
 }
 
-/** Chat (on a note), mascot customizer (on Home), notifications and inbox at the end of the top bar. */
+/** Chat (on a note), mascot customizer (on Home), and notifications at the end of the top bar. */
 export function TopBarTrailing() {
-  const { toggleAssistant, inbox } = useWorkspaceUI()
+  const { toggleAssistant } = useWorkspaceUI()
   const { available, open } = useAssistant()
-  const { view } = useNavigation()
-  const { createNote } = useNotes()
   const [customizerOpen, setCustomizerOpen] = useState(false)
-  const showCustomizer = !available && view === 'home'
+  const showCustomizer = !available
   return <>
     {available ? <AssistantMascotButton open={open} onClick={toggleAssistant} /> : null}
     {showCustomizer ? (
@@ -163,7 +160,6 @@ export function TopBarTrailing() {
       </>
     ) : null}
     <NotificationsBell />
-    <InboxPopover items={inbox.items} createFrom={(item) => { createNote({ title: item.title }); inbox.dismiss(item.id) }} dismiss={inbox.dismiss} />
   </>
 }
 

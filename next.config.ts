@@ -13,6 +13,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Harper's 20 MB WASM binary exceeds Chrome's incognito/in-memory HTTP cache
+        // entry cap (~10-16 MB), causing net::ERR_CACHE_WRITE_FAILURE and aborting
+        // WebAssembly.compileStreaming. Bypassing the HTTP cache avoids the abort.
+        source: '/wasm/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+      {
         source: '/:path*',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -34,7 +43,7 @@ const nextConfig: NextConfig = {
               "style-src 'self' 'unsafe-inline' https:",
               "img-src 'self' data: blob: https:",
               "font-src 'self' data: https:",
-              `connect-src 'self' https: wss:${isDev ? ' http://localhost:9000' : ''}`,
+              `connect-src 'self' https: wss:${isDev ? ' http://localhost:9000 ws://127.0.0.1:8787 ws://localhost:8787' : ''}`,
               `media-src 'self' blob: https:${isDev ? ' http://localhost:9000' : ''}`,
               `frame-src 'self' blob: https:${isDev ? ' http://localhost:9000' : ''}`,
               "worker-src 'self' blob:",

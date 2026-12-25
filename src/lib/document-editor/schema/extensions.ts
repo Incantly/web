@@ -6,6 +6,8 @@ import { addRowAfter, selectedRect } from '@tiptap/pm/tables'
 import StarterKit from '@tiptap/starter-kit'
 import { Collaboration } from '@tiptap/extension-collaboration'
 import type * as Y from 'yjs'
+import type { Awareness } from 'y-protocols/awareness'
+import { yCursorPlugin } from '@tiptap/y-tiptap'
 import FileHandler from '@tiptap/extension-file-handler'
 import Underline from '@tiptap/extension-underline'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -18,6 +20,8 @@ import { RemotePresence } from '../remotePresence'
 import { WebPagination, type WebPaginationOptions } from '../paginationExtension'
 import { DocumentClipboard, type DocumentClipboardOptions } from '../clipboardExtension'
 import { IncantlyLiveChips, type LiveChipsOptions } from '../liveChipsExtension'
+import { IncantlyAutocomplete, type NoteAutocompleteOptions } from '../autocompleteExtension'
+import { IncantlySpellcheck, type NoteSpellcheckOptions } from '../spellcheckExtension'
 import { TableHandleExtension } from '@/components/tiptap-node/table-node/extensions/table-handle'
 
 const restrictedStarterKit = StarterKit.configure({
@@ -141,12 +145,45 @@ export interface IncantlyDocumentExtensionOptions {
   pagination?: false | WebPaginationOptions
   clipboard?: false | DocumentClipboardOptions
   liveChips?: false | LiveChipsOptions
+  autocomplete?: () => NoteAutocompleteOptions | null
+  spellcheck?: () => NoteSpellcheckOptions | null
   /**
    * Yjs realtime (migration Phase 1): binds the editor to the note's Yjs doc.
    * Absent on the legacy path. Stable Incantly node IDs round-trip as Yjs
    * attributes, so the fold back to canonical JSON is exact.
    */
-  collaboration?: { document: Y.Doc; field?: string }
+  collaboration?: { document: Y.Doc; field?: string; awareness?: Awareness }
+}
+
+function createYjsCursorExtension(awareness: Awareness) {
+  return Extension.create({
+    name: 'yjsCollaborationCursor',
+    addProseMirrorPlugins() {
+      return [
+        yCursorPlugin(awareness, {
+          cursorBuilder: (user: { name?: string; color?: string }) => {
+            const cursor = document.createElement('span')
+            cursor.className = 'ProseMirror-yjs-cursor'
+            const color = user?.color || '#2b62d9'
+            cursor.style.borderColor = color
+            const label = document.createElement('div')
+            label.className = 'ProseMirror-yjs-cursor-label'
+            label.style.backgroundColor = color
+            label.textContent = user?.name || 'Collaborator'
+            cursor.appendChild(label)
+            return cursor
+          },
+          selectionBuilder: (user: { color?: string }) => {
+            const color = user?.color || '#2b62d9'
+            return {
+              style: `background-color: ${color}2e;`,
+              class: 'ProseMirror-yjs-selection',
+            }
+          },
+        }),
+      ]
+    },
+  })
 }
 
 export function createIncantlyDocumentExtensions(
@@ -171,7 +208,12 @@ export function createIncantlyDocumentExtensions(
     // Realtime convergence for `yjs`-flagged notes only; legacy editors never
     // see this extension. y-prosemirror awareness stays off: the custom
     // selection-presence caret is unchanged by the migration.
-    ...(collaboration ? [Collaboration.configure({ document: collaboration.document, field: collaboration.field ?? 'default' })] : []),
+    ...(collaboration
+      ? [
+          Collaboration.configure({ document: collaboration.document, field: collaboration.field ?? 'default' }),
+          ...(collaboration.awareness ? [createYjsCursorExtension(collaboration.awareness)] : []),
+        ]
+      : []),
     // Word-style text alignment (left/center/right only — justify is
     // deliberately unconfigured so no command, shortcut, or paste can set it).
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right'] }),
@@ -184,6 +226,8 @@ export function createIncantlyDocumentExtensions(
     ...(options.pagination === false ? [] : [WebPagination.configure(options.pagination ?? {})]),
     ...(options.clipboard === false ? [] : [DocumentClipboard.configure(options.clipboard ?? {})]),
     ...(options.liveChips === false ? [] : [IncantlyLiveChips.configure(options.liveChips ?? {})]),
+    ...(options.autocomplete ? [IncantlyAutocomplete.configure({ config: options.autocomplete })] : []),
+    ...(options.spellcheck ? [IncantlySpellcheck.configure({ config: options.spellcheck })] : []),
   ]
 }
 

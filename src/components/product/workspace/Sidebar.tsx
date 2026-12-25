@@ -82,7 +82,7 @@ function NewMenu({ collapsed, onSelect }: { collapsed: boolean; onSelect: (actio
   ]
   return <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }} onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false) } }}>
     <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} aria-haspopup="menu" title={collapsed ? 'New' : undefined}
-      className={`${railButton} ${collapsed ? 'w-10' : 'w-full'} border border-default bg-raised !px-[0.6875rem] font-medium text-foreground hover:border-strong`}>
+      className={`${railButton} ${collapsed ? 'w-10' : 'w-full'} gloss-btn gloss-btn--fill bg-button !px-[0.6875rem] font-medium text-inverse hover:bg-button-hover hover:text-inverse`}>
       {/* 1px less padding than other rows makes up for the border, so the + sits in the icon column. */}
       <AppIcon name="plus" className="size-[1.125rem] shrink-0" />
       <Label collapsed={collapsed}>New</Label>
@@ -129,8 +129,6 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       <RailItem icon="search" label="Search" collapsed={collapsed} active={false} onClick={onOpenSearch}><span className={`hidden shrink-0 rounded bg-canvas px-1.5 py-0.5 text-[0.65rem] text-subtle sm:block ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>⌘ K</span></RailItem>
       <RailItem icon="home" label="Home" collapsed={collapsed} active={view === 'home'} onClick={() => navigate('home')} />
       <RailItem icon="document" label="All notes" collapsed={collapsed} active={view === 'notes'} onClick={() => navigate('notes')}>{notes.length ? <span className={`shrink-0 text-xs text-subtle ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>{notes.length}</span> : null}</RailItem>
-      <RailItem icon="share" label="Shared with me" collapsed={collapsed} active={view === 'shared'} onClick={() => navigate('shared')} />
-      <RailItem icon="inbox" label="Invitations" collapsed={collapsed} active={view === 'invitations'} onClick={() => navigate('invitations')} />
     </nav>
 
     <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'}>
