@@ -1,7 +1,9 @@
 'use client'
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
+import { renderMermaidSvg } from '../MermaidDiagram'
+import { WORKSPACE_THEME_EVENT } from '@/lib/workspaceTheme'
 import { CONTROLS, useFigureThumbnails } from '@/hooks/use-figure-thumbnail'
 import { useNotePreview } from '@/hooks/use-note-preview'
 import type { NoteIntentProps } from '@/hooks/use-note-prefetch'
@@ -35,6 +37,44 @@ function blocksOf(lines: PreviewLine[]): Block[] {
   return blocks
 }
 
+const mermaidThumbCache = new Map<string, string>()
+
+function MermaidThumb({ code }: { code: string }) {
+  const [themeKey, setThemeKey] = useState(() => (typeof document !== 'undefined' ? document.documentElement.dataset.workspaceTheme ?? 'light' : 'light'))
+  const cacheKey = `${themeKey}:${code}`
+  const [svg, setSvg] = useState<string | null>(() => mermaidThumbCache.get(cacheKey) ?? null)
+
+  useEffect(() => {
+    const onTheme = () => setThemeKey(document.documentElement.dataset.workspaceTheme ?? 'light')
+    window.addEventListener(WORKSPACE_THEME_EVENT, onTheme)
+    return () => window.removeEventListener(WORKSPACE_THEME_EVENT, onTheme)
+  }, [])
+
+  useEffect(() => {
+    const cached = mermaidThumbCache.get(cacheKey)
+    if (cached) {
+      setSvg(cached)
+      return
+    }
+    let cancelled = false
+    void renderMermaidSvg(code).then((rendered) => {
+      if (cancelled || !rendered) return
+      mermaidThumbCache.set(cacheKey, rendered)
+      setSvg(rendered)
+    })
+    return () => { cancelled = true }
+  }, [code, cacheKey])
+
+  if (!svg) return <span className="my-1.5 block aspect-[8/5] w-full animate-pulse bg-foreground/[0.05]" />
+  return (
+    <span
+      data-mermaid-thumb="true"
+      className="my-1.5 block w-full overflow-hidden border border-default/60 bg-canvas/80 p-1.5 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-h-24 [&_svg]:max-w-full"
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  )
+}
+
 function FigureThumb({ src, loading }: { src: string | null | undefined; loading: boolean }) {
   // A local SVG data URL drawn in the page: nothing for the image optimizer to fetch.
   // eslint-disable-next-line @next/next/no-img-element
@@ -56,6 +96,7 @@ function Page({ lines, loading, thumbs, thumbsLoading }: { lines: PreviewLine[];
         </span>
       }
       const { line } = block
+      if (line.kind === 'mermaid') return <MermaidThumb key={index} code={line.text} />
       return line.kind === 'heading'
         ? <span key={index} className="block truncate pt-0.5 font-display text-[0.95rem] leading-tight text-foreground">{line.text}</span>
         : <span key={index} className="block truncate text-[0.6rem] leading-[0.95rem] text-muted">{line.kind === 'item' ? '• ' : ''}{line.text}</span>
