@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { proposalsApi } from '@/lib/api/proposals'
 import katex from 'katex'
 import type { AiCommand, AnswerCitation, GroundedAnswer, PendingApproval, RunClarifyOption } from '../../../lib/api/ai'
 import { useCurrentUser } from '../SessionGate'
@@ -893,6 +895,46 @@ function SuggestionsLink({ noteId, proposalIds, lookup }: { noteId: string; prop
   </div>
 }
 
+function AddToNoteButton({ noteId, markdown }: { noteId: string; markdown: string }) {
+  const client = useQueryClient()
+  const [state, setState] = useState<'idle' | 'saving' | 'added' | 'error'>('idle')
+
+  async function add() {
+    if (state === 'saving' || state === 'added') return
+    setState('saving')
+    try {
+      const firstLine = markdown.split('\n').find((l) => l.trim().length > 0)?.replace(/^#+\s*/, '').trim() ?? ''
+      const summary = firstLine ? `Add: ${firstLine.slice(0, 60)}` : 'Add suggested notes'
+      await proposalsApi.create(noteId, { markdown, summary })
+      void client.invalidateQueries({ queryKey: ['note-proposals'] })
+      setState('added')
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void add()}
+      disabled={state === 'saving' || state === 'added'}
+      title={state === 'added' ? 'Opened as an Accept / Decline suggestion in your note' : 'Propose adding this to your note (Accept / Decline)'}
+      className={`ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+        state === 'added'
+          ? 'border-accent/30 bg-accent/10 text-accent'
+          : state === 'error'
+            ? 'border-danger/40 bg-danger-surface text-danger hover:bg-danger-surface/80'
+            : 'border-default bg-surface text-foreground hover:bg-raised'
+      }`}
+    >
+      <AppIcon name={state === 'added' ? 'check' : 'plus'} className="size-3.5" />
+      <span>
+        {state === 'saving' ? 'Adding…' : state === 'added' ? 'Suggested in note' : state === 'error' ? 'Retry add' : 'Add to note'}
+      </span>
+    </button>
+  )
+}
+
 function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: AssistantTurn; result: CitedResult; lookup: Lookup; onRetry: () => void; onRevealed: () => void }) {
   const idPrefix = `answer-${turn.id}`
   const { segments, order } = useMemo(() => segmentAnswer(result?.answer ?? '', new Set(result?.citations.map((item: AnswerCitation) => item.ref))), [result])
@@ -903,10 +945,24 @@ function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: As
   const merged = mergeWebSources(order, result.citations, turn.webSources)
   const items = resolveCitations(merged.order, merged.citations, turn.passages).map((item) => toItem(item, lookup))
   const plain = segments.map((segment) => (segment.kind === 'text' ? segment.text : '')).join('').trim()
+  const noteId = turn.request.scope.scope.noteId ?? null
+  const alreadyProposed = isNoteAssist(turn.job) && turn.job.result.proposalIds.length > 0
+  const canAddToNote = Boolean(noteId) && !alreadyProposed && plain.length > 0
   return <div className="space-y-2">
     {result.sufficiency === 'PARTIAL' ? <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs text-muted"><AppIcon name="alert" className="size-3.5" />Only partly covered by your material</p> : null}
     {webSearchBusy(turn.steps) ? <Notice>{WEB_BUSY_MESSAGE}</Notice> : null}
-    <StreamingResponse status={chars < total ? 'streaming' : 'complete'} announce={false} copyText={plain} onRetry={onRetry} sources={items} sourceIdPrefix={idPrefix} sourcesOpen={cite.open} onSourcesOpenChange={cite.setOpen} highlightedSourceId={cite.highlightedId}>
+    <StreamingResponse
+      status={chars < total ? 'streaming' : 'complete'}
+      announce={false}
+      copyText={plain}
+      onRetry={onRetry}
+      extraActions={canAddToNote && noteId ? <AddToNoteButton noteId={noteId} markdown={plain} /> : undefined}
+      sources={items}
+      sourceIdPrefix={idPrefix}
+      sourcesOpen={cite.open}
+      onSourcesOpenChange={cite.setOpen}
+      highlightedSourceId={cite.highlightedId}
+    >
       <AnswerText segments={revealSegments(segments, chars)} idPrefix={idPrefix} onCite={cite.cite} />
     </StreamingResponse>
   </div>

@@ -16,12 +16,14 @@ function ResponseAction({ label, onClick, children }: { label: string; onClick: 
   </button>
 }
 
-export function StreamingResponse({ children, status = 'streaming', copyText, onRetry, sources = [], sourcesOpen, onSourcesOpenChange, highlightedSourceId, sourceIdPrefix, announce = true, className = '' }: {
+export function StreamingResponse({ children, status = 'streaming', copyText, onRetry, extraActions, sources = [], sourcesOpen, onSourcesOpenChange, highlightedSourceId, sourceIdPrefix, announce = true, className = '' }: {
   children: ReactNode
   status?: StreamingResponseStatus
   /** Plain-text value copied by the copy action. */
   copyText?: string
   onRetry?: () => void
+  /** Optional extra action buttons (e.g. "+ Add to note") rendered next to Copy / Ask again. */
+  extraActions?: ReactNode
   sources?: CitationItem[]
   sourcesOpen?: boolean
   onSourcesOpenChange?: (open: boolean) => void
@@ -39,7 +41,7 @@ export function StreamingResponse({ children, status = 'streaming', copyText, on
   const timer = useRef<number | undefined>(undefined)
   const open = sourcesOpen ?? internalOpen
   const streaming = status === 'streaming'
-  const showActions = !streaming && (Boolean(copyText) || Boolean(onRetry) || sources.length > 0)
+  const showActions = !streaming && (Boolean(copyText) || Boolean(onRetry) || Boolean(extraActions) || sources.length > 0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
   async function copy() {
@@ -57,6 +59,7 @@ export function StreamingResponse({ children, status = 'streaming', copyText, on
       <div className="flex flex-wrap items-center gap-0.5">
         {copyText ? <ResponseAction label={copied ? 'Copied' : 'Copy response'} onClick={() => void copy()}><AppIcon name={copied ? 'check' : 'copy'} className="size-4" /></ResponseAction> : null}
         {onRetry ? <ResponseAction label="Ask again" onClick={onRetry}><AppIcon name="restore" className="size-4" /></ResponseAction> : null}
+        {extraActions}
         {sources.length ? <button type="button" aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}
           className="ml-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-1.5 text-xs text-muted transition-colors hover:text-foreground">
           <CitationStack citations={sources} />
