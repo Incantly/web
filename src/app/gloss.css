@@ -219,7 +219,7 @@ dialog.gloss-panel::backdrop {
 
 /* Ink (the black key): the folder's dark + button. */
 .gloss-btn--ink {
-  color: var(--ui-folder-glass);
+  color: #ffffff;
   background: radial-gradient(120% 90% at 50% 0%, var(--ui-folder-key-top) 0%, var(--ui-folder-key-mid) 55%, var(--ui-folder-key-low) 100%);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 22%, transparent),
@@ -266,9 +266,9 @@ dialog.gloss-panel::backdrop {
   width: 48px;
   height: 48px;
   border-radius: 14px;
-  color: var(--ui-folder-glass);
+  color: #ffffff;
   background: radial-gradient(120% 90% at 50% 0%, var(--ui-folder-key-top) 0%, var(--ui-folder-key-mid) 55%, var(--ui-folder-key-low) 100%);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ui-folder-glass) 22%, transparent), 0 8px 14px -8px color-mix(in srgb, var(--ui-folder-key-low) 55%, transparent);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 8px 14px -8px color-mix(in srgb, var(--ui-folder-key-low) 55%, transparent);
 }
 .gf-start-plus {
   display: grid;
@@ -276,9 +276,13 @@ dialog.gloss-panel::backdrop {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  color: var(--ui-folder-sheet-ink);
-  background: linear-gradient(180deg, var(--ui-folder-glass) 0%, var(--ui-folder-key-glass) 100%);
-  box-shadow: inset 0 1px 0 var(--ui-folder-glass), 0 0 0 1px color-mix(in srgb, var(--ui-folder-key-low) 12%, transparent);
+  color: #ffffff;
+  background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--ui-button) 78%, white) 0%, var(--ui-button) 55%, var(--ui-button-hover) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 32%),
+    inset 0 -2px 5px color-mix(in srgb, var(--ui-button-hover) 80%, black),
+    0 0 0 1px color-mix(in srgb, var(--ui-button-hover) 80%, black),
+    0 6px 12px -4px color-mix(in srgb, var(--ui-button) 50%, transparent);
   transition: rotate .5s cubic-bezier(.34, 1.36, .5, 1);
 }
 .gf-start:hover .gf-start-plus { rotate: 90deg; }

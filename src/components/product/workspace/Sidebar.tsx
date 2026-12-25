@@ -82,7 +82,7 @@ function NewMenu({ collapsed, onSelect }: { collapsed: boolean; onSelect: (actio
   ]
   return <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }} onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false) } }}>
     <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} aria-haspopup="menu" title={collapsed ? 'New' : undefined}
-      className={`${railButton} ${collapsed ? 'w-10' : 'w-full'} border border-default bg-raised !px-[0.6875rem] font-medium text-foreground hover:border-strong`}>
+      className={`${railButton} ${collapsed ? 'w-10' : 'w-full'} gloss-btn gloss-btn--fill bg-button !px-[0.6875rem] font-medium text-inverse hover:bg-button-hover hover:text-inverse`}>
       {/* 1px less padding than other rows makes up for the border, so the + sits in the icon column. */}
       <AppIcon name="plus" className="size-[1.125rem] shrink-0" />
       <Label collapsed={collapsed}>New</Label>
