@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AppIcon, type IconName } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { SpaceSourceLinkDto } from '../../../lib/api/spaces'
@@ -8,6 +8,7 @@ import type { SourceRecord, SourceStatus, SpaceRecord } from './model'
 import { priorityLabel, priorityPresets, sourceKindMeta } from './model'
 import { PickerDialog, SpaceFormDialog, type SpaceDraft } from './dialogs'
 import { updateSpaceBody, useSpaceActions, useSpaceNotes, useSpaceSources } from './useSpaces'
+import { BulkActionBar, SelectToggleButton, SelectionCheckbox, runBatched, useBulkSelection } from './bulkSelection'
 import { useCurrentUser } from '../SessionGate'
 import { displayName } from '../../../lib/identity'
 import { useLibrary } from '@/hooks/use-library'
@@ -31,8 +32,8 @@ import { boardThumbnailUrl } from '../../../lib/api/boards'
 import { useBoards } from '@/hooks/use-boards'
 import { KIND_ICON, KIND_LABEL, SPACE_NOTE_SORTS, nextSort, shortDate, sortSourceLinks, sortSpaceNotes, type SortDirection, type SpaceNoteSort } from './homeModel'
 
-/** Sources table columns: name, type, use by default, priority, date linked, menu. */
-const SOURCE_COLUMNS = 'grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] md:grid-cols-[minmax(0,1fr)_7rem_9rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_7rem_8rem_9rem_9rem_2.75rem]'
+/** Sources table columns: select, name, type, use by default, priority, date linked, menu. */
+const SOURCE_COLUMNS = 'grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-3 sm:grid-cols-[1.5rem_minmax(0,1fr)_7rem_9rem_2.75rem] md:grid-cols-[1.5rem_minmax(0,1fr)_7rem_9rem_9rem_2.75rem] lg:grid-cols-[1.5rem_minmax(0,1fr)_7rem_8rem_9rem_9rem_2.75rem]'
 
 function nextSourceSort(current: { by: 'name' | 'created'; dir: SortDirection }, by: 'name' | 'created'): { by: 'name' | 'created'; dir: SortDirection } {
   const next = nextSort({ by: current.by === 'created' ? 'created' : 'name', dir: current.dir }, by)
@@ -62,62 +63,164 @@ export function updatedLabel(time: number) {
 }
 
 export function SpacesView() {
+  const userId = useCurrentUser().id
   const { spaces, status: listStatus } = useSpaces()
+  const actions = useSpaceActions(userId)
   const { navigate } = useNavigation()
   const { openDialog } = useWorkspaceUI()
   const onNewSpace = () => openDialog('space')
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
   const listed = spaces.filter((space) => space.status === status)
+
+  const listedIds = useMemo(() => listed.map((space) => space.id), [listed])
+  const selection = useBulkSelection(listedIds)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+
+  const selectedSpaces = useMemo(() => {
+    const picked = new Set(selection.selectedVisibleIds)
+    return listed.filter((space) => picked.has(space.id))
+  }, [listed, selection.selectedVisibleIds])
+
+  const onConfirmBulkDelete = async () => {
+    if (!selectedSpaces.length || bulkBusy) return
+    setBulkBusy(true)
+    setBulkError(null)
+    try {
+      const { failed } = await runBatched(selectedSpaces, (space) =>
+        actions.remove.mutateAsync(space.id),
+      )
+      selection.clear()
+      if (failed.length) {
+        setBulkError(
+          `Could not delete ${failed.length} ${failed.length === 1 ? 'Space' : 'Spaces'}: ${apiErrorMessage(failed[0]!.error)}`,
+        )
+      }
+    } finally {
+      setBulkBusy(false)
+      setConfirmBulkDelete(false)
+    }
+  }
+
   return <PageFrame wide>
     <PageHeading
       title="Spaces"
       subtitle="Each Space gathers the notes and Library sources for one course, topic or project."
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          {listed.length ? (
+            <SelectToggleButton
+              active={selection.active}
+              onToggle={() => (selection.active ? selection.clear() : selection.enter())}
+            />
+          ) : null}
           <ViewModeToggle value={viewMode} onChange={setViewMode} label="Spaces layout" />
           <NewSpaceKey onClick={onNewSpace} />
         </div>
       }
     />
     <div className="mt-8">
-      <Tabs label="Space status" value={status} onChange={setStatus} tabs={[{ id: 'ACTIVE', label: 'Active', count: spaces.filter((s) => s.status === 'ACTIVE').length }, { id: 'ARCHIVED', label: 'Archived', count: spaces.filter((s) => s.status === 'ARCHIVED').length }]} />
+      <Tabs label="Space status" value={status} onChange={(next) => { setStatus(next); selection.clear() }} tabs={[{ id: 'ACTIVE', label: 'Active', count: spaces.filter((s) => s.status === 'ACTIVE').length }, { id: 'ARCHIVED', label: 'Archived', count: spaces.filter((s) => s.status === 'ARCHIVED').length }]} />
     </div>
     <div className="mt-6">
+      <BulkActionBar
+        selection={selection}
+        totalCount={listed.length}
+        deleteLabel="Delete Spaces"
+        busy={bulkBusy}
+        error={bulkError}
+        onClearError={() => setBulkError(null)}
+        onRequestDelete={() => setConfirmBulkDelete(true)}
+      />
       {listStatus.loading ? <ListSkeleton rows={3} label="Loading Spaces" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
         : listed.length ? (
           viewMode === 'list' ? (
-            <ul className="divide-y divide-default/60">
-              {listed.map((space) => (
-                <li key={space.id}>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`space:${space.id}`)}
-                    className="grid min-h-[4.25rem] w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(8rem,1fr)_1.25rem]"
-                  >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <SpaceGlyph icon={space.icon} size="md" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-foreground">{space.name}</span>
-                        {space.description ? <span className="mt-0.5 block truncate text-xs text-muted">{space.description}</span> : null}
-                      </span>
-                    </span>
-                    <span className="hidden truncate text-xs text-muted sm:block">Updated {updatedLabel(space.updatedAt)}</span>
-                    <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div>
+              <div className="hidden grid-cols-[1.5rem_minmax(0,2fr)_minmax(8rem,1fr)_1.25rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid">
+                <SelectionCheckbox
+                  checked={selection.allSelected}
+                  indeterminate={selection.someSelected}
+                  onToggle={() => selection.toggleAll()}
+                  label={selection.allSelected ? 'Deselect all Spaces' : 'Select all Spaces'}
+                  alwaysVisible
+                />
+                <span>Name</span>
+                <span>Updated</span>
+                <span className="sr-only">Open</span>
+              </div>
+              <ul className="divide-y divide-default/60">
+                {listed.map((space) => {
+                  const isChecked = selection.isSelected(space.id)
+                  return (
+                    <li
+                      key={space.id}
+                      className={`group grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-4 rounded-xl px-3 transition-colors ${
+                        isChecked ? 'bg-button/[0.08]' : 'hover:bg-surface/60'
+                      }`}
+                    >
+                      <SelectionCheckbox
+                        checked={isChecked}
+                        alwaysVisible={selection.active}
+                        onToggle={(shiftKey) => selection.toggle(space.id, shiftKey)}
+                        label={`${isChecked ? 'Deselect' : 'Select'} ${space.name}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          if (selection.active) {
+                            selection.toggle(space.id, event.shiftKey)
+                            return
+                          }
+                          navigate(`space:${space.id}`)
+                        }}
+                        className="grid min-h-[4.25rem] w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 py-3 text-left sm:grid-cols-[minmax(0,2fr)_minmax(8rem,1fr)_1.25rem]"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <SpaceGlyph icon={space.icon} size="md" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-foreground">{space.name}</span>
+                            {space.description ? <span className="mt-0.5 block truncate text-xs text-muted">{space.description}</span> : null}
+                          </span>
+                        </span>
+                        <span className="hidden truncate text-xs text-muted sm:block">Updated {updatedLabel(space.updatedAt)}</span>
+                        <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
           ) : (
             <ul className="grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {listed.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={Math.min(index, 5) * 140} /></li>)}
+              {listed.map((space, index) => (
+                <li key={space.id} className="flex w-full min-w-0 justify-center">
+                  <SpaceFolder
+                    space={space}
+                    appearDelay={Math.min(index, 5) * 140}
+                    selected={selection.isSelected(space.id)}
+                    selectionActive={selection.active}
+                    onToggleSelect={(shiftKey) => selection.toggle(space.id, shiftKey)}
+                  />
+                </li>
+              ))}
             </ul>
           )
         ) : status === 'ACTIVE'
         ? <EmptyState icon="space" title="No Spaces yet" body="Create a Space for a course, topic or project, then add notes and Library sources to it." action={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
         : <EmptyState icon="archive" title="No archived Spaces" body="Archived Spaces stay readable and can be restored any time." />}
     </div>
+    <ConfirmDialog
+      open={confirmBulkDelete}
+      onClose={() => { if (!bulkBusy) setConfirmBulkDelete(false) }}
+      destructive
+      confirmLabel={bulkBusy ? 'Deleting…' : 'Delete Spaces'}
+      title={`Delete ${selectedSpaces.length} ${selectedSpaces.length === 1 ? 'Space' : 'Spaces'}?`}
+      body="Notes inside these Spaces become standalone; nothing else is deleted. Linked Library sources stay in your Library."
+      onConfirm={() => { void onConfirmBulkDelete() }}
+    />
   </PageFrame>
 }
 
@@ -126,7 +229,7 @@ export function SpacesView() {
 export function SpaceView({ space }: { space: SpaceRecord }) {
   const currentUser = useCurrentUser()
   const userId = currentUser.id
-  const { notes, createNote } = useNotes()
+  const { notes, createNote, deleteNote } = useNotes()
   const { sources } = useLibrary()
   const { navigate, openNote: onOpenNote, openBoard, openSource, studySpaceId, clearStudy } = useNavigation()
   const { boards, createBoard, updateBoard, trashBoard } = useBoards()
@@ -165,6 +268,70 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const otherNotes = notes.filter((note) => !inSpace.has(note.id))
   const unlinkedSources = sources.filter((source) => source.status !== 'ARCHIVED' && !links.some((link) => link.sourceId === source.id))
 
+  const sortedLinks = useMemo(() => sortSourceLinks(links, sourceSort.by, sourceSort.dir), [links, sourceSort.by, sourceSort.dir])
+  const listedNoteIds = useMemo(() => listedNotes.map((item) => item.id), [listedNotes])
+  const noteSelection = useBulkSelection(listedNoteIds)
+  const [confirmNotesBulk, setConfirmNotesBulk] = useState(false)
+  const [notesBulkBusy, setNotesBulkBusy] = useState(false)
+  const [notesBulkError, setNotesBulkError] = useState<string | null>(null)
+
+  const sortedLinkIds = useMemo(() => sortedLinks.map((link) => link.sourceId), [sortedLinks])
+  const sourceSelection = useBulkSelection(sortedLinkIds)
+  const [confirmSourcesBulk, setConfirmSourcesBulk] = useState(false)
+  const [sourcesBulkBusy, setSourcesBulkBusy] = useState(false)
+  const [sourcesBulkError, setSourcesBulkError] = useState<string | null>(null)
+
+  const selectedSpaceNotes = useMemo(() => {
+    const picked = new Set(noteSelection.selectedVisibleIds)
+    return listedNotes.filter((item) => picked.has(item.id))
+  }, [listedNotes, noteSelection.selectedVisibleIds])
+
+  const selectedSpaceLinks = useMemo(() => {
+    const picked = new Set(sourceSelection.selectedVisibleIds)
+    return sortedLinks.filter((link) => picked.has(link.sourceId))
+  }, [sortedLinks, sourceSelection.selectedVisibleIds])
+
+  const onConfirmNotesBulk = async () => {
+    if (!selectedSpaceNotes.length || notesBulkBusy) return
+    setNotesBulkBusy(true)
+    setNotesBulkError(null)
+    try {
+      const { failed } = await runBatched(selectedSpaceNotes, (item) =>
+        item.board ? trashBoard(item.board.id) : deleteNote(item.id),
+      )
+      noteSelection.clear()
+      void spaceNotes.refetch()
+      if (failed.length) {
+        setNotesBulkError(
+          `Could not move ${failed.length} ${failed.length === 1 ? 'item' : 'items'} to Trash: ${apiErrorMessage(failed[0]!.error)}`,
+        )
+      }
+    } finally {
+      setNotesBulkBusy(false)
+      setConfirmNotesBulk(false)
+    }
+  }
+
+  const onConfirmSourcesBulk = async () => {
+    if (!selectedSpaceLinks.length || sourcesBulkBusy) return
+    setSourcesBulkBusy(true)
+    setSourcesBulkError(null)
+    try {
+      const { failed } = await runBatched(selectedSpaceLinks, (link) =>
+        actions.unlink.mutateAsync({ spaceId: space.id, sourceId: link.sourceId }),
+      )
+      sourceSelection.clear()
+      if (failed.length) {
+        setSourcesBulkError(
+          `Could not unlink ${failed.length} ${failed.length === 1 ? 'source' : 'sources'}: ${apiErrorMessage(failed[0]!.error)}`,
+        )
+      }
+    } finally {
+      setSourcesBulkBusy(false)
+      setConfirmSourcesBulk(false)
+    }
+  }
+
   async function save(draft: SpaceDraft) {
     const body = updateSpaceBody(space, draft)
     if (Object.keys(body).length) await actions.update.mutateAsync({ spaceId: space.id, body })
@@ -200,11 +367,38 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
       </>} />
 
     <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-      <Tabs label="Space contents" value={tab} onChange={setTab} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length + spaceBoards.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} />
-      {tab !== 'study' ? <ViewModeToggle value={viewMode} onChange={setViewMode} label="Space items layout" /> : null}
+      <Tabs label="Space contents" value={tab} onChange={(next) => { setTab(next); noteSelection.clear(); sourceSelection.clear() }} tabs={[{ id: 'notes', label: 'Notes', count: spaceNotes.isPending ? undefined : spaceNotes.notes.length + spaceBoards.length }, { id: 'sources', label: 'Sources', count: spaceSources.isPending ? undefined : links.length }, { id: 'study', label: 'Study', count: study.count ?? undefined }]} />
+      {tab !== 'study' ? (
+        <div className="flex items-center gap-2">
+          {!archived && tab === 'notes' && listedNotes.length ? (
+            <SelectToggleButton
+              active={noteSelection.active}
+              onToggle={() => (noteSelection.active ? noteSelection.clear() : noteSelection.enter())}
+            />
+          ) : null}
+          {!archived && tab === 'sources' && links.length ? (
+            <SelectToggleButton
+              active={sourceSelection.active}
+              onToggle={() => (sourceSelection.active ? sourceSelection.clear() : sourceSelection.enter())}
+            />
+          ) : null}
+          <ViewModeToggle value={viewMode} onChange={setViewMode} label="Space items layout" />
+        </div>
+      ) : null}
     </div>
 
     {tab === 'notes' ? <section className="mt-5" aria-label="Notes in this Space">
+      {!archived ? (
+        <BulkActionBar
+          selection={noteSelection}
+          totalCount={listedNotes.length}
+          deleteLabel="Move to Trash"
+          busy={notesBulkBusy}
+          error={notesBulkError}
+          onClearError={() => setNotesBulkError(null)}
+          onRequestDelete={() => setConfirmNotesBulk(true)}
+        />
+      ) : null}
       {spaceNotes.isPending ? <ListSkeleton rows={3} label="Loading notes" />
         : spaceNotes.isError ? <ErrorState message={apiErrorMessage(spaceNotes.error)} onRetry={() => void spaceNotes.refetch()} />
         : listedNotes.length ? <>
@@ -223,6 +417,9 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
                       art={board.kind === 'notebook' ? 'lines' : 'dots'}
                       picture={board.thumbnailRevision != null ? boardThumbnailUrl(board.id, board.thumbnailRevision) : null}
                       onOpen={() => openBoard(board.id)}
+                      selected={!archived && noteSelection.isSelected(note.id)}
+                      selectionActive={!archived && noteSelection.active}
+                      onToggleSelect={archived ? undefined : (shiftKey) => noteSelection.toggle(note.id, shiftKey)}
                       actions={archived ? null : <ActionMenu label={`Actions for ${note.title}`} items={[
                         { label: 'Remove from Space', icon: 'unlink', onSelect: () => void updateBoard(board.id, { spaceId: null }).catch(() => {}) },
                         { label: 'Move to Trash', icon: 'trash', destructive: true, onSelect: () => void trashBoard(board.id).catch(() => {}) },
@@ -242,6 +439,9 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
                     icon={home ? 'pin' : 'document'}
                     onOpen={() => onOpenNote(note.id, space.id)}
                     intent={noteIntent(note.id)}
+                    selected={!archived && noteSelection.isSelected(note.id)}
+                    selectionActive={!archived && noteSelection.active}
+                    onToggleSelect={archived ? undefined : (shiftKey) => noteSelection.toggle(note.id, shiftKey)}
                     actions={archived ? null : <ActionMenu label={`Actions for ${note.title || 'note'}`} items={[
                       home ? { label: 'Clear home note', icon: 'pin', onSelect: () => actions.clearHome.mutate(space.id) }
                         : { label: 'Set as home note', icon: 'pin', onSelect: () => actions.setHome.mutate({ spaceId: space.id, noteId: note.id }), disabled: noteArchived, hint: noteArchived ? 'Archived' : undefined },
@@ -254,7 +454,16 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
           </ul>
         ) : <>
         {/* Drive-style table: click a column to sort by it, click again to flip the arrow. */}
-        <div role="row" className="grid min-h-12 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 border-b border-default text-sm text-muted sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+        <div role="row" className="grid min-h-12 grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-3 border-b border-default text-sm text-muted sm:grid-cols-[1.5rem_minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[1.5rem_minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
+          {archived ? <span aria-hidden="true" /> : (
+            <SelectionCheckbox
+              checked={noteSelection.allSelected}
+              indeterminate={noteSelection.someSelected}
+              onToggle={() => noteSelection.toggleAll()}
+              label={noteSelection.allSelected ? 'Deselect all notes in Space' : 'Select all notes in Space'}
+              alwaysVisible
+            />
+          )}
           {SPACE_NOTE_SORTS.filter((column) => column.id === 'name').map((column) => <SortHeader key={column.id} label={column.label} active={sort.by === column.id} dir={sort.dir} onClick={() => setSort(nextSort(sort, column.id))} />)}
           <span role="columnheader" className="hidden sm:block">Owner</span>
           <span className="hidden sm:block"><SortHeader label="Last edited" active={sort.by === 'updated'} dir={sort.dir} onClick={() => setSort(nextSort(sort, 'updated'))} /></span>
@@ -263,10 +472,29 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         </div>
         <ul className="divide-y divide-default border-b border-default">
         {listedNotes.map((note) => {
+          const isChecked = !archived && noteSelection.isSelected(note.id)
           if (note.board) {
             const board = note.board
-            return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
-              <button type="button" onClick={() => openBoard(board.id)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+            return <li key={note.id} className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[1.5rem_minmax(0,1fr)_8rem_9rem_9rem_2.75rem] ${isChecked ? 'bg-button/[0.08]' : 'hover:bg-foreground/[0.03]'}`}>
+              {archived ? <span aria-hidden="true" /> : (
+                <SelectionCheckbox
+                  checked={isChecked}
+                  alwaysVisible={noteSelection.active}
+                  onToggle={(shiftKey) => noteSelection.toggle(note.id, shiftKey)}
+                  label={`${isChecked ? 'Deselect' : 'Select'} ${note.title}`}
+                />
+              )}
+              <button
+                type="button"
+                onClick={(event) => {
+                  if (!archived && noteSelection.active) {
+                    noteSelection.toggle(note.id, event.shiftKey)
+                    return
+                  }
+                  openBoard(board.id)
+                }}
+                className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left"
+              >
                 {board.thumbnailRevision != null
                   ? <BoardPicture src={boardThumbnailUrl(board.id, board.thumbnailRevision)} className="block h-8 w-[3.2rem] shrink-0 rounded-md bg-raised object-cover ring-1 ring-foreground/10"
                     fallback={<span className="gf-tile-icon"><AppIcon name={KIND_ICON[board.kind]} className="size-3.5" /></span>} />
@@ -284,8 +512,27 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
           }
           const home = note.id === space.homeNoteId
           const noteArchived = note.status === 'ARCHIVED'
-          return <li key={note.id} className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors hover:bg-foreground/[0.03] sm:grid-cols-[minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[minmax(0,1fr)_8rem_9rem_9rem_2.75rem]">
-            <button type="button" onClick={() => onOpenNote(note.id, space.id)} {...noteIntent(note.id)} className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left">
+          return <li key={note.id} className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,1fr)_7rem_9rem_2.75rem] lg:grid-cols-[1.5rem_minmax(0,1fr)_8rem_9rem_9rem_2.75rem] ${isChecked ? 'bg-button/[0.08]' : 'hover:bg-foreground/[0.03]'}`}>
+            {archived ? <span aria-hidden="true" /> : (
+              <SelectionCheckbox
+                checked={isChecked}
+                alwaysVisible={noteSelection.active}
+                onToggle={(shiftKey) => noteSelection.toggle(note.id, shiftKey)}
+                label={`${isChecked ? 'Deselect' : 'Select'} ${note.title || 'Untitled note'}`}
+              />
+            )}
+            <button
+              type="button"
+              onClick={(event) => {
+                if (!archived && noteSelection.active) {
+                  noteSelection.toggle(note.id, event.shiftKey)
+                  return
+                }
+                onOpenNote(note.id, space.id)
+              }}
+              {...(!archived && noteSelection.active ? {} : noteIntent(note.id))}
+              className="flex min-h-14 min-w-0 items-center gap-3 py-2 text-left"
+            >
               <span className="gf-tile-icon"><AppIcon name={home ? 'pin' : 'document'} className="size-3.5" /></span>
               <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium text-foreground">{note.title || 'Untitled note'}</span>{home ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-muted">Home</span> : null}{noteArchived ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs text-subtle">Archived</span> : null}</span>
             </button>
@@ -305,13 +552,24 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
       </> : <EmptyState icon="document" title="No notes in this Space" body={archived ? 'This archived Space has no notes.' : 'Use New note at the top to write one here, or its arrow to move an existing note in.'} />}
     </section> : tab === 'study' ? <StudySection study={study} archived={archived} />
     : <section className="mt-5" aria-label="Sources linked to this Space">
+      {!archived ? (
+        <BulkActionBar
+          selection={sourceSelection}
+          totalCount={sortedLinks.length}
+          deleteLabel="Remove from Space"
+          busy={sourcesBulkBusy}
+          error={sourcesBulkError}
+          onClearError={() => setSourcesBulkError(null)}
+          onRequestDelete={() => setConfirmSourcesBulk(true)}
+        />
+      ) : null}
       {!archived && atLinkLimit ? <p role="status" className="mb-3 text-sm text-muted">This Space has the maximum of {linkLimit} linked sources.</p> : null}
       {spaceSources.isPending ? <ListSkeleton rows={3} label="Loading sources" />
         : spaceSources.isError ? <ErrorState message={apiErrorMessage(spaceSources.error)} onRetry={() => void spaceSources.refetch()} />
         : links.length ? (
           viewMode === 'grid' ? (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {sortSourceLinks(links, sourceSort.by, sourceSort.dir).map((link) => {
+              {sortedLinks.map((link) => {
                 const matched = sources.find((s) => s.id === link.sourceId)
                 const record: SourceRecord = matched ?? {
                   id: link.sourceId,
@@ -331,6 +589,9 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
                       source={record}
                       metaText={`${sourceKindMeta(record.kind).label} · ${shortDate(link.createdAt)}`}
                       onOpen={() => openSource(link.sourceId)}
+                      selected={!archived && sourceSelection.isSelected(link.sourceId)}
+                      selectionActive={!archived && sourceSelection.active}
+                      onToggleSelect={archived ? undefined : (shiftKey) => sourceSelection.toggle(link.sourceId, shiftKey)}
                       actions={archived ? null : <ActionMenu label={`Actions for ${record.title}`} items={[
                         { label: 'Remove from Space', icon: 'unlink', onSelect: () => actions.unlink.mutate({ spaceId: space.id, sourceId: link.sourceId }) },
                       ]} />}
@@ -342,6 +603,15 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
           ) : <>
         {/* Same table as Notes: one header row, the same row height and columns that sort. */}
         <div role="row" className={`${SOURCE_COLUMNS} min-h-12 border-b border-default text-sm text-muted`}>
+          {archived ? <span aria-hidden="true" /> : (
+            <SelectionCheckbox
+              checked={sourceSelection.allSelected}
+              indeterminate={sourceSelection.someSelected}
+              onToggle={() => sourceSelection.toggleAll()}
+              label={sourceSelection.allSelected ? 'Deselect all sources in Space' : 'Select all sources in Space'}
+              alwaysVisible
+            />
+          )}
           <SortHeader label="Name" active={sourceSort.by === 'name'} dir={sourceSort.dir} onClick={() => setSourceSort(nextSourceSort(sourceSort, 'name'))} />
           <span role="columnheader" className="hidden sm:block">Type</span>
           <span role="columnheader" className="hidden lg:block">Use by default</span>
@@ -350,7 +620,10 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
           <span aria-hidden="true" />
         </div>
         <ul className="divide-y divide-default border-b border-default">
-        {sortSourceLinks(links, sourceSort.by, sourceSort.dir).map((link) => <LinkedSourceRow key={link.sourceId} link={link} archived={archived}
+        {sortedLinks.map((link) => <LinkedSourceRow key={link.sourceId} link={link} archived={archived}
+          selected={!archived && sourceSelection.isSelected(link.sourceId)}
+          selectionActive={!archived && sourceSelection.active}
+          onToggleSelect={archived ? undefined : (shiftKey) => sourceSelection.toggle(link.sourceId, shiftKey)}
           onToggle={(enabledByDefault) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { enabledByDefault } })}
           onPriority={(priority) => actions.updateLink.mutate({ spaceId: space.id, sourceId: link.sourceId, body: { priority } })}
           onUnlink={() => actions.unlink.mutate({ spaceId: space.id, sourceId: link.sourceId })} />)}
@@ -362,6 +635,24 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} destructive confirmLabel="Delete Space" title={`Delete “${space.name}”?`}
       body="Notes become standalone; nothing else is deleted. Its Library sources stay in your Library."
       onConfirm={() => actions.remove.mutate(space.id, { onSuccess: () => navigate('spaces') })} />
+    <ConfirmDialog
+      open={confirmNotesBulk}
+      onClose={() => { if (!notesBulkBusy) setConfirmNotesBulk(false) }}
+      destructive
+      confirmLabel={notesBulkBusy ? 'Moving…' : 'Move to Trash'}
+      title={`Move ${selectedSpaceNotes.length} ${selectedSpaceNotes.length === 1 ? 'item' : 'items'} to Trash?`}
+      body="Deleted notes and boards stay in Trash for 30 days, and you can restore them any time from Settings → Trash."
+      onConfirm={() => { void onConfirmNotesBulk() }}
+    />
+    <ConfirmDialog
+      open={confirmSourcesBulk}
+      onClose={() => { if (!sourcesBulkBusy) setConfirmSourcesBulk(false) }}
+      destructive
+      confirmLabel={sourcesBulkBusy ? 'Removing…' : 'Remove from Space'}
+      title={`Remove ${selectedSpaceLinks.length} ${selectedSpaceLinks.length === 1 ? 'source' : 'sources'} from ${space.name}?`}
+      body="These sources will be unlinked from this Space, but they will stay in your Library."
+      onConfirm={() => { void onConfirmSourcesBulk() }}
+    />
     <PickerDialog open={picking === 'note'} onClose={() => setPicking(null)} title="Add a note to this Space" description="A note belongs to one Space. A note from another Space moves here." items={otherNotes} empty="All your notes are already in this Space."
       render={(note) => <><AppIcon name="document" className="size-4 shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate text-sm text-foreground">{note.title || 'Untitled note'}</span></>}
       onPick={(note) => actions.addNote.mutate({ spaceId: space.id, noteId: note.id })} />
@@ -372,10 +663,36 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   </div>
 }
 
-function LinkedSourceRow({ link, archived, onToggle, onPriority, onUnlink }: { link: SpaceSourceLinkDto; archived: boolean; onToggle: (value: boolean) => void; onPriority: (value: number) => void; onUnlink: () => void }) {
+function LinkedSourceRow({
+  link,
+  archived,
+  selected = false,
+  selectionActive = false,
+  onToggleSelect,
+  onToggle,
+  onPriority,
+  onUnlink,
+}: {
+  link: SpaceSourceLinkDto
+  archived: boolean
+  selected?: boolean
+  selectionActive?: boolean
+  onToggleSelect?: (shiftKey: boolean) => void
+  onToggle: (value: boolean) => void
+  onPriority: (value: number) => void
+  onUnlink: () => void
+}) {
   const meta = sourceKindMeta(link.source.kind as SourceRecord['kind'])
   const preset = priorityPresets.find((item) => item.value === link.priority)
-  return <li className={`${SOURCE_COLUMNS} min-h-14 transition-colors hover:bg-foreground/[0.03]`}>
+  return <li className={`group ${SOURCE_COLUMNS} min-h-14 transition-colors ${selected ? 'bg-button/[0.08]' : 'hover:bg-foreground/[0.03]'}`}>
+    {archived || !onToggleSelect ? <span aria-hidden="true" /> : (
+      <SelectionCheckbox
+        checked={selected}
+        alwaysVisible={selectionActive}
+        onToggle={onToggleSelect}
+        label={`${selected ? 'Deselect' : 'Select'} ${link.source.title}`}
+      />
+    )}
     <span className="flex min-w-0 items-center gap-3">
       <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
       <span className="truncate text-sm font-medium text-foreground">{link.source.title}</span>
