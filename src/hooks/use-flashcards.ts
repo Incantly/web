@@ -288,7 +288,11 @@ export type DeckReviewValue = {
   /** True when the capped generation check finished while the deck is still generating. */
   deckMakingStalled: boolean
   /** Re-checks the artifact status manually (e.g. after polling paused). */
-  recheckDeck: () => void
+  recheckDeck: () => Promise<void>
+  /** True while a manual "Check again" refetch is in flight. */
+  checkingAgain: boolean
+  /** Refetches due cards and artifact status cleanly with promise completion for UI feedback. */
+  checkDueAgain: () => Promise<number>
   /** True when the deck's generation permanently failed. */
   deckFailed: boolean
   /** Failure code from the latest generation, if any. */
@@ -376,9 +380,9 @@ export function useDeckReview(deckId: string): DeckReviewValue {
   const artifactReady = artifactStatus === 'READY' || artifactStatus === 'ARCHIVED'
 
   const leave = useCallback(() => openStudy(artifactSpaceId(artifactQuery.data, null)), [openStudy, artifactQuery.data])
-  const recheckDeck = useCallback(() => {
+  const recheckDeck = useCallback(async () => {
     setPollChecks(0)
-    void artifactQuery.refetch()
+    await artifactQuery.refetch()
   }, [artifactQuery])
   const deleteDeck = useCallback(async () => {
     if (deletingDeck) return
@@ -564,11 +568,27 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     }
   }, [card, regenMachine, grading, deckId, user.id, client, trackGeneration, refreshDue])
 
+  const checkDueAgain = useCallback(async () => {
+    const [artRes] = await Promise.all([
+      artifactQuery.refetch(),
+      dueQuery.refetch(),
+    ])
+    const refreshed = artRes.data?.status === 'READY' || artRes.data?.status === 'ARCHIVED'
+      ? await dueQuery.refetch()
+      : null
+    const freshPages = refreshed?.data?.pages ?? dueQuery.data?.pages ?? []
+    return freshPages.reduce((sum, page) => sum + page.items.length, 0)
+  }, [artifactQuery, dueQuery])
+
+  const checkingAgain = artifactQuery.isFetching || dueQuery.isFetching
+
   return useMemo<DeckReviewValue>(() => ({
     online,
     deckMaking,
     deckMakingStalled,
     recheckDeck,
+    checkingAgain,
+    checkDueAgain,
     deckFailed,
     deckFailureCode,
     deleteDeck,
@@ -611,5 +631,5 @@ export function useDeckReview(deckId: string): DeckReviewValue {
     confirmRegen,
     regenError: regenMachine.state.error ?? (regenQuery.isError ? regenQuery.error : null) ?? (regenOutcome === 'failed' && regenGeneration && generationFailureCode(regenGeneration) ? new ApiError(500, generationFailureCode(regenGeneration) as string, null, null) : null),
     regenProgress: regenPending && regenOutcome === 'pending' ? 'Writing replacement cards…' : null,
-  }), [online, deckMaking, deckMakingStalled, recheckDeck, deckFailed, deckFailureCode, deleteDeck, deletingDeck, artifactQuery, artifactReady, items, dueQuery, carriedReviewed, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
+  }), [online, deckMaking, deckMakingStalled, recheckDeck, checkingAgain, checkDueAgain, deckFailed, deckFailureCode, deleteDeck, deletingDeck, artifactQuery, artifactReady, items, dueQuery, carriedReviewed, reviewedIds, flipped, leaving, leave, card, cardVersionId, jumpTo, reviewed, reveal, revealed, revealQuery, grade, grading, gradeError, clearGradeError, gradeStale, regenMachine.state, requestRegen, cancelRegen, confirmRegen, regenQuery, regenOutcome, regenGeneration, regenPending])
 }

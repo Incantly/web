@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useDeckGenerate, useDeckReview, type DeckGenerateValue, type DeckReviewValue } from '@/hooks/use-flashcards'
@@ -62,6 +62,107 @@ function DeckGenerateScreen() {
   </PageFrame>
 }
 
+/** Playful 2D cloud with matte paper-cloud texture and animated flashcards hopping out. */
+function FlashcardCloudLoader({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) {
+  return (
+    <div
+      role="status"
+      data-flashcard-cloud-loader="true"
+      className="flex flex-col items-center rounded-[1.4rem] border border-default bg-raised px-6 py-10 text-center"
+    >
+      <svg
+        viewBox="0 0 192 132"
+        width="192"
+        height="132"
+        aria-hidden="true"
+        className="h-32 w-48 overflow-visible select-none"
+      >
+        <defs>
+          <linearGradient id="fc-cloud-body" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="58%" stopColor="#F3F7FF" />
+            <stop offset="100%" stopColor="#DCE9FF" />
+          </linearGradient>
+          <linearGradient id="fc-cloud-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+            <stop offset="100%" stopColor="#BFD6FF" stopOpacity="0.55" />
+          </linearGradient>
+          <filter id="fc-cloud-paper" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="noise" />
+            <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.045 0" in="noise" result="grain" />
+            <feComposite in="grain" in2="SourceGraphic" operator="in" result="clippedGrain" />
+            <feBlend in="SourceGraphic" in2="clippedGrain" mode="multiply" />
+          </filter>
+          <filter id="fc-card-shadow" x="-20%" y="-20%" width="140%" height="150%">
+            <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#1E56B2" floodOpacity="0.14" />
+          </filter>
+        </defs>
+
+        {/* Soft ground shadow */}
+        <ellipse cx="96" cy="120" rx="52" ry="7" fill="#2B62D9" className="fc-cloud-shadow" />
+
+        {/* Playful twinkling 2D sparkles */}
+        <path d="M36 33 L38 38 L43 40 L38 42 L36 47 L34 42 L29 40 L34 38 Z" fill="#5EA0FF" className="fc-cloud-sparkle-1" />
+        <path d="M158 26 L160.2 31.8 L166 34 L160.2 36.2 L158 42 L155.8 36.2 L150 34 L155.8 31.8 Z" fill="#2B62D9" className="fc-cloud-sparkle-2" />
+        <circle cx="146" cy="62" r="3" fill="#93C0FF" className="fc-cloud-sparkle-3" />
+
+        {/* Three playful flashcards fanning out from behind the 2D cloud */}
+        <g className="fc-cloud-card-1" filter="url(#fc-card-shadow)">
+          <rect x="44" y="34" width="38" height="48" rx="7" fill="#FFFFFF" stroke="#D5E3FC" strokeWidth="1.5" />
+          <rect x="50" y="42" width="16" height="4" rx="2" fill="#93C0FF" />
+          <rect x="50" y="51" width="26" height="3" rx="1.5" fill="#E3ECFB" />
+          <rect x="50" y="58" width="20" height="3" rx="1.5" fill="#E3ECFB" />
+        </g>
+
+        <g className="fc-cloud-card-3" filter="url(#fc-card-shadow)">
+          <rect x="110" y="34" width="38" height="48" rx="7" fill="#FFFFFF" stroke="#D5E3FC" strokeWidth="1.5" />
+          <rect x="116" y="42" width="18" height="4" rx="2" fill="#5EA0FF" />
+          <rect x="116" y="51" width="26" height="3" rx="1.5" fill="#E3ECFB" />
+          <rect x="116" y="58" width="22" height="3" rx="1.5" fill="#E3ECFB" />
+        </g>
+
+        <g className="fc-cloud-card-2" filter="url(#fc-card-shadow)">
+          <rect x="76" y="24" width="42" height="54" rx="8" fill="#FFFFFF" stroke="#BFD6FF" strokeWidth="1.6" />
+          <rect x="83" y="33" width="22" height="5" rx="2.5" fill="#2B62D9" />
+          <rect x="83" y="43" width="28" height="3.2" rx="1.6" fill="#DCE8FC" />
+          <rect x="83" y="50" width="24" height="3.2" rx="1.6" fill="#DCE8FC" />
+          <rect x="83" y="57" width="16" height="3.2" rx="1.6" fill="#E8F0FD" />
+        </g>
+
+        {/* Puffy layered 2D cloud in foreground with subtle paper-cloud texture */}
+        <g className="fc-cloud-bob" filter="url(#fc-cloud-paper)">
+          <path
+            d="M48 106 H144 C156.7 106 167 96.2 167 84 C167 73 158.6 63.8 147.8 62.3 C144.4 49.4 132.7 40 118.8 40 C110.2 40 102.5 43.6 97.1 49.5 C92.3 45.6 86.2 43.3 79.5 43.3 C64.9 43.3 53 54.6 52 69 C40.8 70.6 32 80.1 32 91.6 C32 99.6 39.2 106 48 106 Z"
+            fill="url(#fc-cloud-body)"
+            stroke="url(#fc-cloud-rim)"
+            strokeWidth="2"
+          />
+          {/* Soft 2D inner puff highlight */}
+          <path
+            d="M58 70 C60 59 69 52 80 52 C85 52 90 54 94 57"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            opacity="0.9"
+          />
+          <path
+            d="M107 51 C111 48 116 47 121 48 C130 49 137 55 140 63"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth="3"
+            strokeLinecap="round"
+            opacity="0.8"
+          />
+        </g>
+      </svg>
+      <p className="mt-3 text-base font-semibold text-foreground">{title}</p>
+      <p className="mt-1 max-w-[24rem] text-sm leading-6 text-muted">{subtitle}</p>
+      {action ? <div className="mt-5">{action}</div> : null}
+    </div>
+  )
+}
+
 function GenerationProgressScreen({ value }: { value: DeckGenerateValue }) {
   const { online, generation, generationStatus, generationProgress, generationFailure, generating, retryGenerate, backToForm } = value
   const canceled = generation?.state === 'CANCELED'
@@ -82,13 +183,10 @@ function GenerationProgressScreen({ value }: { value: DeckGenerateValue }) {
           </div>
         </div>
         : generationFailure ? <ErrorState message={apiErrorMessage(generationFailure)} />
-        : <div role="status" className="flex items-center gap-3 rounded-[1.15rem] border border-default bg-raised p-5">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-muted"><AppIcon name="card" className="size-5" /></span>
-          <span className="min-w-0">
-            <span className="block text-base font-medium text-foreground">{generationProgress ?? 'Starting…'}</span>
-            <span className="mt-0.5 block text-sm text-muted">Safe to leave — the deck keeps generating{generation?.reused ? ' (matched your existing deck, no charge)' : ''}.</span>
-          </span>
-        </div>}
+        : <FlashcardCloudLoader
+            title={generationProgress ?? 'Crafting your flashcards…'}
+            subtitle={`Safe to leave — the deck keeps generating${generation?.reused ? ' (matched your existing deck, no charge)' : ''}.`}
+          />}
       {generationFailure && !canceled ? <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" onClick={() => void retryGenerate()} disabled={generating || !online} className={buttonPrimary}>{generating ? 'Trying again…' : 'Try again'}</button>
         <button type="button" onClick={backToForm} className={buttonSecondary}>Change what it covers</button>
@@ -180,7 +278,7 @@ function GenerateForm({ value }: { value: DeckGenerateValue }) {
 function DeckReviewScreen({ deckId }: { deckId: string }) {
   const { navigate } = useNavigation()
   const value = useDeckReview(deckId)
-  const { online, items, dueStatus, card, deckMaking, deckMakingStalled, recheckDeck, deckFailed, deckFailureCode, deleteDeck, deletingDeck, leave } = value
+  const { online, items, dueStatus, card, deckMaking, deckMakingStalled, recheckDeck, checkingAgain, deckFailed, deckFailureCode, deleteDeck, deletingDeck, leave } = value
   if (deckFailed) {
     const reason = deckFailureCode ? apiErrorMessage(new ApiError(500, deckFailureCode, null, null)) : 'We couldn’t finish building this flashcard deck.'
     return <PageFrame>
@@ -206,15 +304,17 @@ function DeckReviewScreen({ deckId }: { deckId: string }) {
   if (deckMaking) return <PageFrame>
     <PageHeading title="Review deck" subtitle="Making your cards…"
       actions={<button type="button" onClick={leave} className={buttonSecondary}>Back to Space</button>} />
-    <div role="status" className="mt-8">
-      <EmptyState
-        icon="sparkles"
+    <div className="mt-8">
+      <FlashcardCloudLoader
         title={deckMakingStalled ? 'Still building your deck…' : 'Making your cards…'}
-        body={deckMakingStalled
+        subtitle={deckMakingStalled
           ? 'This is taking longer than usual. You can check again or come back later.'
           : 'The cards are being written from your material. This page opens them as soon as they are ready.'}
         action={deckMakingStalled
-          ? <button type="button" onClick={recheckDeck} className={buttonSecondary}>Check again</button>
+          ? <button type="button" onClick={() => void recheckDeck()} disabled={checkingAgain || !online} className={buttonSecondary}>
+              {checkingAgain ? <span className="size-3.5 animate-spin rounded-full border-2 border-default border-t-foreground motion-reduce:animate-none" aria-hidden="true" /> : null}
+              {checkingAgain ? 'Checking…' : 'Check again'}
+            </button>
           : undefined}
       />
     </div>
@@ -252,8 +352,35 @@ function ReviewTopBar({ value }: { value: DeckReviewValue }) {
 }
 
 function CaughtUp({ value }: { value: DeckReviewValue }) {
-  const { reviewedCount, dueStatus, leave, items } = value
+  const { reviewedCount, dueStatus, leave, items, checkDueAgain, checkingAgain, online } = value
+  const [checkNote, setCheckNote] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const none = items.length === 0
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) clearTimeout(timerRef.current)
+  }, [])
+
+  async function handleCheckAgain() {
+    if (checking || !online) return
+    setChecking(true)
+    setCheckNote(null)
+    try {
+      const count = await checkDueAgain()
+      if (count === 0) {
+        setCheckNote('Checked just now — still no cards due.')
+        if (timerRef.current !== null) clearTimeout(timerRef.current)
+        timerRef.current = setTimeout(() => setCheckNote(null), 3500)
+      }
+    } catch {
+      setCheckNote('Couldn’t check right now. Try again.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const busy = checking || checkingAgain
   return <div role="status" className="flex flex-col items-center px-2 py-10 text-center sm:py-16">
     <span className="grid size-20 place-items-center rounded-full bg-path-done text-inverse"><AppIcon name="check" className="size-10" /></span>
     <h1 className="mt-6 font-display text-3xl text-foreground">{none ? 'No cards due' : 'All caught up'}</h1>
@@ -264,8 +391,12 @@ function CaughtUp({ value }: { value: DeckReviewValue }) {
     <div className="mt-8 flex flex-wrap justify-center gap-3">
       <button type="button" onClick={leave} className={buttonPrimary}>Back to Space</button>
       {dueStatus.hasMore ? <button type="button" onClick={dueStatus.loadMore} disabled={dueStatus.loadingMore} className={buttonSecondary}>{dueStatus.loadingMore ? 'Loading…' : 'Load more cards'}</button>
-        : <button type="button" onClick={dueStatus.retry} className={buttonSecondary}>Check again</button>}
+        : <button type="button" onClick={() => void handleCheckAgain()} disabled={busy || !online} className={buttonSecondary}>
+            {busy ? <span className="size-3.5 animate-spin rounded-full border-2 border-default border-t-foreground motion-reduce:animate-none" aria-hidden="true" /> : null}
+            {busy ? 'Checking…' : 'Check again'}
+          </button>}
     </div>
+    {checkNote ? <p className="mt-3 text-xs text-muted">{checkNote}</p> : null}
   </div>
 }
 
