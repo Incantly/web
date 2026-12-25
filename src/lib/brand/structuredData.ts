@@ -62,6 +62,15 @@ export function homeStructuredData() {
 }
 
 export function pricingStructuredData() {
+  const faqItems = [
+    { q: 'Is tax included?', a: 'No. Prices are before tax; tax for your country is added at checkout.' },
+    { q: 'Can I cancel anytime?', a: 'Yes. You keep your plan until the end of the period you paid for, then move to Free. Nothing is deleted.' },
+    { q: 'Can I get a refund?', a: 'Yes, a full refund within 5 days of a payment. A refund ends the paid plan straight away.' },
+    { q: 'What happens if a payment fails?', a: 'You keep access for 2 days while we retry. Update your card from Manage billing.' },
+    { q: 'What happens to my files if I downgrade?', a: 'They stay. If you are over a Free limit, new uploads pause until you are under it or upgrade.' },
+    { q: 'How does AI usage reset?', a: 'Every 4 hours and every week, automatically. You can always see how much you have used.' },
+    { q: 'Who handles payments?', a: 'Polar, our payment provider and merchant of record. Receipts and invoices come from Polar.' },
+  ]
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -79,13 +88,44 @@ export function pricingStructuredData() {
         '@id': ids.app,
         name: siteName,
         url: url('/'),
+        description: siteDescription,
         applicationCategory: 'EducationalApplication',
         operatingSystem: 'Web',
         offers: [
-          { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'USD', url: url('/pricing') },
-          { '@type': 'Offer', name: 'Pro', price: '8', priceCurrency: 'USD', url: url('/pricing') },
-          { '@type': 'Offer', name: 'Max', price: '20', priceCurrency: 'USD', url: url('/pricing') },
+          {
+            '@type': 'Offer',
+            name: 'Free',
+            description: 'Free to start with living notes, boards, interactive figures, and core AI study tools.',
+            price: '0',
+            priceCurrency: 'USD',
+            url: url('/pricing'),
+          },
+          {
+            '@type': 'Offer',
+            name: 'Pro',
+            description: 'More AI usage, storage, lecture transcription, and sharing. $8/month monthly or $6/month billed yearly ($72/year).',
+            price: '8',
+            priceCurrency: 'USD',
+            url: url('/pricing'),
+          },
+          {
+            '@type': 'Offer',
+            name: 'Max',
+            description: 'Highest AI capacity, storage, transcription, and collaboration limits. $20/month monthly or $15/month billed yearly ($180/year).',
+            price: '20',
+            priceCurrency: 'USD',
+            url: url('/pricing'),
+          },
         ],
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': url('/pricing#faq'),
+        mainEntity: faqItems.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: { '@type': 'Answer', text: item.a },
+        })),
       },
     ],
   }

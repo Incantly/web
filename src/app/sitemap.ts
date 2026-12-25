@@ -3,7 +3,7 @@ import { siteUrl } from '../lib/brand/siteMetadata'
 import { legalEntity } from '../lib/legal/company'
 
 /** The public pages, for search engines. App screens are private and stay out. */
-const siteUpdated = new Date('2026-12-22T00:00:00.000Z')
+const siteUpdated = new Date('2026-12-25T00:00:00.000Z')
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const url = (path: string) => new URL(path, siteUrl).href

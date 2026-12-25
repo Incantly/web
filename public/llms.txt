@@ -1,0 +1,30 @@
+# Incantly
+
+> Incantly turns your notes into living learning environments. Write rich notes with LaTeX math, Mermaid diagrams, and interactive 2D/3D figures with live sliders, collaborate in real time, and study with an AI assistant, flashcards, and personalized roadmaps — all inside your workspace.
+
+- Website: https://www.incantly.xyz/
+- Pricing: https://www.incantly.xyz/pricing
+- Full reference: https://www.incantly.xyz/llms-full.txt
+
+## Core Features
+
+- **Living Notes**: Rich text, LaTeX math, tables, code blocks, Mermaid flowcharts/diagrams, and interactive 2D/3D Solutus figures with real-time parameter sliders and animations.
+- **Notebooks & Whiteboards**: Freehand drawing and structured multi-page notebooks alongside your written notes.
+- **Spaces & Library**: Organize notes, boards, PDFs, audio lectures, web pages, and YouTube sources into focused Spaces with grounded AI search.
+- **Study Tools**: Auto-generated spaced-repetition flashcards and interactive learning roadmaps directly from your notes and sources.
+- **Real-time Collaboration**: Multiplayer live editing, presence, inline comments, `@mentions`, emoji reactions, and sharing.
+
+## Pricing
+
+- **Free** ($0/month): Free to start with notes, boards, interactive figures, and core AI study tools.
+- **Pro** ($8/month billed monthly, or $6/month billed yearly at $72/year): Higher AI usage limits, more storage, lecture transcription, and expanded sharing.
+- **Max** ($20/month billed monthly, or $15/month billed yearly at $180/year): Highest AI capacity, storage, transcription, and collaboration limits for heavy learners and researchers.
+
+## Key Pages
+
+- [Home](https://www.incantly.xyz/): Product overview and interactive workspace preview
+- [Pricing](https://www.incantly.xyz/pricing): Plans, feature comparison, and billing FAQ
+- [Full Documentation for LLMs](https://www.incantly.xyz/llms-full.txt): Detailed product and pricing reference
+- [Terms of Service](https://www.incantly.xyz/terms)
+- [Privacy Policy](https://www.incantly.xyz/privacy)
+- [Cookie Policy](https://www.incantly.xyz/cookies)

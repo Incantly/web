@@ -16,6 +16,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en" className="bg-canvas" suppressHydrationWarning>
       <head>
+        <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt" />
         <script dangerouslySetInnerHTML={{ __html: WORKSPACE_THEME_BOOT }} />
       </head>
       <body className="min-w-[20rem] bg-canvas font-sans text-foreground antialiased">{children}<CookieConsent /></body>
