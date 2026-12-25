@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type Ref } from 'react'
 import type { CommentData, ThreadData } from '@liveblocks/client'
 import { AppIcon } from '../AppIcon'
+import { UserAvatar } from './UserAvatar'
 import { useLiveCollab } from '@/hooks/use-live-collab'
 import { useCommentComposer, useComments, type CommentComposer } from '@/hooks/use-comments'
 import { useNavigation } from '@/hooks/use-navigation'
@@ -20,13 +21,14 @@ import {
   type CommentSegment,
 } from './commentsModel'
 import { EmptyState, ErrorState, ListSkeleton, buttonPrimary, buttonQuiet, buttonSecondary } from './ui'
+import { CommentReactionBar, ComposerEmojiButton } from './CommentEmojiControls'
 
 /** A thread comment's author row: avatar initials, name and age. Names are untrusted text. */
 function CommentHeader({ userId, createdAt, editedAt }: { userId: string; createdAt: Date | string; editedAt?: Date }) {
   const { authors } = useComments()
   const name = authors.get(userId)?.trim() || 'Collaborator'
   return <div className="flex min-w-0 items-center gap-2">
-    <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-[11px] font-semibold text-muted">{initialsFor(name)}</span>
+    <UserAvatar seed={userId.replace(/^user:/, '') || name} name={name} sizeClassName="size-7" />
     <span className="min-w-0 truncate text-sm font-semibold text-foreground">{name}</span>
     <span className="shrink-0 text-xs text-subtle">{formatCommentTime(createdAt)}{editedAt ? ' · Edited' : ''}</span>
   </div>
@@ -40,8 +42,9 @@ function Segment({ segment }: { segment: CommentSegment }) {
   return <span>{segment.text}</span>
 }
 
-/** One comment: header plus body paragraphs, or the deleted placeholder. */
+/** One comment: header plus body paragraphs, reactions, or the deleted placeholder. */
 function ThreadComment({ comment }: { comment: CommentData }) {
+  const { authors, currentUserKey, canComment, toggleReaction } = useComments()
   if ('deletedAt' in comment) return <p className="text-sm italic text-subtle">This comment was deleted.</p>
   const paragraphs = threadCommentSegments(comment.body)
   return <div className="min-w-0 space-y-1.5">
@@ -51,6 +54,13 @@ function ThreadComment({ comment }: { comment: CommentData }) {
       : paragraphs.map((segments, index) => <p key={index} className="break-words text-sm leading-6 text-foreground">
         {segments.map((segment, at) => <Segment key={at} segment={segment} />)}
       </p>)}
+    <CommentReactionBar
+      comment={comment}
+      authors={authors}
+      currentUserKey={currentUserKey}
+      canReact={canComment}
+      onToggleReaction={(id, emoji) => void toggleReaction(id, emoji)}
+    />
   </div>
 }
 
@@ -107,15 +117,24 @@ function CommentBox({ noteId, threadId, label, placeholder, submitLabel }: {
               composer.chooseSuggestion(suggestion)
             }}
             className={`flex min-h-11 w-full items-center gap-2.5 px-3.5 text-left text-sm ${index === composer.menu.activeIndex ? 'bg-surface' : ''}`}>
-            <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-surface text-[11px] font-semibold text-muted">{suggestion.initials}</span>
+            <UserAvatar seed={suggestion.id.replace(/^user:/, '') || suggestion.name} name={suggestion.name} sizeClassName="size-7" />
             <span className="min-w-0 truncate text-foreground">{suggestion.name}</span>
           </button>)}
       </div> : null}
     </div>
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
       <button type="button" disabled={!composer.canSubmit} onClick={() => void composer.submit()} className={buttonPrimary}>
         {composer.posting ? 'Posting…' : submitLabel}
       </button>
+      <ComposerEmojiButton
+        onInsertEmoji={(emoji) => {
+          const area = areaRef.current
+          const pos = area?.selectionStart ?? composer.draft.length
+          const next = composer.draft.slice(0, pos) + emoji + composer.draft.slice(pos)
+          composer.onInput(next, pos + emoji.length)
+        }}
+        align="left"
+      />
       <span id={describedBy} className="text-xs text-subtle">{composer.charCount.toLocaleString()} / {COMMENT_BODY_MAX_CHARS.toLocaleString()} · Type @ to mention someone</span>
     </div>
     {composer.limitError ? <p role="alert" className="mt-1.5 text-sm text-danger">{composer.limitError}</p> : null}

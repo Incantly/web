@@ -3,6 +3,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Room, Status } from '@liveblocks/client'
+import * as Y from 'yjs'
+import { CloudflareYjsProvider } from '@/lib/collab/cloudflare-yjs-provider'
 import { notifyApiError } from '@/components/product/ApiErrorToaster'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
 import {
@@ -47,7 +49,7 @@ import { useNotes } from '@/hooks/use-notes'
 export type { LiveConnectionState }
 export type { MentionSuggestion }
 
-export type LiveCollaborator = { id: string; name: string; initials: string }
+export type LiveCollaborator = { id: string; name: string; initials: string; color?: string }
 
 /**
  * The live-status verdict for one note: `yjs` (live, the room is the only write path),
@@ -62,6 +64,12 @@ export type LiveCollabValue = {
   room: Room | null
   /** The note the entered room belongs to. Null with the room; always read the pair together. */
   roomNoteId: string | null
+  /** Active Cloudflare Durable Object Yjs provider for the open shared note. */
+  cfProvider: CloudflareYjsProvider | null
+  /** Active Y.Doc managed by `cfProvider`. */
+  cfDoc: Y.Doc | null
+  /** True once `cfProvider` has completed its initial server sync. */
+  cfSynced: boolean
   connection: LiveConnectionState
   /** Other people currently in the room (names are untrusted text at render). */
   collaborators: LiveCollaborator[]
@@ -123,6 +131,9 @@ export function useLiveCollabState(): LiveCollabValue {
   const [noteId, setNoteId] = useState<string | null>(null)
   const [room, setRoom] = useState<Room | null>(null)
   const [roomNoteId, setRoomNoteId] = useState<string | null>(null)
+  const [cfProvider, setCfProvider] = useState<CloudflareYjsProvider | null>(null)
+  const [cfDoc, setCfDoc] = useState<Y.Doc | null>(null)
+  const [cfSynced, setCfSynced] = useState(false)
   const [connection, setConnection] = useState<LiveConnectionState>('unavailable')
   const [collaborators, setCollaborators] = useState<LiveCollaborator[]>([])
   const [mode, setMode] = useState<LiveStatusDto['mode'] | null>(null)
@@ -141,9 +152,18 @@ export function useLiveCollabState(): LiveCollabValue {
   }, [queryClient])
 
   useEffect(() => {
+    const onShared = (ev: Event) => {
+      const sharedId = (ev as CustomEvent<{ noteId?: string }>).detail?.noteId
+      if (sharedId && sharedId === activeNoteId) retry()
+    }
+    window.addEventListener('incantly:note-shared', onShared)
+    return () => window.removeEventListener('incantly:note-shared', onShared)
+  }, [activeNoteId, retry])
+
+  useEffect(() => {
     if (activeNoteId == null) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset room state when no note is open
-      setNoteId(null); setRoom(null); setRoomNoteId(null); setConnection('unavailable'); setCollaborators([]); setMode(null); setCollab(null); setNotice(null); setStatusRoom(null)
+      setNoteId(null); setRoom(null); setRoomNoteId(null); setCfProvider(null); setCfDoc(null); setCfSynced(false); setConnection('unavailable'); setCollaborators([]); setMode(null); setCollab(null); setNotice(null); setStatusRoom(null)
       return
     }
     const note = activeNoteId
@@ -196,7 +216,7 @@ export function useLiveCollabState(): LiveCollabValue {
       leaveRoom = null
       if (roomId) unregisterLiveAuth(roomId)
       roomId = null
-      if (!disposed) { setRoom(null); setRoomNoteId(null); setCollaborators([]) }
+      if (!disposed) { setRoom(null); setRoomNoteId(null); setCfProvider(null); setCfDoc(null); setCfSynced(false); setCollaborators([]) }
     }
 
     /** Visible-tab idle: leave after 10 quiet minutes; the next interaction rejoins. */
@@ -330,65 +350,101 @@ export function useLiveCollabState(): LiveCollabValue {
       setStatusRoom(null)
       if (lost) void discardRoomOfflineData(lost)
     }
-    const joinLive = async (at: number, removalCheck: boolean) => {
+    const joinLive = async (at: number, _removalCheck: boolean) => {
       if (!isCurrent(at)) return
+      leave()
+      idleLeft = false
       setConnection('connecting')
-      try {
-        let authorized: { roomId: string; token: string } | null = null
-        if (firstJoin && !removalCheck && liveStatusRoomId) {
-          firstJoin = false
-          await pendingLiveAuthPrefetch(note)
-          if (!isCurrent(at)) return
-          // Only for exactly the room this open's fresh live-status reported (never a rotated one).
-          authorized = takePrefetchedLiveAuth(note, liveStatusRoomId)
-        }
-        // Otherwise always re-read the room ID: a revocation rotation changes it and drops the old connection.
-        authorized ??= await liveApi.authorize(note, controller.signal)
+      const nextRoomId = liveStatusRoomId ?? `note:${note}:0`
+      roomId = nextRoomId
+      trackRoomId(nextRoomId)
+
+      const doc = new Y.Doc()
+      const syncCollaborators = (provider: CloudflareYjsProvider) => {
         if (!isCurrent(at)) return
-        registerLiveAuth(authorized.roomId, note, authorized.token)
-        enter(at, authorized.roomId)
-        // Joined: stop the recheck loop and clear a stale pause/degraded notice (never restore/full ones).
-        recheckSlot.disarm()
-        if (shouldClearLiveNoticeOnRecovery(noticeFamily)) {
-          noticeFamily = null
-          setNotice(null)
-        }
-      } catch (error) {
-        if (!isCurrent(at) || controller.signal.aborted) return
-        if (removalCheck && isGone(error)) {
-          // Our own access was revoked: close the note and clear its collaboration cache,
-          // including the room's early copy and its offline database.
-          forgetRoom(roomId ?? liveStatusRoomId)
-          leave()
-          trackMode(null)
-          setCollab(null)
-          setNoteId(null)
-          setConnection('unavailable')
-          await noteSyncStore().remove(syncKey(ownerId, note)).catch(() => {})
-          notifyApiError(error)
-          navigate('notes')
-          return
-        }
-        if (isApiError(error, 'NOTE_NOT_SHARED') || isGone(error)) {
-          if (isGone(error)) forgetRoom(roomId ?? liveStatusRoomId)
-          setNoteId(null); trackMode('saved_sync'); setConnection('unavailable')
-          return
-        }
-        trackMode('saved_sync'); setConnection('unavailable')
-        sayOnce(authorizeDegradedNotice(isApiError(error) ? error.code : null), 'paused')
-        // 429: stay on saved-sync until Retry-After/resetsAt elapses. The recheck loop
-        // (live-status, not authorize) owns recovery — never an immediate SDK retry.
-        // A far-future resetsAt defers the recheck itself; otherwise the 60 s interval
-        // already exceeds a typical Retry-After.
-        if (isApiError(error) && isLiveRateLimit(error)) {
-          const delay = liveRateLimitDelayMs(error)
-          if (delay !== null && delay > LIVE_STATUS_RECHECK_MS) {
-            later(() => { if (isCurrent(at)) armRecheck(at) }, delay)
-            return
+        const peers: Array<{ id: string; name: string; color?: string }> = []
+        provider.awareness.getStates().forEach((state, clientId) => {
+          if (clientId === doc.clientID) return
+          const u = (state as { user?: { id?: string; name?: string; color?: string } } | null)?.user
+          if (u?.id && u.id !== ownerId) {
+            peers.push({ id: u.id, name: u.name || 'Collaborator', color: u.color })
           }
-        }
-        armRecheck(at)
+        })
+        const mapped = mapCollaborators(peers.map((p) => ({ id: p.id, name: p.name }))).map((c) => ({
+          ...c,
+          color: peers.find((p) => p.id === c.id)?.color,
+        }))
+        setCollaborators(mapped)
       }
+
+      const provider = new CloudflareYjsProvider({
+        noteId: note,
+        userId: ownerId,
+        doc,
+        offlineEnabled: true,
+        onStatus: (status) => {
+          if (!isCurrent(at)) return
+          if (status === 'connected') {
+            rejoinCount = 0
+            setConnection('live')
+          } else if (status === 'reconnecting') {
+            setConnection('reconnecting')
+          } else if (status === 'connecting') {
+            setConnection('connecting')
+          } else {
+            setConnection('unavailable')
+          }
+        },
+        onSynced: () => {
+          if (!isCurrent(at)) return
+          setCfSynced(true)
+        },
+        onEvent: (ev) => {
+          if (!isCurrent(at)) return
+          window.dispatchEvent(new CustomEvent('incantly:collab-event', { detail: ev }))
+          if (ev.kind === 'CONTENT_CHANGED') notifyNoteChanged(note)
+        },
+        onRevoked: () => {
+          if (!isCurrent(at)) return
+          leave()
+          setConnection('unavailable')
+          notifyApiError(new ApiError(403, 'NOTE_ACCESS_DENIED', null, null))
+          navigate('notes')
+        },
+      })
+
+      // Publish local user identity immediately so peers see our TopBar avatar pill & live cursor
+      const palette = ['#2b62d9', '#0e9f6e', '#c81e1e', '#8e4ec6', '#d97706', '#0ea5e9', '#db2777']
+      let hash = 0
+      for (let i = 0; i < ownerId.length; i += 1) hash = (hash * 31 + ownerId.charCodeAt(i)) | 0
+      const myColor = palette[Math.abs(hash) % palette.length]
+      provider.awareness.setLocalStateField('user', {
+        id: ownerId,
+        name: user.name || 'Collaborator',
+        color: myColor,
+      })
+
+      const onAwarenessChange = () => {
+        armIdle(at)
+        syncCollaborators(provider)
+      }
+      provider.awareness.on('change', onAwarenessChange)
+
+      leaveRoom = () => {
+        provider.awareness.off('change', onAwarenessChange)
+        provider.destroy()
+        doc.destroy()
+      }
+
+      setCfProvider(provider)
+      setCfDoc(doc)
+      setCfSynced(false)
+      setRoomNoteId(note)
+      recheckSlot.disarm()
+      if (shouldClearLiveNoticeOnRecovery(noticeFamily)) {
+        noticed = false; noticeFamily = null; setNotice(null)
+      }
+      armIdle(at)
     }
 
     const rejoin = async (at: number, removalCheck: boolean) => {
@@ -489,8 +545,8 @@ export function useLiveCollabState(): LiveCollabValue {
   }, [activeNoteId, listShared, attempt])
 
   return useMemo<LiveCollabValue>(() => ({
-    noteId, room, roomNoteId, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry,
-  }), [noteId, room, roomNoteId, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry])
+    noteId, room, roomNoteId, cfProvider, cfDoc, cfSynced, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry,
+  }), [noteId, room, roomNoteId, cfProvider, cfDoc, cfSynced, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry])
 }
 
 /** Live collaboration for the open note: room state, collaborators, and the saved-sync poller. Must be used inside `WorkspaceProviders`. */

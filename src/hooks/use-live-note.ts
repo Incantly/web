@@ -1,7 +1,8 @@
 'use client'
 
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import * as Y from 'yjs'
 import type { Editor } from '@tiptap/core'
 import type { Schema } from '@tiptap/pm/model'
 import type { IncantlyDocument } from '@incantly/canvas-core/document'
@@ -97,8 +98,51 @@ function isHeadEmpty(document: IncantlyDocument): boolean {
  */
 export function useLiveNote(noteId: string, session: NoteSession): LiveNote {
   const user = useCurrentUser()
-  const { room, roomNoteId, connection, statusRoom, retry: rejoin } = useLiveCollab()
+  const { room, roomNoteId, cfProvider, cfDoc, cfSynced, connection, statusRoom, retry: rejoin } = useLiveCollab()
   const enabled = session.live
+
+  // Native Cloudflare Durable Object Yjs + Awareness binding
+  const cfDocIdRef = useRef(900_000)
+  const cfBinding = useMemo<YjsRoomDoc | null>(() => {
+    if (!enabled || !cfProvider || !cfDoc || roomNoteId !== noteId) return null
+    const id = ++cfDocIdRef.current
+    const fragment = cfDoc.getXmlFragment('default')
+    const meta = cfDoc.getMap<unknown>('meta')
+    const readTitle = () => {
+      const v = meta.get('title')
+      return typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null
+    }
+    return {
+      id,
+      noteId,
+      roomId: statusRoom?.roomId ?? `note:${noteId}:0`,
+      doc: cfDoc,
+      fragment,
+      field: 'default',
+      awareness: cfProvider.awareness,
+      offlineState: () => 'loaded',
+      onOfflineState: () => () => {},
+      edited: () => false,
+      offlineTrusted: true,
+      strandedEdits: () => [],
+      isEmpty: () => fragment.length === 0,
+      readTitle,
+      writeTitle: (next: string) => { if (next.trim()) meta.set('title', next.trim().slice(0, 300)) },
+      onTitle: (listener: (title: string | null) => void) => {
+        const handler = () => listener(readTitle())
+        meta.observe(handler)
+        return () => meta.unobserve(handler)
+      },
+      destroy: () => {},
+    }
+  }, [enabled, cfProvider, cfDoc, roomNoteId, noteId, statusRoom?.roomId])
+
+  const [cfTitle, setCfTitle] = useState<string | null>(null)
+  useEffect(() => {
+    if (!cfBinding) { setCfTitle(null); return }
+    setCfTitle(cfBinding.readTitle())
+    return cfBinding.onTitle(setCfTitle)
+  }, [cfBinding])
   const slot = useRef<Slot>({ shown: null, next: null, stopNext: null })
   const [shown, setShown] = useState<ShownDoc | null>(null)
   const [retriedBinding, setRetriedBinding] = useState<number | null>(null)
@@ -328,6 +372,21 @@ export function useLiveNote(noteId: string, session: NoteSession): LiveNote {
   }, [])
   const retry = useCallback(() => { setRetriedBinding(null); rejoin() }, [rejoin])
   const dismissNotice = useCallback(() => setNotice(null), [])
+
+  if (cfBinding) {
+    return {
+      phase: cfSynced ? 'ready' : 'connecting',
+      binding: cfSynced ? cfBinding : null,
+      attached: connection === 'live',
+      bound: cfSynced,
+      title: cfTitle,
+      rename: (next: string) => { if (sessionRef.current.canEdit) cfBinding.writeTitle(next) },
+      onEditorReady,
+      retry,
+      notice,
+      dismissNotice,
+    }
+  }
 
   return {
     phase,
