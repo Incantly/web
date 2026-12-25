@@ -22,9 +22,9 @@ export type ContinueFilter = 'all' | 'notes' | 'boards'
 
 export type ContinueItem = { id: string; kind: WorkKind; title: string; updatedAt: number; spaceId: string | null; shared: boolean; thumbnailRevision?: number | null }
 
-/** Home shows this many of each; "See all" appears only when there are more. */
+/** Home shows this many spaces; Continue shows four recent documents to fill the 4-column grid. */
 export const HOME_LIMIT = 3
-export const CONTINUE_LIMIT = HOME_LIMIT
+export const CONTINUE_LIMIT = 4
 
 export const KIND_LABEL: Record<WorkKind, string> = { note: 'Note', notebook: 'Notebook', whiteboard: 'Whiteboard' }
 export const KIND_ICON: Record<WorkKind, IconName> = { note: 'document', notebook: 'journal', whiteboard: 'board' }
