@@ -5,6 +5,7 @@ import { assetsApi } from '../../../lib/api/assets'
 import { AppIcon } from '../AppIcon'
 import { SiteFavicon } from '../SiteFavicon'
 import { sourceKindMeta, type SourceRecord } from './model'
+import { SelectionCheckbox } from './bulkSelection'
 import { StatusChip } from './ui'
 
 // Client-side in-memory caches so PDFs and DOCX previews load once per session with zero backend snapshot storage.
@@ -242,11 +243,17 @@ export function SourceGlassFile({
   metaText,
   onOpen,
   actions,
+  selected = false,
+  selectionActive = false,
+  onToggleSelect,
 }: {
   source: SourceRecord
   metaText?: string
   onOpen: () => void
   actions?: ReactNode
+  selected?: boolean
+  selectionActive?: boolean
+  onToggleSelect?: (shiftKey: boolean) => void
 }) {
   const cardRef = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
@@ -272,10 +279,33 @@ export function SourceGlassFile({
   }, [])
 
   return (
-    <div ref={cardRef} className="gf-tile group relative">
-      <button type="button" onClick={onOpen} aria-label={`Open ${source.title}`} className="gf-tile-hit" />
+    <div ref={cardRef} className={`gf-tile group relative ${selected ? 'ring-2 ring-button' : ''}`}>
+      <button
+        type="button"
+        onClick={(event) => {
+          if (selectionActive && onToggleSelect) {
+            event.preventDefault()
+            onToggleSelect(event.shiftKey)
+            return
+          }
+          onOpen()
+        }}
+        aria-label={selectionActive ? `${selected ? 'Deselect' : 'Select'} ${source.title}` : `Open ${source.title}`}
+        className="gf-tile-hit"
+      />
+      {onToggleSelect ? (
+        <div className="absolute left-3 top-[0.95rem] z-[3]">
+          <SelectionCheckbox
+            variant="card"
+            checked={selected}
+            alwaysVisible={selectionActive}
+            onToggle={onToggleSelect}
+            label={`${selected ? 'Deselect' : 'Select'} ${source.title}`}
+          />
+        </div>
+      ) : null}
       <div className="pointer-events-none relative flex min-h-11 items-center gap-2.5 pl-3 pr-12 pt-1.5">
-        <span className="gf-tile-icon">
+        <span className={`gf-tile-icon transition-opacity ${onToggleSelect ? (selectionActive || selected ? 'opacity-0' : 'group-hover:opacity-0 group-focus-within:opacity-0') : ''}`}>
           {source.kind === 'WEB_PAGE' && source.host ? (
             <SiteFavicon host={source.host} fallbackIcon={meta.icon} className="size-3.5" />
           ) : (

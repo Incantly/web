@@ -7,6 +7,7 @@ import { WORKSPACE_THEME_EVENT } from '@/lib/workspaceTheme'
 import { CONTROLS, useFigureThumbnails } from '@/hooks/use-figure-thumbnail'
 import { useNotePreview } from '@/hooks/use-note-preview'
 import type { NoteIntentProps } from '@/hooks/use-note-prefetch'
+import { SelectionCheckbox } from './bulkSelection'
 import type { PreviewLine } from './notePreviewModel'
 
 type GlassFileProps = {
@@ -22,6 +23,9 @@ type GlassFileProps = {
   art?: 'lines' | 'dots'
   /** A board's preview picture URL; its paper shows while there is none or it fails to load. */
   picture?: string | null
+  selected?: boolean
+  selectionActive?: boolean
+  onToggleSelect?: (shiftKey: boolean) => void
 }
 
 type Block = { kind: 'line'; line: PreviewLine } | { kind: 'figures'; lines: PreviewLine[] }
@@ -130,11 +134,35 @@ function NotePage({ id }: { id: string }) {
  * A note or board as a file tile: a soft frame with its type icon, name and menu on top, and a
  * white page below: a note's first lines with its figures drawn as real pictures, or a board's paper.
  */
-export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions, art, picture }: GlassFileProps) {
-  return <div className="gf-tile group relative">
-    <button type="button" onClick={onOpen} {...intent} aria-label={`Open ${name}`} className="gf-tile-hit" />
+export function GlassFile({ id, name, meta, icon, onOpen, intent, badge, actions, art, picture, selected = false, selectionActive = false, onToggleSelect }: GlassFileProps) {
+  return <div className={`gf-tile group relative ${selected ? 'ring-2 ring-button' : ''}`}>
+    <button
+      type="button"
+      onClick={(event) => {
+        if (selectionActive && onToggleSelect) {
+          event.preventDefault()
+          onToggleSelect(event.shiftKey)
+          return
+        }
+        onOpen()
+      }}
+      {...(selectionActive ? {} : intent)}
+      aria-label={selectionActive ? `${selected ? 'Deselect' : 'Select'} ${name}` : `Open ${name}`}
+      className="gf-tile-hit"
+    />
+    {onToggleSelect ? (
+      <div className="absolute left-3 top-[0.95rem] z-[3]">
+        <SelectionCheckbox
+          variant="card"
+          checked={selected}
+          alwaysVisible={selectionActive}
+          onToggle={onToggleSelect}
+          label={`${selected ? 'Deselect' : 'Select'} ${name}`}
+        />
+      </div>
+    ) : null}
     <div className="pointer-events-none relative flex min-h-11 items-center gap-2.5 pl-3 pr-12 pt-1.5">
-      <span className="gf-tile-icon"><AppIcon name={icon} className="size-3.5" /></span>
+      <span className={`gf-tile-icon transition-opacity ${onToggleSelect ? (selectionActive || selected ? 'opacity-0' : 'group-hover:opacity-0 group-focus-within:opacity-0') : ''}`}><AppIcon name={icon} className="size-3.5" /></span>
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{name}</span>
     </div>
     {actions ? <div className="absolute right-1 top-1 z-[2]">{actions}</div> : null}

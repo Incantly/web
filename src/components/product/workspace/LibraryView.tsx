@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { SiteFavicon } from '../SiteFavicon'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
@@ -9,6 +9,7 @@ import type { SourceVersionDto } from '../../../lib/api/library'
 import type { Navigate, SourceKind, SourceRecord, SourceStatus, SpaceRecord } from './model'
 import { sensitivities, sourceKindMeta, sourceKinds } from './model'
 import { updatedLabel } from './SpaceViews'
+import { BulkActionBar, SelectToggleButton, SelectionCheckbox, runBatched, useBulkSelection } from './bulkSelection'
 import { processingSummary, stageLabel } from './sourceStatus'
 import { useLibraryActions, useSource, useSourceProcessing, useSourceSpaces } from './useLibrary'
 import { useCurrentUser } from '../SessionGate'
@@ -51,6 +52,7 @@ export function LibraryView() {
   const { navigate, openSourceId, openSource: onOpenSource } = useNavigation()
   const { openDialog } = useWorkspaceUI()
   const onAdd = () => openDialog('source')
+  const actions = useLibraryActions(userId)
   const [kind, setKind] = useState<SourceKind | 'ALL'>('ALL')
   const [status, setStatus] = useState<SourceStatus | 'ALL'>('ALL')
   const [query, setQuery] = useState('')
@@ -65,12 +67,52 @@ export function LibraryView() {
     return title.includes(trimmedQuery) || typeLabel.includes(trimmedQuery)
   })
 
+  const visibleIds = useMemo(() => visible.map((source) => source.id), [visible])
+  const selection = useBulkSelection(visibleIds)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
+
+  const selectedSources = useMemo(() => {
+    const picked = new Set(selection.selectedVisibleIds)
+    return visible.filter((source) => picked.has(source.id))
+  }, [visible, selection.selectedVisibleIds])
+
+  const onConfirmBulkDelete = async () => {
+    if (!selectedSources.length || bulkBusy) return
+    setBulkBusy(true)
+    setBulkError(null)
+    try {
+      const { failed } = await runBatched(selectedSources, (source) =>
+        actions.remove.mutateAsync(source.id),
+      )
+      if (openSourceId && selectedSources.some((s) => s.id === openSourceId)) {
+        onOpenSource(null)
+      }
+      selection.clear()
+      if (failed.length) {
+        setBulkError(
+          `Could not delete ${failed.length} ${failed.length === 1 ? 'source' : 'sources'}: ${apiErrorMessage(failed[0]!.error)}`,
+        )
+      }
+    } finally {
+      setBulkBusy(false)
+      setConfirmBulkDelete(false)
+    }
+  }
+
   return <PageFrame wide>
     <PageHeading
       title="Library"
       subtitle="Everything you study from: files, recordings, captions, web pages and text. Add a source once and use it in any Space or note."
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          {visible.length ? (
+            <SelectToggleButton
+              active={selection.active}
+              onToggle={() => (selection.active ? selection.clear() : selection.enter())}
+            />
+          ) : null}
           <ViewModeToggle value={viewMode} onChange={setViewMode} label="Library layout" />
           <button type="button" onClick={onAdd} className={buttonPrimary}><AppIcon name="upload" className="size-4" />Add to Library</button>
         </div>
@@ -114,6 +156,15 @@ export function LibraryView() {
     </div>
 
     <div className="mt-6">
+      <BulkActionBar
+        selection={selection}
+        totalCount={visible.length}
+        deleteLabel="Delete"
+        busy={bulkBusy}
+        error={bulkError}
+        onClearError={() => setBulkError(null)}
+        onRequestDelete={() => setConfirmBulkDelete(true)}
+      />
       {listStatus.loading ? <ListSkeleton rows={5} label="Loading Library" />
         : listStatus.error ? <ErrorState message={apiErrorMessage(listStatus.error)} onRetry={listStatus.retry} />
         : visible.length ? (
@@ -127,6 +178,9 @@ export function LibraryView() {
                       source={source}
                       metaText={`${meta.label} · ${updatedLabel(source.updatedAt)}`}
                       onOpen={() => onOpenSource(source.id)}
+                      selected={selection.isSelected(source.id)}
+                      selectionActive={selection.active}
+                      onToggleSelect={(shiftKey) => selection.toggle(source.id, shiftKey)}
                     />
                   </li>
                 )
@@ -134,7 +188,14 @@ export function LibraryView() {
             </ul>
           ) : (
           <div>
-            <div className="hidden grid-cols-[minmax(0,2fr)_minmax(7rem,0.9fr)_minmax(7.5rem,0.8fr)_minmax(6.5rem,0.7fr)_1.25rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid">
+            <div className="hidden grid-cols-[1.5rem_minmax(0,2fr)_minmax(7rem,0.9fr)_minmax(7.5rem,0.8fr)_minmax(6.5rem,0.7fr)_1.25rem] items-center gap-4 px-3 pb-2.5 text-xs font-semibold uppercase tracking-[0.06em] text-subtle sm:grid">
+              <SelectionCheckbox
+                checked={selection.allSelected}
+                indeterminate={selection.someSelected}
+                onToggle={() => selection.toggleAll()}
+                label={selection.allSelected ? 'Deselect all sources' : 'Select all sources'}
+                alwaysVisible
+              />
               <span>Name</span>
               <span>Type</span>
               <span>Created</span>
@@ -145,12 +206,30 @@ export function LibraryView() {
               {visible.map((source) => {
                 const meta = sourceKindMeta(source.kind)
                 const dateText = updatedLabel(source.updatedAt)
+                const isChecked = selection.isSelected(source.id)
                 return (
-                  <li key={source.id}>
+                  <li
+                    key={source.id}
+                    className={`group grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-4 rounded-xl px-3 transition-colors ${
+                      isChecked ? 'bg-button/[0.08]' : 'hover:bg-surface/60'
+                    }`}
+                  >
+                    <SelectionCheckbox
+                      checked={isChecked}
+                      alwaysVisible={selection.active}
+                      onToggle={(shiftKey) => selection.toggle(source.id, shiftKey)}
+                      label={`${isChecked ? 'Deselect' : 'Select'} ${source.title}`}
+                    />
                     <button
                       type="button"
-                      onClick={() => onOpenSource(source.id)}
-                      className="grid min-h-[4.25rem] w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 rounded-xl px-3 py-3 text-left transition-colors hover:bg-surface/60 sm:grid-cols-[minmax(0,2fr)_minmax(7rem,0.9fr)_minmax(7.5rem,0.8fr)_minmax(6.5rem,0.7fr)_1.25rem]"
+                      onClick={(event) => {
+                        if (selection.active) {
+                          selection.toggle(source.id, event.shiftKey)
+                          return
+                        }
+                        onOpenSource(source.id)
+                      }}
+                      className="grid min-h-[4.25rem] w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-4 py-3 text-left sm:grid-cols-[minmax(0,2fr)_minmax(7rem,0.9fr)_minmax(7.5rem,0.8fr)_minmax(6.5rem,0.7fr)_1.25rem]"
                     >
                       <span className="flex min-w-0 items-center gap-3">
                         <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted">
@@ -186,6 +265,15 @@ export function LibraryView() {
     </div>
 
     <SourceDrawer userId={userId} sourceId={openSourceId} listed={sources.find((source) => source.id === openSourceId)} spaces={spaces} navigate={navigate} onClose={() => onOpenSource(null)} />
+    <ConfirmDialog
+      open={confirmBulkDelete}
+      onClose={() => { if (!bulkBusy) setConfirmBulkDelete(false) }}
+      destructive
+      confirmLabel={bulkBusy ? 'Deleting…' : 'Delete'}
+      title={`Delete ${selectedSources.length} ${selectedSources.length === 1 ? 'source' : 'sources'}?`}
+      body="These sources will be removed from your Library and unlinked from any Spaces and notes that use them. This can’t be undone."
+      onConfirm={() => { void onConfirmBulkDelete() }}
+    />
   </PageFrame>
 }
 
