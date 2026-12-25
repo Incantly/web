@@ -23,7 +23,7 @@ import { useSpaceStudy, type SpaceStudyValue } from '@/hooks/use-space-study'
 import type { Artifact } from '../../../lib/api/artifacts'
 import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
 import { StatusIcon, type StatusIconState } from './StatusIcon'
-import { NewSpaceFolder, NewSpaceKey, SpaceFolder } from './SpaceFolder'
+import { NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { boardRows } from './boardModel'
 import { BoardPicture, GlassFile } from './GlassFile'
 import { SourceGlassFile } from './SourceGlassFile'
@@ -112,7 +112,6 @@ export function SpacesView() {
           ) : (
             <ul className="grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {listed.map((space, index) => <li key={space.id} className="flex w-full min-w-0 justify-center"><SpaceFolder space={space} appearDelay={Math.min(index, 5) * 140} /></li>)}
-              {status === 'ACTIVE' ? <li className="flex w-full min-w-0 justify-center"><NewSpaceFolder onAdd={onNewSpace} appearDelay={Math.min(listed.length, 5) * 140} /></li> : null}
             </ul>
           )
         ) : status === 'ACTIVE'
