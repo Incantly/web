@@ -635,7 +635,7 @@ export function NotesView() {
                       return (
                         <li
                           key={board.id}
-                          className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[1.5rem_minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem] ${
+                          className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-4 px-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[1.5rem_minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem] ${
                             isChecked ? 'bg-button/[0.08]' : 'hover:bg-surface/60'
                           }`}
                         >
@@ -705,7 +705,7 @@ export function NotesView() {
                     return (
                       <li
                         key={note.id}
-                        className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-4 rounded-xl px-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[1.5rem_minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem] ${
+                        className={`group grid grid-cols-[1.5rem_minmax(0,1fr)_2.75rem] items-center gap-4 px-3 transition-colors sm:grid-cols-[1.5rem_minmax(0,2fr)_minmax(9rem,1fr)_minmax(8rem,0.8fr)_2.75rem] md:grid-cols-[1.5rem_minmax(0,1.8fr)_minmax(10rem,1.2fr)_minmax(8rem,0.9fr)_minmax(6.5rem,0.7fr)_2.75rem] ${
                           isChecked ? 'bg-button/[0.08]' : 'hover:bg-surface/60'
                         }`}
                       >
