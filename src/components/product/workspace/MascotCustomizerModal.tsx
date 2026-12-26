@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Incantly, createIncantly } from 'incantly-mascot'
 import { AppIcon } from '../AppIcon'
+import { hasLiveWebGLContext } from './AssistantMascotButton'
 import {
   buildMascotColours,
+  getMascotStops,
   isBodyAllowedForHead,
   MASCOT_BODIES,
   MASCOT_FIGURES,
@@ -32,7 +34,10 @@ export function MascotCustomizerModal({
 }) {
   const { config, update, reset } = useMascotCustomization()
   const [form, setForm] = useState<'figure' | 'ball'>('figure')
+  const [canvasReady, setCanvasReady] = useState(false)
+  const previewRef = useRef<HTMLDivElement>(null)
   const colourKey = mascotColourKey(config)
+  const stops = getMascotStops(config)
 
   // Create the preview store once; colours, head/body, and spikiness all update live in place without recreating WebGL.
   const store = useMemo(() => {
@@ -72,6 +77,28 @@ export function MascotCustomizerModal({
     if (!open) return
     store.feel('delighted', { over: 0.25, hold: 1.8 })
     store.hands('wave', { hold: 1.8 })
+    let cancelled = false
+    let raf2 = 0
+    let boundCanvas: HTMLCanvasElement | null = null
+    const onContextLost = () => setCanvasReady(false)
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (cancelled) return
+        if (hasLiveWebGLContext(previewRef.current)) {
+          setCanvasReady(true)
+          boundCanvas = previewRef.current?.querySelector('canvas') ?? null
+          boundCanvas?.addEventListener('webglcontextlost', onContextLost)
+        } else {
+          setCanvasReady(false)
+        }
+      })
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf1)
+      cancelAnimationFrame(raf2)
+      boundCanvas?.removeEventListener('webglcontextlost', onContextLost)
+    }
   }, [open, store])
 
   const triggerWave = () => {
@@ -107,17 +134,39 @@ export function MascotCustomizerModal({
               className="grid size-40 cursor-pointer place-items-center bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-button"
             >
               <div
-                className={`h-full w-full transition-transform duration-300 ${
+                ref={previewRef}
+                className={`relative h-full w-full transition-transform duration-300 ${
                   form === 'ball' ? 'scale-125' : 'scale-100'
                 }`}
               >
+                <svg
+                  viewBox="0 0 160 160"
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 h-full w-full p-3 transition-opacity duration-200 ${
+                    canvasReady ? 'opacity-0' : 'opacity-100'
+                  }`}
+                >
+                  <defs>
+                    <linearGradient id="customizer-mascot-fallback-grad" x1="25%" y1="10%" x2="75%" y2="95%">
+                      <stop offset="0%" stopColor={stops[0]} />
+                      <stop offset="52%" stopColor={stops[1]} />
+                      <stop offset="100%" stopColor={stops[2]} />
+                    </linearGradient>
+                  </defs>
+                  <rect x="26" y="28" width="108" height="104" rx="52" fill="url(#customizer-mascot-fallback-grad)" />
+                  <rect x="52" y="72" width="14" height="7" rx="3.5" fill="#FFFFFF" />
+                  <rect x="94" y="72" width="14" height="7" rx="3.5" fill="#FFFFFF" />
+                  <path d="M 62 94 Q 80 108 98 94" fill="none" stroke="#FFFFFF" strokeWidth="6.5" strokeLinecap="round" />
+                </svg>
                 <Incantly
                   incantly={store}
                   framing={form === 'ball' ? 'face' : 'bust'}
                   look={mascotLookProp(config.style)}
                   lookAmount={config.lookAmount}
                   lookSize={config.lookSize}
-                  className="h-full w-full"
+                  className={`relative z-10 h-full w-full transition-opacity duration-200 ${
+                    canvasReady ? 'opacity-100' : 'opacity-0'
+                  }`}
                 />
               </div>
             </button>

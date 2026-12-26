@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Incantly, createIncantly, defineFeeling, type FeelingName } from 'incantly-mascot'
+import { hasLiveWebGLContext } from '../workspace/AssistantMascotButton'
 import {
   buildMascotColours,
   getMascotStops,
@@ -91,18 +92,23 @@ export function AssistantReplyMascot({ mood }: { mood: ReplyMascotMood }) {
   useEffect(() => {
     let cancelled = false
     let raf2 = 0
+    let boundCanvas: HTMLCanvasElement | null = null
+    const onContextLost = () => setCanvasReady(false)
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         if (cancelled) return
-        const canvas = wrapperRef.current?.querySelector('canvas')
-        const hasGl = Boolean(canvas && (canvas.width > 0 || canvas.getContext('webgl2') || canvas.getContext('webgl')))
-        if (hasGl) setCanvasReady(true)
+        if (hasLiveWebGLContext(wrapperRef.current)) {
+          setCanvasReady(true)
+          boundCanvas = wrapperRef.current?.querySelector('canvas') ?? null
+          boundCanvas?.addEventListener('webglcontextlost', onContextLost)
+        }
       })
     })
     return () => {
       cancelled = true
       cancelAnimationFrame(raf1)
       cancelAnimationFrame(raf2)
+      boundCanvas?.removeEventListener('webglcontextlost', onContextLost)
     }
   }, [])
 
