@@ -210,7 +210,7 @@ export function LibraryView() {
                 return (
                   <li
                     key={source.id}
-                    className={`group grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-4 rounded-xl px-3 transition-colors ${
+                    className={`group grid grid-cols-[1.5rem_minmax(0,1fr)] items-center gap-4 px-3 transition-colors ${
                       isChecked ? 'bg-button/[0.08]' : 'hover:bg-surface/60'
                     }`}
                   >
