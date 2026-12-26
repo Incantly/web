@@ -55,6 +55,18 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+/** Checks whether a mounted `<Incantly>` canvas actually obtained a live WebGL context (not blocked by Brave Shields or missing GPU). */
+export function hasLiveWebGLContext(container: HTMLElement | null): boolean {
+  const canvas = container?.querySelector('canvas')
+  if (!canvas) return false
+  try {
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+    return Boolean(gl && !gl.isContextLost())
+  } catch {
+    return false
+  }
+}
+
 /** Lightweight crisp vector mascot head for compact icon-only controls (e.g. selection bubble toolbar). */
 export function MascotHeadGlyph({ className = 'size-5' }: { className?: string }) {
   const { config } = useMascotCustomization()
@@ -150,18 +162,23 @@ export function AssistantMascotButton({
   useEffect(() => {
     let cancelled = false
     let raf2 = 0
+    let boundCanvas: HTMLCanvasElement | null = null
+    const onContextLost = () => setCanvasReady(false)
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         if (cancelled) return
-        const canvas = wrapperRef.current?.querySelector('canvas')
-        const hasGl = Boolean(canvas && (canvas.width > 0 || canvas.getContext('webgl2') || canvas.getContext('webgl')))
-        if (hasGl) setCanvasReady(true)
+        if (hasLiveWebGLContext(wrapperRef.current)) {
+          setCanvasReady(true)
+          boundCanvas = wrapperRef.current?.querySelector('canvas') ?? null
+          boundCanvas?.addEventListener('webglcontextlost', onContextLost)
+        }
       })
     })
     return () => {
       cancelled = true
       cancelAnimationFrame(raf1)
       cancelAnimationFrame(raf2)
+      boundCanvas?.removeEventListener('webglcontextlost', onContextLost)
     }
   }, [])
 
@@ -357,18 +374,23 @@ export function AssistantSidebarMascot({
   useEffect(() => {
     let cancelled = false
     let raf2 = 0
+    let boundCanvas: HTMLCanvasElement | null = null
+    const onContextLost = () => setCanvasReady(false)
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         if (cancelled) return
-        const canvas = wrapperRef.current?.querySelector('canvas')
-        const hasGl = Boolean(canvas && (canvas.width > 0 || canvas.getContext('webgl2') || canvas.getContext('webgl')))
-        if (hasGl) setCanvasReady(true)
+        if (hasLiveWebGLContext(wrapperRef.current)) {
+          setCanvasReady(true)
+          boundCanvas = wrapperRef.current?.querySelector('canvas') ?? null
+          boundCanvas?.addEventListener('webglcontextlost', onContextLost)
+        }
       })
     })
     return () => {
       cancelled = true
       cancelAnimationFrame(raf1)
       cancelAnimationFrame(raf2)
+      boundCanvas?.removeEventListener('webglcontextlost', onContextLost)
     }
   }, [])
 
@@ -466,6 +488,7 @@ export function AssistantSidebarMascot({
     )
   }
 
+  const stops = getMascotStops(config)
   return (
     <button
       ref={containerRef}
@@ -480,6 +503,25 @@ export function AssistantSidebarMascot({
           form === 'ball' ? 'scale-[1.35]' : 'scale-100'
         }`}
       >
+        <svg
+          viewBox="0 0 160 160"
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 h-full w-full p-2 transition-opacity duration-200 ${
+            canvasReady ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          <defs>
+            <linearGradient id="sidebar-mascot-fallback-grad" x1="25%" y1="10%" x2="75%" y2="95%">
+              <stop offset="0%" stopColor={stops[0]} />
+              <stop offset="52%" stopColor={stops[1]} />
+              <stop offset="100%" stopColor={stops[2]} />
+            </linearGradient>
+          </defs>
+          <rect x="26" y="28" width="108" height="104" rx="52" fill="url(#sidebar-mascot-fallback-grad)" />
+          <rect x="52" y="72" width="14" height="7" rx="3.5" fill="#FFFFFF" />
+          <rect x="94" y="72" width="14" height="7" rx="3.5" fill="#FFFFFF" />
+          <path d="M 62 94 Q 80 108 98 94" fill="none" stroke="#FFFFFF" strokeWidth="6.5" strokeLinecap="round" />
+        </svg>
         <Incantly
           incantly={store}
           framing={form === 'ball' ? 'face' : 'bust'}
