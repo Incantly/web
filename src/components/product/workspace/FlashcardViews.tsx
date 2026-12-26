@@ -416,7 +416,7 @@ function FrontText({ front, cloze, clozeAnswers }: { front: string; cloze: boole
     if (run.kind === 'text') return <span key={index}><LiveText text={run.text} /></span>
     const filled = clozeAnswers?.[run.id]
     if (filled) {
-      return <span key={index} className="mx-1 inline-block rounded-md bg-feature-research px-2 py-0.5 font-semibold text-accent">{filled}</span>
+      return <span key={index} className="mx-1 inline-block rounded-md bg-feature-research px-2 py-0.5 font-semibold text-accent"><LiveText text={filled} /></span>
     }
     return <span key={index} role="img" aria-label={`blank ${run.id}`} className="mx-1 inline-block min-w-16 rounded-md border-b-2 border-strong bg-surface px-2 text-center text-subtle">⋯</span>
   })}</>
@@ -460,7 +460,7 @@ function CurrentCard({ value, card }: { value: DeckReviewValue; card: DueCard })
               <span className="grid flex-1 place-items-center py-6 text-center">
                 <span className="block">
                   <span className="block font-display text-2xl leading-snug text-foreground sm:text-3xl"><FrontText front={card.front} cloze={cloze} /></span>
-                  {hint ? <span className="mt-3 block text-sm text-muted">Hint: {hint}</span> : null}
+                  {hint ? <span className="mt-3 block text-sm text-muted">Hint: <LiveText text={hint} /></span> : null}
                 </span>
               </span>
               <span className="block text-center text-xs text-subtle">{revealStatus.loading ? 'Loading answer…' : 'Tap or press Space to flip'}</span>
@@ -521,7 +521,7 @@ function DueList({ value, onPick, current }: { value: DeckReviewValue; onPick: (
             <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${now ? 'bg-button text-inverse' : 'bg-surface text-muted'}`}>
               <AppIcon name={done ? 'checkCircle' : 'card'} className="size-4" />
             </span>
-            <span className="min-w-0 flex-1 truncate text-sm text-foreground">{entry.type === 'CLOZE' ? formatClozePlainText(entry.front) : entry.front}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-foreground"><LiveText text={entry.type === 'CLOZE' ? formatClozePlainText(entry.front) : entry.front} /></span>
             <span className="shrink-0 text-xs text-muted">{done ? 'Reviewed' : now ? 'Now' : cardTypeLabel(entry)}</span>
           </button>
         </li>

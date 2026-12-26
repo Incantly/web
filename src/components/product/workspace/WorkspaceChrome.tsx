@@ -153,10 +153,12 @@ export function TopBarTrailing() {
           onClick={() => setCustomizerOpen(true)}
           label="Customize mascot"
         />
-        <MascotCustomizerModal
-          open={customizerOpen}
-          onClose={() => setCustomizerOpen(false)}
-        />
+        {customizerOpen ? (
+          <MascotCustomizerModal
+            open
+            onClose={() => setCustomizerOpen(false)}
+          />
+        ) : null}
       </>
     ) : null}
     <NotificationsBell />

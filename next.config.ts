@@ -13,6 +13,22 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Content-hashed Next.js static bundles (CSS/JS/fonts) can be cached forever.
+        source: '/_next/static/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        ],
+      },
+      {
+        // Never serve stale cached HTML across Cloudflare deployments: stale HTML
+        // references old hashed /_next/static/chunks/*.css files that 404 after a deploy,
+        // causing an unstyled page on mobile until the user refreshes.
+        source: '/((?!_next/static|_next/image|wasm|favicon|icon|apple-icon|manifest|robots|sitemap|llms).*)',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' },
+        ],
+      },
+      {
         // Harper's 20 MB WASM binary exceeds Chrome's incognito/in-memory HTTP cache
         // entry cap (~10-16 MB), causing net::ERR_CACHE_WRITE_FAILURE and aborting
         // WebAssembly.compileStreaming. Bypassing the HTTP cache avoids the abort.

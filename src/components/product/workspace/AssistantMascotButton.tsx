@@ -158,8 +158,13 @@ export function AssistantMascotButton({
     )
   }, [])
 
-  // Detect first WebGL frame for instant SVG -> WebGL handoff
+  // Detect first live WebGL frame for instant SVG -> WebGL handoff; stay on SVG if WebGL is blocked (e.g. Brave Strict Shields).
+  // Unmounts WebGL while `open` is true so only one WebGL mascot context runs at a time (prevents Brave/SwiftShader lag).
   useEffect(() => {
+    if (open) {
+      setCanvasReady(false)
+      return
+    }
     let cancelled = false
     let raf2 = 0
     let boundCanvas: HTMLCanvasElement | null = null
@@ -180,7 +185,7 @@ export function AssistantMascotButton({
       cancelAnimationFrame(raf2)
       boundCanvas?.removeEventListener('webglcontextlost', onContextLost)
     }
-  }, [])
+  }, [open])
 
   // Periodic wake-up while sleeping in the top bar: wake, shake, smile, then drift back to sleep
   useEffect(() => {
@@ -301,16 +306,18 @@ export function AssistantMascotButton({
             </>
           )}
         </svg>
-        <Incantly
-          incantly={store}
-          framing="face"
-          look={mascotLookProp(config.style)}
-          lookAmount={config.lookAmount}
-          lookSize={config.lookSize}
-          className={`relative z-10 h-full w-full transition-opacity duration-200 ${
-            canvasReady ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
+        {!open ? (
+          <Incantly
+            incantly={store}
+            framing="face"
+            look={mascotLookProp(config.style)}
+            lookAmount={config.lookAmount}
+            lookSize={config.lookSize}
+            className={`relative z-10 h-full w-full transition-opacity duration-200 ${
+              canvasReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        ) : null}
       </div>
     </button>
   )

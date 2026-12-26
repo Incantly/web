@@ -24,7 +24,7 @@ import { GlassFile } from './GlassFile'
 import { boardThumbnailUrl } from '../../../lib/api/boards'
 import { NewSpaceKey, SpaceFolder } from './SpaceFolder'
 import { PickerDialog } from './dialogs'
-import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, NotesGridSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary } from './ui'
+import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, NotesGridSkeleton, PageFrame, PageHeading, SharedBadge, SpaceGlyph, SplitButton, Tabs, buttonPrimary, buttonSecondary } from './ui'
 
 /** Loading state of the server notes list. */
 export type ListStatus = { loading: boolean; error: unknown; retry: () => void; hasMore?: boolean; loadMore?: () => void; loadingMore?: boolean }
@@ -297,7 +297,7 @@ export function HomeView() {
 export function NotesView() {
   const user = useCurrentUser()
   const { notes, status: notesStatus, createNote, deleteNote } = useNotes()
-  const { boards, trashBoard } = useBoards()
+  const { boards, createBoard, trashBoard } = useBoards()
   const { shared, leaveSharedNote } = useSharedNotes()
   const { spaces, addNoteToSpace } = useSpaces()
   const { navigate, openBoard } = useNavigation()
@@ -499,10 +499,16 @@ export function NotesView() {
               </svg>
             </button>
           </div>
-          <button type="button" onClick={onNewNote} className={buttonPrimary}>
-            <AppIcon name="plus" className="size-4" />
-            New note
-          </button>
+          <SplitButton
+            label="New note"
+            icon="plus"
+            onClick={onNewNote}
+            menuLabel="More ways to create"
+            items={[
+              { label: 'New notebook', icon: 'journal', onSelect: () => createBoard('notebook') },
+              { label: 'New whiteboard', icon: 'board', onSelect: () => createBoard('whiteboard') },
+            ]}
+          />
         </div>
       }
     />
