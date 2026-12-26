@@ -19,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <head>
         <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt" />
       </head>
-      <body className="min-w-[20rem] bg-canvas font-sans text-foreground antialiased">
+      <body className="min-w-[20rem] bg-canvas font-sans text-foreground antialiased" suppressHydrationWarning>
         <Script id="workspace-theme-boot" strategy="beforeInteractive">
           {WORKSPACE_THEME_BOOT}
         </Script>
