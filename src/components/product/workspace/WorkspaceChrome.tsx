@@ -138,12 +138,13 @@ export function TopBarLeading() {
   </>
 }
 
-/** Chat (on a note), mascot customizer (on Home), and notifications at the end of the top bar. */
+/** Chat (on a note), mascot customizer (on Home only), and notifications at the end of the top bar. */
 export function TopBarTrailing() {
+  const { view } = useNavigation()
   const { toggleAssistant } = useWorkspaceUI()
   const { available, open } = useAssistant()
   const [customizerOpen, setCustomizerOpen] = useState(false)
-  const showCustomizer = !available
+  const showCustomizer = !available && view === 'home'
   return <>
     {available ? <AssistantMascotButton open={open} onClick={toggleAssistant} /> : null}
     {showCustomizer ? (
