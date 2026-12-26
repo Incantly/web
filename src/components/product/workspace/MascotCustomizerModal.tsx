@@ -34,6 +34,7 @@ export function MascotCustomizerModal({
 }) {
   const { config, update, reset } = useMascotCustomization()
   const [form, setForm] = useState<'figure' | 'ball'>('figure')
+  const [glMounted, setGlMounted] = useState(false)
   const [canvasReady, setCanvasReady] = useState(false)
   const previewRef = useRef<HTMLDivElement>(null)
   const colourKey = mascotColourKey(config)
@@ -74,9 +75,26 @@ export function MascotCustomizerModal({
   }, [store, form])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setGlMounted(false)
+      setCanvasReady(false)
+      return
+    }
     store.feel('delighted', { over: 0.25, hold: 1.8 })
     store.hands('wave', { hold: 1.8 })
+    // Defer WebGL canvas creation by one frame so the modal opens instantly without blocking click paint (critical on Brave).
+    let cancelled = false
+    const frame = requestAnimationFrame(() => {
+      if (!cancelled) setGlMounted(true)
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
+  }, [open, store])
+
+  useEffect(() => {
+    if (!open || !glMounted) return
     let cancelled = false
     let raf2 = 0
     let boundCanvas: HTMLCanvasElement | null = null
@@ -99,7 +117,7 @@ export function MascotCustomizerModal({
       cancelAnimationFrame(raf2)
       boundCanvas?.removeEventListener('webglcontextlost', onContextLost)
     }
-  }, [open, store])
+  }, [open, glMounted])
 
   const triggerWave = () => {
     store.feel('delighted', { over: 0.2, hold: 1.6 })
@@ -158,16 +176,18 @@ export function MascotCustomizerModal({
                   <rect x="94" y="72" width="14" height="7" rx="3.5" fill="#FFFFFF" />
                   <path d="M 62 94 Q 80 108 98 94" fill="none" stroke="#FFFFFF" strokeWidth="6.5" strokeLinecap="round" />
                 </svg>
-                <Incantly
-                  incantly={store}
-                  framing={form === 'ball' ? 'face' : 'bust'}
-                  look={mascotLookProp(config.style)}
-                  lookAmount={config.lookAmount}
-                  lookSize={config.lookSize}
-                  className={`relative z-10 h-full w-full transition-opacity duration-200 ${
-                    canvasReady ? 'opacity-100' : 'opacity-0'
-                  }`}
-                />
+                {glMounted ? (
+                  <Incantly
+                    incantly={store}
+                    framing={form === 'ball' ? 'face' : 'bust'}
+                    look={mascotLookProp(config.style)}
+                    lookAmount={config.lookAmount}
+                    lookSize={config.lookSize}
+                    className={`relative z-10 h-full w-full transition-opacity duration-200 ${
+                      canvasReady ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                ) : null}
               </div>
             </button>
             <div className="mt-1.5 flex items-center gap-1.5">
