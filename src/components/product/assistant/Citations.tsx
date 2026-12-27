@@ -21,6 +21,10 @@ export type CitationItem = {
   href?: string
   /** Open-access PDF URL (paper citations): rendered as a compact inline PDF pill. */
   pdfUrl?: string
+  /** Optional one-click action to index this external link/PDF into the user's Space or Library. */
+  onSaveToLibrary?: () => Promise<void>
+  /** Label for the save action (e.g. "Add to Space" or "Add to Library"). */
+  saveLabel?: string
 }
 
 export function citationTargetId(prefix: string, citationId: string) {
@@ -73,6 +77,41 @@ export function CitationStack({ citations, limit = 3, className = '' }: { citati
   </span>
 }
 
+function CitationSaveButton({ onSave, label }: { onSave: () => Promise<void>; label: string }) {
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  async function handleClick(event: React.MouseEvent) {
+    event.preventDefault()
+    event.stopPropagation()
+    if (state === 'saving' || state === 'saved') return
+    setState('saving')
+    try {
+      await onSave()
+      setState('saved')
+    } catch {
+      setState('error')
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={(e) => void handleClick(e)}
+      disabled={state === 'saving' || state === 'saved'}
+      title={state === 'saved' ? 'Indexed in your library' : label}
+      aria-label={state === 'saved' ? 'Saved' : label}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[0.7rem] font-medium transition-colors ${
+        state === 'saved'
+          ? 'border-accent/30 bg-accent/10 text-accent'
+          : state === 'error'
+            ? 'border-danger/40 bg-danger-surface text-danger hover:bg-danger-surface/80'
+            : 'border-default bg-surface text-muted hover:border-strong hover:text-foreground'
+      }`}
+    >
+      <AppIcon name={state === 'saved' ? 'check' : 'plus'} className="size-3" />
+      <span>{state === 'saving' ? 'Adding…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Retry' : label}</span>
+    </button>
+  )
+}
+
 function CitationRow({ citation, index, idPrefix, highlighted = false }: { citation: CitationItem; index: number; idPrefix: string; highlighted?: boolean }) {
   const id = citationTargetId(idPrefix, citation.id)
   const href = safeExternalUrl(citation.href)
@@ -116,6 +155,7 @@ function CitationRow({ citation, index, idPrefix, highlighted = false }: { citat
           PDF
           <span className="sr-only">(opens in a new tab)</span>
         </a>
+        {citation.onSaveToLibrary ? <CitationSaveButton onSave={citation.onSaveToLibrary} label={citation.saveLabel ?? 'Add to Library'} /> : null}
         {badge}
         <a href={href} target="_blank" rel="noopener noreferrer" aria-label="Open link" className="text-muted transition-colors group-hover/cite:text-foreground">
           <ExternalLinkGlyph className="size-3.5 shrink-0" />
@@ -127,12 +167,17 @@ function CitationRow({ citation, index, idPrefix, highlighted = false }: { citat
   const primaryHref = href ?? pdfUrl
   if (primaryHref) {
     return (
-      <a id={id} href={primaryHref} target="_blank" rel="noopener noreferrer" title={titleHint} className={`${rowBase} hover:bg-surface`}>
-        {lead}
+      <div id={id} tabIndex={-1} title={titleHint} className={`${rowBase} hover:bg-surface`}>
+        <a href={primaryHref} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none">
+          {lead}
+          <span className="sr-only">(opens in a new tab)</span>
+        </a>
+        {citation.onSaveToLibrary ? <CitationSaveButton onSave={citation.onSaveToLibrary} label={citation.saveLabel ?? 'Add to Library'} /> : null}
         {badge}
-        <ExternalLinkGlyph className="size-3.5 shrink-0 text-muted transition-colors group-hover/cite:text-foreground" />
-        <span className="sr-only">(opens in a new tab)</span>
-      </a>
+        <a href={primaryHref} target="_blank" rel="noopener noreferrer" aria-label="Open link" className="text-muted transition-colors group-hover/cite:text-foreground">
+          <ExternalLinkGlyph className="size-3.5 shrink-0" />
+        </a>
+      </div>
     )
   }
 

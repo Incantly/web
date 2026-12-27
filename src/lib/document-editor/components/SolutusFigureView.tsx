@@ -8,6 +8,8 @@ import {
   type AxisNumberTypeId,
 } from '@/components/product/workspace/figureModel'
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
+import { useAssistantOptional } from '@/hooks/use-assistant'
+import { MascotHeadGlyph } from '@/components/product/workspace/AssistantMascotButton'
 import { Select } from '@/components/product/workspace/Select'
 import { Camera3DViewStrip } from '@/components/product/workspace/Camera3DViewStrip'
 import { FigureGenerationOverlay } from './FigureGenerationOverlay'
@@ -117,6 +119,8 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
       : undefined
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const assistant = useAssistantOptional()
+  const activeNoteId = assistant?.context.note?.id ?? null
 
   const fig = useSolutusFigure({
     figureId,
@@ -133,6 +137,27 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
       className="incantly-figure-view__corner-actions"
       onMouseDown={(event) => event.stopPropagation()}
     >
+      {activeNoteId ? (
+        <button
+          type="button"
+          className="incantly-figure-view__corner-btn inline-flex items-center gap-1"
+          aria-label="Add figure to chat"
+          title="Add to chat"
+          onClick={() => {
+            assistant?.attachBlock({
+              noteId: activeNoteId,
+              kind: 'figure',
+              targetId: figureId ?? nodeId ?? 'figure',
+              title: title || (fig.is3D ? '3D Figure' : 'Figure'),
+              is3D: fig.is3D,
+              source: fig.draftScript.trim() || undefined,
+            })
+          }}
+        >
+          <MascotHeadGlyph className="size-3.5" />
+          <span>Add to chat</span>
+        </button>
+      ) : null}
       <button
         type="button"
         className="incantly-figure-view__corner-btn"
