@@ -34,6 +34,16 @@ export interface NoteChatThread {
   updatedAt: string
 }
 
+export interface NoteChatQueueItem {
+  id: string
+  threadId: string
+  prompt: string
+  studyTool: string | null
+  seq: number
+  sender: NoteChatSender | null
+  createdAt: string
+}
+
 export interface NoteChatTurn {
   jobId: string
   threadId: string
@@ -73,9 +83,66 @@ export const noteChatApi = {
 
   async listMessages(noteId: string, threadId: string, signal?: AbortSignal) {
     return (
-      await apiFetch<{ thread: NoteChatThread; turns: NoteChatTurn[] }>(
-        `/v1/notes/${enc(noteId)}/chats/${enc(threadId)}/messages`,
-        { signal },
+      await apiFetch<{
+        thread: NoteChatThread
+        turns: NoteChatTurn[]
+        queue: NoteChatQueueItem[]
+      }>(`/v1/notes/${enc(noteId)}/chats/${enc(threadId)}/messages`, { signal })
+    ).data
+  },
+
+  async enqueueMessage(
+    noteId: string,
+    threadId: string,
+    body: { prompt: string; studyTool?: string | null },
+  ) {
+    return (
+      await apiFetch<
+        | { mode: 'IMMEDIATE'; queue: NoteChatQueueItem[] }
+        | { mode: 'QUEUED'; item: NoteChatQueueItem; queue: NoteChatQueueItem[] }
+      >(`/v1/notes/${enc(noteId)}/chats/${enc(threadId)}/queue`, {
+        method: 'POST',
+        body,
+      })
+    ).data
+  },
+
+  async claimNextQueueItem(noteId: string, threadId: string) {
+    return (
+      await apiFetch<{ item: NoteChatQueueItem | null; queue: NoteChatQueueItem[] }>(
+        `/v1/notes/${enc(noteId)}/chats/${enc(threadId)}/queue/claim-next`,
+        { method: 'POST' },
+      )
+    ).data
+  },
+
+  async cancelQueueItem(noteId: string, threadId: string, itemId: string) {
+    return (
+      await apiFetch<{ queue: NoteChatQueueItem[] }>(
+        `/v1/notes/${enc(noteId)}/chats/${enc(threadId)}/queue/${enc(itemId)}`,
+        { method: 'DELETE' },
+      )
+    ).data
+  },
+
+  async stopActiveTurn(noteId: string, threadId: string, jobId: string) {
+    return (
+      await apiFetch<{ stopped: true; queue: NoteChatQueueItem[] }>(
+        `/v1/notes/${enc(noteId)}/chats/${enc(threadId)}/turns/${enc(jobId)}/stop`,
+        { method: 'POST' },
+      )
+    ).data
+  },
+
+  async steerActiveTurn(
+    noteId: string,
+    threadId: string,
+    body: { jobId: string; instruction: string },
+  ) {
+    return (
+      await apiFetch<{ steered: true }>(
+        `/v1/notes/${enc(noteId)}/chats/${enc(threadId)}/steer`,
+        { method: 'POST', body },
       )
     ).data
   },

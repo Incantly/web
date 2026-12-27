@@ -7,6 +7,9 @@ import type { SpaceSourceLinkDto } from '../../../lib/api/spaces'
 import type { SourceRecord, SourceStatus, SpaceRecord } from './model'
 import { priorityLabel, priorityPresets, sourceKindMeta } from './model'
 import { PickerDialog, SpaceFormDialog, type SpaceDraft } from './dialogs'
+import { SpaceShareDialog } from './SpaceShareDialog'
+import { listSharedSpaces, type SharedSpaceSummaryDto } from '../../../lib/api/collabStudy'
+import { UserAvatar } from './UserAvatar'
 import { updateSpaceBody, useSpaceActions, useSpaceNotes, useSpaceSources } from './useSpaces'
 import { BulkActionBar, SelectToggleButton, SelectionCheckbox, runBatched, useBulkSelection } from './bulkSelection'
 import { useCurrentUser } from '../SessionGate'
@@ -71,7 +74,20 @@ export function SpacesView() {
   const onNewSpace = () => openDialog('space')
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
+  const [sharedSpaces, setSharedSpaces] = useState<SharedSpaceSummaryDto[]>([])
   const listed = spaces.filter((space) => space.status === status)
+
+  useEffect(() => {
+    let active = true
+    listSharedSpaces()
+      .then((res) => {
+        if (active) setSharedSpaces(res.items)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [userId])
 
   const listedIds = useMemo(() => listed.map((space) => space.id), [listed])
   const selection = useBulkSelection(listedIds)
@@ -212,6 +228,50 @@ export function SpacesView() {
         ? <EmptyState icon="space" title="No Spaces yet" body="Create a Space for a course, topic or project, then add notes and Library sources to it." action={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
         : <EmptyState icon="archive" title="No archived Spaces" body="Archived Spaces stay readable and can be restored any time." />}
     </div>
+    {status === 'ACTIVE' && sharedSpaces.length > 0 ? (
+      <section className="mt-10" aria-label="Shared Spaces">
+        <div className="mb-3 flex items-center gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-subtle">
+            Shared with you
+          </h2>
+          <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
+            {sharedSpaces.length}
+          </span>
+        </div>
+        <ul className="divide-y divide-default/60 border-y border-default">
+          {sharedSpaces.map((shared) => (
+            <li key={shared.grantId} className="flex items-center justify-between gap-3 px-2 py-3 hover:bg-foreground/[0.03]">
+              <button
+                type="button"
+                onClick={() => navigate(`space:${shared.space.id}`)}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+              >
+                <SpaceGlyph icon={shared.space.icon} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium text-foreground">{shared.space.name}</span>
+                    <span
+                      className="inline-flex size-5 items-center justify-center rounded-full bg-[#2B62D9]/15 text-[#2B62D9] dark:text-[#7BA7FF]"
+                      title={`Shared by ${shared.space.owner.name}`}
+                      aria-label="Shared"
+                    >
+                      <AppIcon name="link" className="size-3" />
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                    <UserAvatar seed={shared.space.owner.id} name={shared.space.owner.name} imageUrl={shared.space.owner.avatarUrl} sizeClassName="size-4" />
+                    <span className="truncate">{shared.space.owner.name}</span>
+                    <span>·</span>
+                    <span>{shared.role === 'EDITOR' ? 'Editor' : 'Viewer'}</span>
+                  </div>
+                </div>
+              </button>
+              <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
+            </li>
+          ))}
+        </ul>
+      </section>
+    ) : null}
     <ConfirmDialog
       open={confirmBulkDelete}
       onClose={() => { if (!bulkBusy) setConfirmBulkDelete(false) }}
@@ -242,6 +302,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
   const [tab, setTab] = useState<'notes' | 'sources' | 'study'>(studySpaceId === space.id ? 'study' : 'notes')
   useEffect(() => { clearStudy() }, [clearStudy])
   const [editing, setEditing] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [picking, setPicking] = useState<'note' | 'source' | null>(null)
   const actions = useSpaceActions(userId)
@@ -350,6 +411,16 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     </div> : null}
     <PageHeading eyebrow="Space" icon={<SpaceGlyph icon={space.icon} size="heading" />} title={space.name} subtitle={space.description ?? undefined}
       actions={<>
+        {archived ? null : (
+          <button
+            type="button"
+            onClick={() => setSharing(true)}
+            className={buttonSecondary}
+          >
+            <AppIcon name="link" className="size-4" />
+            Share
+          </button>
+        )}
         {archived ? null : <SplitButton label="New note" icon="plus" onClick={() => onCreateNote(space.id)} menuLabel="More ways to add a note"
           items={[
             { label: 'New notebook', icon: 'journal', onSelect: () => createBoard('notebook', { spaceId: space.id }) },
@@ -659,6 +730,12 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
     <PickerDialog open={picking === 'source'} onClose={() => setPicking(null)} title="Link a Library source" description="The source stays in your Library and can be linked to other Spaces too." items={unlinkedSources} empty="Every Library source is already linked here."
       render={(source) => <><AppIcon name={sourceKindMeta(source.kind).icon} className="size-4 shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate text-sm text-foreground">{source.title}</span><StatusChip status={source.status} stage={source.stage} /></>}
       onPick={(source) => actions.link.mutate({ spaceId: space.id, sourceId: source.id })} />
+    <SpaceShareDialog
+      open={sharing}
+      spaceId={space.id}
+      spaceName={space.name}
+      onClose={() => setSharing(false)}
+    />
   </PageFrame>
   </div>
 }

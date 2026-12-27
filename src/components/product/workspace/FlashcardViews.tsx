@@ -23,6 +23,7 @@ import { ActionMenu, ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFr
 import { SidePanel } from './sidePanel'
 import { LiveText } from './LiveText'
 import { StudySources } from './StudySources'
+import { CollabFlashcardsPanel } from './CollabFlashcardsPanel'
 import { Select } from '@/components/product/workspace/Select'
 
 /** The deck screen: the new-deck form at `?deck=new`, otherwise the review queue. */
@@ -323,7 +324,7 @@ function DeckReviewScreen({ deckId }: { deckId: string }) {
     </div>
   </PageFrame>
   return <div className="mx-auto flex w-full max-w-2xl flex-col px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6 sm:pt-6">
-    <ReviewTopBar value={value} />
+    <ReviewTopBar value={value} deckId={deckId} />
     {!online ? <OfflineNotice copy="You’re offline. Reconnect to load due cards and send reviews." /> : null}
     <div className="mt-6 sm:mt-10">
       {dueStatus.loading ? <ListSkeleton rows={3} label="Loading due cards" />
@@ -334,8 +335,8 @@ function DeckReviewScreen({ deckId }: { deckId: string }) {
   </div>
 }
 
-/** ✕ to leave, a thin progress bar, the "3 of 20" count and the queue button. */
-function ReviewTopBar({ value }: { value: DeckReviewValue }) {
+/** ✕ to leave, a thin progress bar, the "3 of 20" count, team mastery and the queue button. */
+function ReviewTopBar({ value, deckId }: { value: DeckReviewValue; deckId: string }) {
   const { progress, leave, items, dueStatus, card } = value
   const [queueOpen, setQueueOpen] = useState(false)
   return <header className="flex items-center gap-2 sm:gap-3">
@@ -344,6 +345,11 @@ function ReviewTopBar({ value }: { value: DeckReviewValue }) {
       <div className="fc-bar h-full rounded-full bg-path-done" style={{ width: `${progress.percent}%` }} />
     </div>
     <p className="shrink-0 text-sm font-semibold tabular-nums text-muted">{progress.label}</p>
+    <CollabFlashcardsPanel
+      deckId={deckId}
+      cardIds={items.map((item) => item.id)}
+      activeCardId={card?.id ?? null}
+    />
     {items.length > 0 && !dueStatus.loading ? <button type="button" onClick={() => setQueueOpen((open) => !open)} aria-expanded={queueOpen} className={buttonQuiet} aria-label="Toggle queue">
       <AppIcon name="menu" className="size-4" /><span className="hidden sm:inline">Queue</span>
     </button> : null}
