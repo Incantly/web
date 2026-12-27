@@ -15,6 +15,9 @@ import { BillingMessage, CancelPlanButton, ManageBillingButton, MarketingEmailTo
 import { formatAiAllowanceStatus } from './entitlementsModel'
 import { CollaborationEmailToggle, NoteEmailToggle, ThreadEmailToggle } from './NotificationsSettings'
 import { iconButton } from './ui'
+import { requestWalkthrough } from './walkthroughModel'
+import { useNavigation } from '@/hooks/use-navigation'
+import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { TrashList } from './TrashViews'
 import { readAutocompleteEnabled, writeAutocompleteEnabled } from '@/lib/document-editor/autocompletePref'
 import { readSpellcheckEnabled, writeSpellcheckEnabled } from '@/lib/document-editor/spellcheckPref'
@@ -50,6 +53,24 @@ const APPEARANCE_OPTIONS: { value: WorkspaceThemePreference; label: string }[] =
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ]
+
+function ReplayWalkthroughControl() {
+  const { closeSettings } = useWorkspaceUI()
+  const { activeNoteId } = useNavigation()
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        closeSettings()
+        // Let the settings dialog finish closing so the tour spotlights the page behind it.
+        window.setTimeout(() => requestWalkthrough(), 450)
+      }}
+      className="min-h-11 rounded-lg border border-default bg-surface px-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-raised"
+    >
+      {activeNoteId ? 'Replay note tour' : 'Replay walkthrough'}
+    </button>
+  )
+}
 
 function AppearanceControl() {
   const { preference, resolved, select } = useWorkspaceThemePreference()
@@ -208,6 +229,13 @@ function useSections(): Section[] {
           description: 'Switch Notes between Light, Dark, or match your system appearance automatically.',
           keywords: 'theme dark mode light mode system appearance color',
           control: <AppearanceControl />,
+        },
+        {
+          id: 'walkthrough',
+          label: 'Walkthrough',
+          description: 'Replay the guided tour of Incantly. Inside a note it replays the note editor tour instead.',
+          keywords: 'tour onboarding help guide tutorial walkthrough replay',
+          control: <ReplayWalkthroughControl />,
         },
         {
           id: 'space-memory',

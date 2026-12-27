@@ -30,6 +30,7 @@ import { ConnectionStatusIndicator, TopBarLeading, TopBarTrailing, WorkspaceDial
 import type { CSSProperties } from 'react'
 import { dockedPanelWidth, sidebarWidth } from './workspace/panelWidthModel'
 import { PanelResizeHandle } from './workspace/sidePanel'
+import { Walkthrough } from './workspace/Walkthrough'
 
 import type { WorkspaceView } from './workspace/model'
 
@@ -88,6 +89,7 @@ function WorkspaceShell({ sharedToken }: { sharedToken: string | undefined }) {
 
     <AssistantPanel />
     <WorkspaceDialogs />
+    <Walkthrough />
   </main>
 }
 

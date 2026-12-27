@@ -18,10 +18,12 @@ function Label({ collapsed, children, className = '' }: { collapsed: boolean; ch
   return <span className={`min-w-0 flex-1 truncate ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'} ${className}`}>{children}</span>
 }
 
-function RailItem({ icon, leading, label, active, collapsed, onClick, children, extra, className = '' }: { icon?: IconName; leading?: ReactNode; label: string; active: boolean; collapsed: boolean; onClick: () => void; children?: ReactNode
+function RailItem({ icon, leading, label, active, collapsed, onClick, children, extra, className = '', tour }: { icon?: IconName; leading?: ReactNode; label: string; active: boolean; collapsed: boolean; onClick: () => void; children?: ReactNode
   /** Drag and drop handlers and attributes. */
-  extra?: HTMLAttributes<HTMLButtonElement>; className?: string }) {
-  return <button type="button" onClick={onClick} title={collapsed ? label : undefined} aria-current={active ? 'page' : undefined} {...extra}
+  extra?: HTMLAttributes<HTMLButtonElement>; className?: string
+  /** Walkthrough target id (`data-tour`). */
+  tour?: string }) {
+  return <button type="button" onClick={onClick} title={collapsed ? label : undefined} aria-current={active ? 'page' : undefined} data-tour={tour} {...extra}
     className={`${railButton} ${collapsed ? 'w-10' : 'w-full'} ${active ? 'bg-raised font-medium text-foreground' : 'text-muted'} ${className}`}>
     {leading ?? (icon ? <AppIcon name={icon} className="size-[1.125rem] shrink-0" /> : null)}
     <Label collapsed={collapsed}>{label}</Label>
@@ -40,13 +42,13 @@ function Foldable({ open, children }: { open: boolean; children: ReactNode }) {
  * A list section ("Spaces", "My Library"). Its name opens the section's page (new items come from
  * the New button); the chevron folds the list. Collapsed, the rail shows just the icon, which opens the page.
  */
-function Section({ id, icon, title, collapsed, open, onToggle, onOverview, active, children }: { id: string; icon: IconName; title: string; collapsed: boolean; open: boolean; onToggle: () => void; onOverview: () => void; active: boolean; children: ReactNode }) {
+function Section({ id, icon, title, collapsed, open, onToggle, onOverview, active, children, tour }: { id: string; icon: IconName; title: string; collapsed: boolean; open: boolean; onToggle: () => void; onOverview: () => void; active: boolean; children: ReactNode; tour?: string }) {
   const action = 'grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-foreground'
   return <div className="mt-4">
     {collapsed
-      ? <RailItem icon={icon} label={title} collapsed active={active} onClick={onOverview} />
+      ? <RailItem icon={icon} label={title} collapsed active={active} onClick={onOverview} tour={tour} />
       : <div className="flex items-center">
-        <RailItem icon={icon} label={title} collapsed={false} active={active} onClick={onOverview} className="flex-1" />
+        <RailItem icon={icon} label={title} collapsed={false} active={active} onClick={onOverview} className="flex-1" tour={tour} />
         <button type="button" onClick={onToggle} className={action} aria-expanded={open} aria-controls={id} aria-label={open ? `Hide ${title}` : `Show ${title}`}>
           <AppIcon name="chevron" className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
         </button>
@@ -81,7 +83,7 @@ function NewMenu({ collapsed, onSelect }: { collapsed: boolean; onSelect: (actio
     { action: 'import-url', label: 'Import from web address', icon: 'globe', available: true },
   ]
   return <div className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }} onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false) } }}>
-    <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} aria-haspopup="menu" title={collapsed ? 'New' : undefined}
+    <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} aria-haspopup="menu" title={collapsed ? 'New' : undefined} data-tour="new"
       className={`${railButton} ${collapsed ? 'w-10' : 'w-full'} gloss-btn gloss-btn--fill bg-button !px-[0.6875rem] font-medium text-inverse hover:bg-button-hover hover:text-inverse`}>
       {/* 1px less padding than other rows makes up for the border, so the + sits in the icon column. */}
       <AppIcon name="plus" className="size-[1.125rem] shrink-0" />
@@ -126,17 +128,17 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
     <div className="mt-3"><NewMenu collapsed={collapsed} onSelect={onNew} /></div>
 
     <nav className="mt-3 grid gap-0.5" aria-label="Main navigation">
-      <RailItem icon="search" label="Search" collapsed={collapsed} active={false} onClick={onOpenSearch}><span className={`hidden shrink-0 rounded bg-canvas px-1.5 py-0.5 text-[0.65rem] text-subtle sm:block ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>⌘ K</span></RailItem>
+      <RailItem icon="search" label="Search" collapsed={collapsed} active={false} onClick={onOpenSearch} tour="search"><span className={`hidden shrink-0 rounded bg-canvas px-1.5 py-0.5 text-[0.65rem] text-subtle sm:block ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>⌘ K</span></RailItem>
       <RailItem icon="home" label="Home" collapsed={collapsed} active={view === 'home'} onClick={() => navigate('home')} />
-      <RailItem icon="document" label="All notes" collapsed={collapsed} active={view === 'notes'} onClick={() => navigate('notes')}>{notes.length ? <span className={`shrink-0 text-xs text-subtle ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>{notes.length}</span> : null}</RailItem>
+      <RailItem icon="document" label="All notes" collapsed={collapsed} active={view === 'notes'} onClick={() => navigate('notes')} tour="all-notes">{notes.length ? <span className={`shrink-0 text-xs text-subtle ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>{notes.length}</span> : null}</RailItem>
     </nav>
 
-    <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'}>
+    <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'} tour="spaces">
       {activeSpaces.slice(0, LIST_LIMIT).map((space) => <SpaceRow key={space.id} space={space} active={view === `space:${space.id}`} onOpen={() => navigate(`space:${space.id}`)} onLinkSource={onLinkSource} />)}
       {activeSpaces.length > LIST_LIMIT ? <RailItem icon="more" label={`${activeSpaces.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('spaces')} /> : null}
     </Section>
 
-    <Section id="sidebar-library" icon="library" title="My Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} active={view === 'library'}>
+    <Section id="sidebar-library" icon="library" title="My Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} active={view === 'library'} tour="library">
       {librarySources.slice(0, LIST_LIMIT).map((source) => <RailItem key={source.id} icon={sourceKindMeta(source.kind).icon} label={source.title} collapsed={false} active={false} onClick={() => onOpenSource(source.id)}
         extra={onLinkSource && source.status !== 'ARCHIVED' ? { ...sourceDragProps(source.id, source.title), title: 'Drag onto a Space to add it there' } : undefined} className={onLinkSource ? 'cursor-grab active:cursor-grabbing' : ''} />)}
       {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label={`${librarySources.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('library')} /> : null}
