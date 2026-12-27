@@ -185,8 +185,10 @@ export function stepsSummary(steps: readonly ActivityStep[]) {
 /** One @-menu pick in the chat box: the web scope for that submission only. `off` is the explicit "never search" state. */
 export type WebMention = 'web' | 'papers' | 'both' | 'off'
 
-/** The @-menu's exact options: Search the web · Research papers · Both. Untouched (or dismissed) means automatic. */
-export const mentionMenu: { value: 'web' | 'papers' | 'both'; label: string; description: string; icon: 'globe' | 'paper' }[] = [
+/** The @-menu's options: Quiz · Flashcards · Search the web · Research papers · Both. */
+export const mentionMenu: { value: 'web' | 'papers' | 'both' | 'quiz' | 'flashcards'; label: string; description: string; icon: 'globe' | 'paper' | 'checkCircle' | 'card' }[] = [
+  { value: 'quiz', label: 'Quiz', description: 'Create a multiple-choice or mixed quiz from this note.', icon: 'checkCircle' },
+  { value: 'flashcards', label: 'Flashcards', description: 'Create a flashcard deck from this note.', icon: 'card' },
   { value: 'web', label: 'Search the web', description: 'Answers from your material, plus the public web when it helps.', icon: 'globe' },
   { value: 'papers', label: 'Research papers', description: 'Answers with research papers: authors, venue and open PDFs.', icon: 'paper' },
   { value: 'both', label: 'Both', description: 'Answers from your material, plus the web and research papers.', icon: 'globe' },

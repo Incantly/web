@@ -30,6 +30,7 @@ import { StreamingResponse } from './StreamingResponse'
 import { SharedNoteChat } from './SharedNoteChat'
 import { noteChatApi, type NoteChatAccess } from '@/lib/api/noteChat'
 import { StudyCards } from './StudyCard'
+import { StudyMentionPopup, type StudyMentionKind } from './StudyMentionPopup'
 import { AssistantReplyMascot, ThinkingStatus, type ReplyMascotMood } from './ThinkingStates'
 import { createNewThread, isEmptyThread, loadThreadIndex, recordThreadActivity, removeThread, switchThread, type ChatThreadIndex, type ChatThreadMeta } from './chatThreads'
 import { canSendWithChip, studyChipLabel, studyChips, studyChipsAvailable, studyToolText, type StudyTool } from './studyCardModel'
@@ -584,6 +585,7 @@ function ChatBody({
   const [draft, setDraft] = useState(initialDraft)
   // The study chip in the box (roadmap or flashcards); it rides on the next send only.
   const [studyTool, setStudyTool] = useState<StudyTool | null>(null)
+  const [mentionConfirm, setMentionConfirm] = useState<StudyMentionKind | null>(null)
   const chipsOn = studyChipsAvailable(scope?.kind)
   const activeTool = chipsOn ? studyTool : null
   const { clearAssistantPrompt } = useWorkspaceUI()
@@ -690,6 +692,21 @@ function ChatBody({
       onAnswer={(turn, option) => void chat.answerClarification(turn, option)} />
 
     <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+      {mentionConfirm ? (
+        <StudyMentionPopup
+          kind={mentionConfirm}
+          onCancel={() => setMentionConfirm(null)}
+          onConfirm={(tool, promptText) => {
+            setMentionConfirm(null)
+            const noteScope = choices.find((c) => c.kind === 'NOTE') ?? scope
+            if (!noteScope || limited) return
+            onMessageSent(threadId, promptText)
+            chat.send(promptText, noteScope, 'note.assist', undefined, undefined, tool)
+            setDraft('')
+            setStudyTool(null)
+          }}
+        />
+      ) : null}
       {chipsOn ? (
         <div className="relative z-10 -mb-px flex items-end gap-2 pl-4 pr-2">
           <div
@@ -732,7 +749,11 @@ function ChatBody({
         canSubmit={Boolean(scope) && !limited && canSendWithChip(activeTool, draft, MIN_PROMPT)}
         loading={Boolean(chat.active)} onStop={chat.active ? () => chat.stop(chat.active!) : undefined}
         placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : blockAttachment ? (blockAttachment.kind === 'figure' ? `Ask about "${blockAttachment.title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selection ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
-        actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => setWebPick(value as WebMention)}
+        actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => {
+          if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
+          if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
+          setWebPick(value as WebMention)
+        }}
         hint={draft || limited || !scope ? hint : undefined}
         header={chip || webChip || selection || blockAttachment || activeTool ? <div className="flex flex-col items-start gap-1 px-1">
           {blockAttachment ? <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
@@ -765,7 +786,7 @@ function ChatBody({
   </div>
 }
 
-function ScopeMenu({ choices, value, onChange }: { choices: ScopeChoice[]; value: ScopeChoice | null; onChange: (kind: ScopeKind) => void }) {
+export function ScopeMenu({ choices, value, onChange }: { choices: ScopeChoice[]; value: ScopeChoice | null; onChange: (kind: ScopeKind) => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const listId = useId()
@@ -808,7 +829,7 @@ function ScopeMenu({ choices, value, onChange }: { choices: ScopeChoice[]; value
 }
 
 /** Explicit "web off" for the next submission: sends `webSearch: false`, which never auto-enables. Untoggled, the request leaves web search to the server. */
-function WebOffToggle({ off, onToggle }: { off: boolean; onToggle: () => void }) {
+export function WebOffToggle({ off, onToggle }: { off: boolean; onToggle: () => void }) {
   return <button type="button" onClick={onToggle} aria-pressed={off}
     aria-label={off ? 'Web search off for this question. Turn back to automatic' : 'Turn web search off for this question'}
     title={off ? 'Web search off for this question' : 'Turn web search off for this question'}
@@ -1267,57 +1288,6 @@ function AddToNoteButton({ noteId, markdown }: { noteId: string; markdown: strin
   )
 }
 
-function SaveToLibraryButton({ title, text, space }: { title: string; text: string; space?: SpaceRecord }) {
-  const client = useQueryClient()
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  const dest = space ? 'Space' : 'Library'
-
-  async function save() {
-    if (state === 'saving' || state === 'saved') return
-    setState('saving')
-    try {
-      const cleanTitle = title.replace(/^#+\s*/, '').trim().slice(0, 140) || 'AI research summary'
-      await libraryApi.createSource(
-        {
-          kind: 'PASTED_TEXT',
-          title: cleanTitle,
-          text: text.slice(0, 120_000),
-          sensitivity: 'PRIVATE',
-          ...(space ? { spaceIds: [space.id] } : {}),
-        },
-        newIdempotencyKey(),
-      )
-      void client.invalidateQueries({ queryKey: ['library'] })
-      void client.invalidateQueries({ queryKey: ['sources'] })
-      void client.invalidateQueries({ queryKey: ['spaces'] })
-      setState('saved')
-    } catch {
-      setState('error')
-    }
-  }
-
-  return (
-    <button
-      type="button"
-      onClick={() => void save()}
-      disabled={state === 'saving' || state === 'saved'}
-      title={state === 'saved' ? `Saved and indexed in ${dest}` : `Save this response as an indexed source in ${dest}`}
-      className={`ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-        state === 'saved'
-          ? 'border-accent/30 bg-accent/10 text-accent'
-          : state === 'error'
-            ? 'border-danger/40 bg-danger-surface text-danger hover:bg-danger-surface/80'
-            : 'border-default bg-surface text-foreground hover:bg-raised'
-      }`}
-    >
-      <AppIcon name={state === 'saved' ? 'check' : 'library'} className="size-3.5" />
-      <span>
-        {state === 'saving' ? 'Saving…' : state === 'saved' ? `Saved to ${dest}` : state === 'error' ? 'Retry save' : `Save to ${dest}`}
-      </span>
-    </button>
-  )
-}
-
 function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: AssistantTurn; result: CitedResult; lookup: Lookup; onRetry: () => void; onRevealed: () => void }) {
   const idPrefix = `answer-${turn.id}`
   const { segments, order } = useMemo(() => segmentAnswer(result?.answer ?? '', new Set(result?.citations.map((item: AnswerCitation) => item.ref))), [result])
@@ -1340,10 +1310,7 @@ function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: As
       copyText={plain}
       onRetry={onRetry}
       extraActions={
-        <>
-          {canAddToNote && noteId ? <AddToNoteButton noteId={noteId} markdown={plain} /> : null}
-          {plain.length > 0 ? <SaveToLibraryButton title={turn.request.text} text={plain} space={lookup.space} /> : null}
-        </>
+        canAddToNote && noteId ? <AddToNoteButton noteId={noteId} markdown={plain} /> : undefined
       }
       sources={items}
       sourceIdPrefix={idPrefix}

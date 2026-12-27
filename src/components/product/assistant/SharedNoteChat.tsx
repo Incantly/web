@@ -1,11 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { aiApi, streamJobEvents, type AiJob, type AnswerCitation } from '@/lib/api/ai'
 import { apiErrorMessage } from '@/lib/api/errors'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
-import { libraryApi } from '@/lib/api/library'
 import {
   noteChatApi,
   type NoteChatAccess,
@@ -18,10 +16,23 @@ import { useAssistant } from '@/hooks/use-assistant'
 import { useCurrentUser } from '../SessionGate'
 import { AppIcon } from '../AppIcon'
 import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
-import type { SpaceRecord } from '../workspace/model'
-import { MAX_PROMPT, MIN_PROMPT, eventLabel } from './aiModel'
+import type { NoteRecord, SpaceRecord } from '../workspace/model'
+import {
+  MAX_PROMPT,
+  MIN_PROMPT,
+  chatModes,
+  eventLabel,
+  mentionChip,
+  mentionMenu,
+  mentionRequest,
+  resolveMode,
+  type ScopeKind,
+  type WebMention,
+} from './aiModel'
 import { deriveThreadTitle, type ChatThreadMeta } from './chatThreads'
-import { PromptInput } from './PromptInput'
+import { PromptInput, type PromptAction } from './PromptInput'
+import { ScopeMenu, WebOffToggle, scopeChoices } from './AssistantPanel'
+import { StudyMentionPopup, type StudyMentionKind } from './StudyMentionPopup'
 import { StreamingResponse } from './StreamingResponse'
 import { canSendWithChip, studyChipLabel, studyChips, studyToolText, type StudyTool } from './studyCardModel'
 import { AssistantReplyMascot, ThinkingStatus } from './ThinkingStates'
@@ -205,7 +216,6 @@ export function SharedNoteChat({
   onCloseSidebar: () => void
 }) {
   const user = useCurrentUser()
-  const client = useQueryClient()
   const { blockAttachment, clearBlockAttachment, selection, clearSelection } = useAssistant()
   const [threads, setThreads] = useState<NoteChatThread[]>([])
   // null means composing a brand-new shared chat (not persisted in DB until the first message is sent)
@@ -221,8 +231,36 @@ export function SharedNoteChat({
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [studyTool, setStudyTool] = useState<StudyTool | null>(null)
-  const [savedJobId, setSavedJobId] = useState<string | null>(null)
+  const [mentionConfirm, setMentionConfirm] = useState<StudyMentionKind | null>(null)
+  const [pickedScope, setPickedScope] = useState<ScopeKind | null>(null)
+  const [pickedMode, setPickedMode] = useState<string | null>(null)
+  const [webPick, setWebPick] = useState<WebMention | null>(null)
   const [splitBusy, setSplitBusy] = useState(false)
+
+  const choices = useMemo(
+    () =>
+      scopeChoices({
+        note: { id: noteId, title: '', spaceId: space?.id ?? null } as NoteRecord,
+        space: space?.status === 'ACTIVE' ? space : undefined,
+      }),
+    [noteId, space],
+  )
+  const scope =
+    ((selection || blockAttachment) ? choices.find((c) => c.kind === 'NOTE') : undefined) ??
+    choices.find((c) => c.kind === pickedScope) ??
+    choices.find((c) => c.kind === 'NOTE') ??
+    choices[0] ??
+    null
+  const modes = chatModes(scope?.kind)
+  const mode = resolveMode(scope?.kind, pickedMode)
+  const chip = mode === modes[0] ? null : mode
+  const menu: PromptAction[] = modes.map((item) => ({
+    value: item.key,
+    label: item.label,
+    description: item.description,
+    icon: item.icon,
+  }))
+  const webChip = webPick ? mentionChip(webPick) : null
   const [infoOpen, setInfoOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
@@ -525,17 +563,28 @@ export function SharedNoteChat({
       setSending(true)
       setError(null)
       try {
+        const at = mentionRequest(webPick)
+        const webOpt =
+          at?.webSearch !== undefined || at?.webScope
+            ? { ...(at.webSearch !== undefined ? { webSearch: at.webSearch } : {}), ...(at.webScope ? { webScope: at.webScope } : {}) }
+            : mode.webSearch !== undefined || mode.webScope
+              ? { ...(mode.webSearch !== undefined ? { webSearch: mode.webSearch } : {}), ...(mode.webScope ? { webScope: mode.webScope } : {}) }
+              : {}
+        const resolvedScope = scope?.scope ?? { kind: 'NOTE' as const, noteId }
+        const resolvedCommand = activeTool || sel ? 'note.assist' : mode.command
         const outcome = await aiApi.ask(
           {
             surface: 'note',
             text: finalPrompt,
-            scope: { kind: 'NOTE', noteId },
-            command: 'note.assist',
+            scope: resolvedScope,
+            command: resolvedCommand,
+            ...webOpt,
             ...(sel ? { selection: sel } : {}),
             ...(activeTool ? { studyTool: activeTool } : {}),
           },
           newIdempotencyKey(),
         )
+        setWebPick(null)
         if (outcome.outcome !== 'JOB') {
           setError('Please rephrase with a bit more detail.')
           setSending(false)
@@ -666,22 +715,6 @@ export function SharedNoteChat({
     } catch (err) {
       setError(apiErrorMessage(err))
     }
-  }
-
-  async function saveAnswerToLibrary(turn: NoteChatTurn, answer: string) {
-    await libraryApi.createSource(
-      {
-        kind: 'PASTED_TEXT',
-        title: turn.prompt.slice(0, 140) || 'Shared AI research answer',
-        text: answer.slice(0, 120_000),
-        sensitivity: 'PRIVATE',
-        ...(space?.status === 'ACTIVE' ? { spaceIds: [space.id] } : {}),
-      },
-      newIdempotencyKey(),
-    )
-    void client.invalidateQueries({ queryKey: ['library'] })
-    void client.invalidateQueries({ queryKey: ['sources'] })
-    setSavedJobId(turn.jobId)
   }
 
   async function handleRespondSplit(accept: boolean) {
@@ -983,23 +1016,6 @@ export function SharedNoteChat({
                         announce={false}
                         copyText={answer}
                         sourceIdPrefix={`shared-${turn.jobId}`}
-                        extraActions={
-                          answer ? (
-                            <button
-                              type="button"
-                              onClick={() => void saveAnswerToLibrary(turn, answer)}
-                              disabled={savedJobId === turn.jobId}
-                              className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg border border-default bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-raised disabled:opacity-60"
-                            >
-                              <AppIcon name={savedJobId === turn.jobId ? 'check' : 'library'} className="size-3.5" />
-                              <span>
-                                {savedJobId === turn.jobId
-                                  ? `Saved to ${space?.status === 'ACTIVE' ? 'Space' : 'Library'}`
-                                  : `Save to ${space?.status === 'ACTIVE' ? 'Space' : 'Library'}`}
-                              </span>
-                            </button>
-                          ) : null
-                        }
                       >
                         <div className="whitespace-pre-wrap text-[0.9375rem] leading-7 text-foreground">
                           {answer || 'Done.'}
@@ -1055,6 +1071,17 @@ export function SharedNoteChat({
       <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1">
         {access.canEdit ? (
           <>
+            {mentionConfirm ? (
+              <StudyMentionPopup
+                kind={mentionConfirm}
+                onCancel={() => setMentionConfirm(null)}
+                onConfirm={(tool, promptText) => {
+                  setMentionConfirm(null)
+                  setStudyTool(tool)
+                  void handleSend(promptText)
+                }}
+              />
+            ) : null}
             {/* Single expanding rounded-top pill: [Roadmap | Flashcards | divider | Queued (breathing pulse) & Typing (thought cloud) avatars] */}
             <div className="relative z-10 -mb-px flex items-end pl-4 pr-2">
               <div
@@ -1152,10 +1179,36 @@ export function SharedNoteChat({
                         ? studyChips.find((c) => c.tool === studyTool)!.placeholder
                         : blockAttachment
                           ? `Ask about "${blockAttachment.title}", or ask for changes…`
-                          : 'Ask anything, or ask for changes…'
+                          : mode.placeholder
+                  }
+                  actions={menu}
+                  onAction={(value) => setPickedMode(value)}
+                  mentions={mentionMenu}
+                  onMention={(value) => {
+                    if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
+                    if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
+                    setWebPick(value as WebMention)
+                  }}
+                  leadingAction={
+                    <>
+                      <ScopeMenu choices={choices} value={scope} onChange={setPickedScope} />
+                      <WebOffToggle
+                        off={webPick === 'off'}
+                        onToggle={() => setWebPick((pick) => (pick === 'off' ? null : 'off'))}
+                      />
+                    </>
+                  }
+                  hint={
+                    scope?.kind === 'LIBRARY'
+                      ? 'Answers in a shared chat are visible to everyone in this note.'
+                      : undefined
                   }
                   header={
-                    (blockAttachment && blockAttachment.noteId === noteId) || studyTool || (runningTurn && draft.trim().length >= 3) ? (
+                    (blockAttachment && blockAttachment.noteId === noteId) ||
+                    studyTool ||
+                    chip ||
+                    webChip ||
+                    (runningTurn && draft.trim().length >= 3) ? (
                       <div className="flex flex-col items-start gap-1 px-1">
                         {runningTurn && activeThreadId && draft.trim().length >= 3 ? (
                           <div className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface px-2.5 py-1 text-xs">
@@ -1190,6 +1243,20 @@ export function SharedNoteChat({
                             </button>
                           </div>
                         ) : null}
+                        {chip ? (
+                          <button
+                            type="button"
+                            onClick={() => setPickedMode(null)}
+                            aria-label={`${chip.chip} on. Turn off`}
+                            className="group inline-flex min-h-9 items-center"
+                          >
+                            <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
+                              <AppIcon name={chip.icon} className="size-3.5 text-muted" />
+                              {chip.chip}
+                              <AppIcon name="close" className="size-3.5 text-muted" />
+                            </span>
+                          </button>
+                        ) : null}
                         {studyTool ? (
                           <button
                             type="button"
@@ -1200,6 +1267,20 @@ export function SharedNoteChat({
                             <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
                               <AppIcon name={studyChips.find((c) => c.tool === studyTool)!.icon} className="size-3.5 text-muted" />
                               {studyChipLabel(studyTool)}
+                              <AppIcon name="close" className="size-3.5 text-muted" />
+                            </span>
+                          </button>
+                        ) : null}
+                        {webChip ? (
+                          <button
+                            type="button"
+                            onClick={() => setWebPick(null)}
+                            aria-label={`${webChip.label} on. Turn off`}
+                            className="group inline-flex min-h-9 items-center"
+                          >
+                            <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
+                              <AppIcon name={webChip.icon} className="size-3.5 text-muted" />
+                              {webChip.label}
                               <AppIcon name="close" className="size-3.5 text-muted" />
                             </span>
                           </button>
