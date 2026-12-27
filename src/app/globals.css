@@ -529,6 +529,17 @@ code {
   opacity: 0;
 }
 
+@keyframes queue-breathe {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .t-think-text {
     transition: none;

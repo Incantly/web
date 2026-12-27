@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import type { AttemptDto, AttemptResultDto, QuizQuestionDto, ResultQuestionDto } from '../../../lib/api/quiz'
@@ -28,9 +29,10 @@ import {
   toggleMultiSelect,
   type DraftAnswer,
 } from './quizModel'
-import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, buttonPrimary, buttonQuiet, buttonSecondary, iconButton, inputClass } from './ui'
+import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SplitButton, Tabs, buttonPrimary, buttonQuiet, buttonSecondary, iconButton, inputClass } from './ui'
 import { LiveText } from './LiveText'
 import { StudySources } from './StudySources'
+import { CollabQuizResultSummary, CollabQuizSessions, useQuizGroupSessions } from './CollabQuizPanel'
 import { Select } from '@/components/product/workspace/Select'
 
 /** The quiz screen: attempt history, or the open attempt's taker/result. */
@@ -48,18 +50,63 @@ function OfflineNotice({ copy }: { copy: string }) {
 
 function QuizHistoryScreen({ quizId }: { quizId: string }) {
   const { online, history, historyStatus, starting, startError, clearStartError, startAttempt, resumeAttempt } = useQuizScreen(quizId)
+  const group = useQuizGroupSessions(quizId)
+  const [tab, setTab] = useState<'attempts' | 'group'>('attempts')
+
+  const handleStartGroupQuiz = async () => {
+    setTab('group')
+    await group.startSession('QUIZ')
+  }
+
+  const handleStartTimedTest = async (minutes = 15) => {
+    setTab('group')
+    await group.startSession('TEST', minutes)
+  }
+
   return <PageFrame>
     <PageHeading title="Quiz" subtitle="Start a new attempt or pick up where you left off. Each attempt is graded when you submit it."
-      actions={<button type="button" onClick={() => void startAttempt()} disabled={starting || !online} className={buttonPrimary} title={!online ? 'Reconnect to start an attempt' : undefined}>
-        <AppIcon name="edit" className="size-4" />{starting ? 'Starting…' : 'Start attempt'}
-      </button>} />
+      actions={
+        <SplitButton
+          label={starting ? 'Starting…' : 'Start attempt'}
+          icon="edit"
+          onClick={() => void startAttempt()}
+          menuLabel="Group quiz options"
+          items={[
+            { label: 'Start group quiz', icon: 'checkCircle', onSelect: () => void handleStartGroupQuiz(), disabled: group.busy || !online },
+            { label: 'Start timed test (15 min)', icon: 'clock', onSelect: () => void handleStartTimedTest(15), disabled: group.busy || !online },
+          ]}
+        />
+      } />
     {!online ? <OfflineNotice copy="You’re offline. Your past attempts are listed when you reconnect." /> : null}
     {startError ? <div role="alert" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger bg-danger-surface px-4 py-3 text-sm text-danger">
       <span className="min-w-0 flex-1 basis-48">{apiErrorMessage(startError)}</span>
       <button type="button" onClick={clearStartError} className="min-h-11 rounded-lg px-3 font-semibold hover:bg-raised">Dismiss</button>
     </div> : null}
     <div className="mt-8">
-      {historyStatus.loading ? <ListSkeleton rows={4} label="Loading attempts" />
+      <Tabs
+        label="Quiz views"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'attempts', label: 'Attempts', count: history.length },
+          { id: 'group', label: 'Group sessions', count: group.sessions.length },
+        ]}
+      />
+    </div>
+    <div className="mt-6">
+      {tab === 'group' ? (
+        <CollabQuizSessions
+          quizId={quizId}
+          sessions={group.sessions}
+          loading={group.loading}
+          busy={group.busy}
+          error={group.error}
+          onStartGroupQuiz={() => void handleStartGroupQuiz()}
+          onStartTimedTest={(mins) => void handleStartTimedTest(mins)}
+          onRefresh={group.refresh}
+          onOpenAttempt={resumeAttempt}
+        />
+      ) : historyStatus.loading ? <ListSkeleton rows={4} label="Loading attempts" />
         : historyStatus.error ? <ErrorState message={apiErrorMessage(historyStatus.error)} onRetry={historyStatus.retry} />
         : history.length ? <ul className="divide-y divide-default border-y border-default">
         {history.map((summary) => {
@@ -308,6 +355,7 @@ function QuizResultScreen({ value, attempt }: { value: QuizAttemptValue; attempt
       </div>
     </section>
     <div className="mx-auto max-w-[44rem]">
+      <CollabQuizResultSummary quizId={attempt.quizId} />
       {!online ? <OfflineNotice copy="You’re offline. The result below is the graded score from the server." /> : null}
       {!result.explanationsComplete ? <div role="status" className="mt-6 flex items-center gap-2 rounded-xl border border-default bg-surface px-4 py-3 text-sm text-muted">
         <AppIcon name="clock" className="size-4 shrink-0" />Explanations are still being written. This page updates on its own.
