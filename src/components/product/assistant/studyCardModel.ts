@@ -2,8 +2,8 @@ import type { AiJobEvent, AiStudyTool } from '../../../lib/api/ai'
 import type { Artifact, ArtifactClarificationQuestion } from '../../../lib/api/artifacts'
 import type { RoadmapContent } from '../../../lib/api/roadmaps'
 
-/** The study artifacts the chat agent can start (`create_roadmap`, `create_flashcards`). */
-export type StudyArtifactType = 'ROADMAP' | 'FLASHCARD_DECK'
+/** The study artifacts the chat agent can start (`create_roadmap`, `create_flashcards`, `create_quiz`). */
+export type StudyArtifactType = 'ROADMAP' | 'FLASHCARD_DECK' | 'QUIZ'
 
 /** One `ARTIFACT_CREATED` job event: an artifact the assistant started in this reply. */
 export type CreatedArtifact = { artifactId: string; artifactType: StudyArtifactType; spaceId: string | null; title: string }
@@ -14,12 +14,19 @@ export function readArtifactCreated(event: Pick<AiJobEvent, 'type' | 'data'>): C
   const data = event.data ?? {}
   const { artifactId, artifactType, spaceId, title } = data as Record<string, unknown>
   if (typeof artifactId !== 'string' || !artifactId) return null
-  if (artifactType !== 'ROADMAP' && artifactType !== 'FLASHCARD_DECK') return null
+  if (artifactType !== 'ROADMAP' && artifactType !== 'FLASHCARD_DECK' && artifactType !== 'QUIZ') return null
   return {
     artifactId,
     artifactType,
     spaceId: typeof spaceId === 'string' && spaceId ? spaceId : null,
-    title: typeof title === 'string' && title.trim() ? title.trim() : artifactType === 'ROADMAP' ? 'Roadmap' : 'Flashcards',
+    title:
+      typeof title === 'string' && title.trim()
+        ? title.trim()
+        : artifactType === 'ROADMAP'
+          ? 'Roadmap'
+          : artifactType === 'QUIZ'
+            ? 'Quiz'
+            : 'Flashcards',
   }
 }
 
@@ -54,7 +61,7 @@ export function studyCardPolls(status: StudyCardStatus) {
 /** The status pill's words. */
 export function studyCardStatusLabel(status: StudyCardStatus, type: StudyArtifactType): string {
   switch (status) {
-    case 'making': return type === 'ROADMAP' ? 'Making your roadmap…' : 'Making your cards…'
+    case 'making': return type === 'ROADMAP' ? 'Making your roadmap…' : type === 'QUIZ' ? 'Making your quiz…' : 'Making your cards…'
     case 'needs_answers': return 'Needs your answers'
     case 'ready': return 'Ready'
     case 'failed': return 'Didn’t finish'
@@ -118,9 +125,10 @@ export function saveToOptions(spaces: readonly { id: string; name: string; statu
 /** The study tools a learner can add to a chat message as a chip. */
 export type StudyTool = AiStudyTool
 
-export const studyChips: readonly { tool: StudyTool; label: string; icon: 'board' | 'card'; placeholder: string }[] = [
+export const studyChips: readonly { tool: StudyTool; label: string; icon: 'board' | 'card' | 'checkCircle'; placeholder: string }[] = [
   { tool: 'ROADMAP', label: 'Roadmap', icon: 'board', placeholder: 'Add a goal (optional)…' },
   { tool: 'FLASHCARDS', label: 'Flashcards', icon: 'card', placeholder: 'Add a goal (optional)…' },
+  { tool: 'QUIZ', label: 'Quiz', icon: 'checkCircle', placeholder: 'Add a topic or focus (optional)…' },
 ]
 
 /** Study chips work only where the study tools do: with a note in scope. */
@@ -132,7 +140,9 @@ export function studyChipsAvailable(scopeKind: string | undefined): boolean {
 export function studyToolText(tool: StudyTool, typed: string): string {
   const text = typed.trim()
   if (text) return text
-  return tool === 'ROADMAP' ? 'Make a roadmap' : 'Make flashcards from this note'
+  if (tool === 'ROADMAP') return 'Make a roadmap'
+  if (tool === 'QUIZ') return 'Make a quiz from this note'
+  return 'Make flashcards from this note'
 }
 
 /** A chip can send with an empty box; otherwise the usual minimum length applies. */
