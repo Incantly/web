@@ -2,12 +2,28 @@ import { apiFetch } from './client'
 import type { Schema } from './types'
 
 export type GrantRole = Schema<'GrantDto'>['role']
-export type GrantDto = Schema<'GrantDto'>
-export type InvitationDto = Schema<'InvitationDto'>
+export type GrantDto = Schema<'GrantDto'> & {
+  shareAiChat?: boolean
+  aiChatHostSharePct?: number
+  aiChatSplitAccepted?: boolean
+}
+export type InvitationDto = Schema<'InvitationDto'> & {
+  shareAiChat?: boolean
+  aiChatHostSharePct?: number
+}
 export type CreatedInvitationDto = Schema<'CreatedInvitationDto'>
-export type CollaboratorsDto = Schema<'CollaboratorsDto'>
-export type CreateGrantDto = Schema<'CreateGrantDto'>
-export type UpdateGrantRoleDto = Schema<'UpdateGrantRoleDto'>
+export type CollaboratorsDto = Omit<Schema<'CollaboratorsDto'>, 'grants' | 'invitations'> & {
+  grants: GrantDto[]
+  invitations: InvitationDto[]
+}
+export type CreateGrantDto = Schema<'CreateGrantDto'> & {
+  shareAiChat?: boolean
+  aiChatHostSharePct?: number
+}
+export type UpdateGrantRoleDto = Schema<'UpdateGrantRoleDto'> & {
+  shareAiChat?: boolean
+  aiChatHostSharePct?: number
+}
 export type CreateShareLinkDto = Schema<'CreateShareLinkDto'>
 export type ShareLinkDto = Schema<'ShareLinkDto'>
 export type MyInvitationDto = Schema<'MyInvitationDto'>

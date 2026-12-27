@@ -239,12 +239,122 @@ function OwnerRow({ owner, isCurrentUser }: { owner: ShareUserDto; isCurrentUser
   )
 }
 
+const SPEND_SPLIT_PRESETS = [0, 50, 70, 75, 100] as const
+
+function ShareSwitch({
+  checked,
+  disabled,
+  label,
+  onChange,
+}: {
+  checked: boolean
+  disabled?: boolean
+  label: string
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? 'bg-[#2B62D9]' : 'bg-default'
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`block size-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+          checked ? 'translate-x-4' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  )
+}
+
+function SpendSplitControl({
+  pct,
+  accepted,
+  onChange,
+  disabled,
+}: {
+  pct: number
+  accepted?: boolean
+  onChange: (pct: number) => void
+  disabled?: boolean
+}) {
+  return (
+    <div className="mt-2.5 border-t border-default pt-2.5">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-muted">AI daily spend split</span>
+        <span className="font-medium tabular-nums text-foreground">
+          {pct === 0 ? 'Collaborator pays 100%' : pct === 100 ? 'You cover 100%' : `You ${pct}% · Them ${100 - pct}%`}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-2.5">
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={pct}
+          disabled={disabled}
+          aria-label="Host AI spend share percentage"
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="h-5 min-w-0 flex-1 cursor-pointer accent-[#2B62D9] disabled:opacity-50"
+        />
+      </div>
+      <div className="mt-1.5 inline-flex w-full items-center gap-0.5 rounded-lg border border-default bg-surface p-0.5">
+        {SPEND_SPLIT_PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange(preset)}
+            className={`flex-1 rounded-md py-1 text-[0.7rem] font-medium tabular-nums transition-colors ${
+              pct === preset
+                ? 'bg-[#2B62D9] text-white shadow-xs'
+                : 'text-muted hover:text-foreground'
+            }`}
+          >
+            {preset === 0 ? 'Own' : preset === 50 ? '50/50' : `${preset}%`}
+          </button>
+        ))}
+      </div>
+      {pct > 0 ? (
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[0.7rem] text-muted">
+          <span>
+            {accepted === undefined
+              ? 'Collaborator will be asked to agree; either side can pull out anytime.'
+              : accepted
+                ? 'Agreed by collaborator · either side can pull out anytime.'
+                : 'Waiting for collaborator to agree (using own spend until accepted).'}
+          </span>
+          {accepted ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange(0)}
+              className="shrink-0 font-medium text-danger/85 hover:text-danger disabled:opacity-50"
+            >
+              Stop split
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function GrantRow({
   grant,
   canManage,
   changing,
   busy,
   onRole,
+  onUpdateChat,
   onRevoke,
 }: {
   grant: GrantDto
@@ -252,39 +362,93 @@ function GrantRow({
   changing: boolean
   busy: boolean
   onRole: (role: GrantRole) => void
+  onUpdateChat: (shareAiChat: boolean, aiChatHostSharePct: number) => void
   onRevoke: () => void
 }) {
+  const [chatOpen, setChatOpen] = useState(false)
+  const shareAiChat = Boolean(grant.shareAiChat)
+  const hostPct = grant.aiChatHostSharePct ?? 0
+  const splitAccepted = Boolean(grant.aiChatSplitAccepted)
+
   return (
-    <li className="flex items-center gap-3 py-2">
-      <Avatar seed={grant.user.id} name={grant.user.name} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-foreground">{grant.user.name}</span>
-        {canManage ? (
-          <button
-            type="button"
-            onClick={onRevoke}
-            disabled={busy || changing}
-            className="text-xs font-medium text-danger/85 transition-colors hover:text-danger disabled:opacity-50"
-            aria-label={busy ? `Removing ${grant.user.name}` : `Remove ${grant.user.name}`}
-          >
-            {busy ? 'Removing…' : 'Remove'}
-          </button>
-        ) : (
-          <span className="block truncate text-xs text-muted">{ROLE_META[grant.role].label}</span>
-        )}
-      </span>
-      {canManage ? (
-        <RoleDropdown
-          label={`Role for ${grant.user.name}`}
-          value={grant.role}
-          onChange={onRole}
-          disabled={busy || changing}
-        />
-      ) : (
-        <span className="shrink-0 rounded-lg bg-surface px-2.5 py-1 text-xs font-medium text-muted">
-          {ROLE_META[grant.role].label}
+    <li className="py-2">
+      <div className="flex items-center gap-3">
+        <Avatar seed={grant.user.id} name={grant.user.name} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-foreground">{grant.user.name}</span>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
+            {canManage ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setChatOpen((v) => !v)}
+                  disabled={busy || changing}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-foreground disabled:opacity-50"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 rounded-full ${shareAiChat ? 'bg-[#2B62D9]' : 'bg-default'}`}
+                  />
+                  <span>
+                    {shareAiChat
+                      ? hostPct > 0
+                        ? `AI chat · ${hostPct}%${splitAccepted ? '' : ' (Pending)'}`
+                        : 'AI chat · Own spend'
+                      : 'AI chat: Private'}
+                  </span>
+                </button>
+                <span aria-hidden="true" className="text-subtle">·</span>
+                <button
+                  type="button"
+                  onClick={onRevoke}
+                  disabled={busy || changing}
+                  className="text-xs font-medium text-danger/85 transition-colors hover:text-danger disabled:opacity-50"
+                  aria-label={busy ? `Removing ${grant.user.name}` : `Remove ${grant.user.name}`}
+                >
+                  {busy ? 'Removing…' : 'Remove'}
+                </button>
+              </>
+            ) : (
+              <span className="block truncate text-xs text-muted">
+                {ROLE_META[grant.role].label}{shareAiChat ? ' · Shared AI chat' : ''}
+              </span>
+            )}
+          </div>
         </span>
-      )}
+        {canManage ? (
+          <RoleDropdown
+            label={`Role for ${grant.user.name}`}
+            value={grant.role}
+            onChange={onRole}
+            disabled={busy || changing}
+          />
+        ) : (
+          <span className="shrink-0 rounded-lg bg-surface px-2.5 py-1 text-xs font-medium text-muted">
+            {ROLE_META[grant.role].label}
+          </span>
+        )}
+      </div>
+      {canManage && chatOpen ? (
+        <div className="mt-2.5 ml-13 rounded-xl border border-default bg-raised px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-foreground">Share AI chat</span>
+            <ShareSwitch
+              checked={shareAiChat}
+              disabled={busy || changing}
+              label={`Share AI chat with ${grant.user.name}`}
+              onChange={(next) => onUpdateChat(next, next ? (hostPct || 50) : 0)}
+            />
+          </div>
+          {shareAiChat ? (
+            <SpendSplitControl
+              pct={hostPct}
+              accepted={splitAccepted}
+              disabled={busy || changing}
+              onChange={(nextPct) => onUpdateChat(true, nextPct)}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </li>
   )
 }
@@ -454,6 +618,29 @@ function ShareDialogContent({ noteId, onClose }: { noteId: string; onClose: () =
                 <span>{dialog.inviting ? 'Inviting…' : 'Invite'}</span>
               </button>
             </div>
+            <div className="rounded-xl border border-default bg-raised px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="block text-xs font-medium text-foreground">Share AI chat</span>
+                  <span className="block text-[0.7rem] text-muted">
+                    {dialog.shareAiChat ? 'Collaborator joins this note’s shared AI thread' : 'Note only — they use their own private chat'}
+                  </span>
+                </div>
+                <ShareSwitch
+                  checked={dialog.shareAiChat}
+                  disabled={dialog.inviting}
+                  label="Also share AI chat on this note"
+                  onChange={dialog.setShareAiChat}
+                />
+              </div>
+              {dialog.shareAiChat ? (
+                <SpendSplitControl
+                  pct={dialog.aiChatHostSharePct}
+                  disabled={dialog.inviting}
+                  onChange={dialog.setAiChatHostSharePct}
+                />
+              ) : null}
+            </div>
             {dialog.inviteError ? <p id={emailErrorId} role="alert" className="text-xs text-danger">{dialog.inviteError}</p> : null}
             {dialog.inviteFailed ? (
               <div role="alert" className="rounded-xl border border-danger bg-danger-surface px-3.5 py-2.5 text-xs text-danger">
@@ -490,6 +677,7 @@ function ShareDialogContent({ noteId, onClose }: { noteId: string; onClose: () =
                   changing={dialog.changingId === grant.id}
                   busy={dialog.busyId === grant.id}
                   onRole={(role) => void dialog.changeRole(grant.id, role)}
+                  onUpdateChat={(shareAiChat, pct) => void dialog.changeRole(grant.id, grant.role, { shareAiChat, aiChatHostSharePct: pct })}
                   onRevoke={() => setConfirming({ kind: 'grant', grant })}
                 />
               ))}

@@ -116,8 +116,17 @@ export class CloudflareYjsProvider {
 
     this.doc.on('update', this.handleDocUpdate)
     this.awareness.on('update', this.handleAwarenessUpdate)
+    if (typeof window !== 'undefined') {
+      window.addEventListener('incantly:collab-send-chat-typing', this.handleWindowChatTyping as EventListener)
+    }
 
     void this.connect()
+  }
+
+  private handleWindowChatTyping = (event: CustomEvent<{ noteId?: string; threadId?: string; typing?: boolean; preview?: string }>) => {
+    const detail = event.detail
+    if (!detail || detail.noteId !== this.noteId || !detail.threadId) return
+    this.sendChatTyping(detail.threadId, Boolean(detail.typing), detail.preview)
   }
 
   get currentRole(): CollabRole {
@@ -286,6 +295,13 @@ export class CloudflareYjsProvider {
         this.role = ev.payload.role as CollabRole
         this.options.onRoleUpdated?.(this.role)
       }
+      if (ev.kind.startsWith('chat.') && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('incantly:collab-chat-event', {
+            detail: { noteId: this.noteId, event: ev },
+          }),
+        )
+      }
       this.options.onEvent?.(ev)
     }
   }
@@ -348,6 +364,18 @@ export class CloudflareYjsProvider {
     )
   }
 
+  /** Ephemeral shared AI chat typing presence (with optional draft preview). */
+  sendChatTyping(threadId: string, typing: boolean, preview?: string): void {
+    if (this.ws?.readyState !== WebSocket.OPEN) return
+    this.ws.send(
+      JSON.stringify({
+        type: 'signal',
+        kind: 'chat.typing',
+        payload: { threadId, typing, preview: typing ? (preview ?? '').slice(0, 240) : '' },
+      }),
+    )
+  }
+
   /** Throttled (100ms) viewport broadcast for Follow Mode. */
   sendFollowViewport(viewport: { scrollTop?: number; ratio?: number; blockId?: string }): void {
     const now = performance.now()
@@ -374,6 +402,9 @@ export class CloudflareYjsProvider {
     this.abortController?.abort()
     this.doc.off('update', this.handleDocUpdate)
     this.awareness.off('update', this.handleAwarenessUpdate)
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('incantly:collab-send-chat-typing', this.handleWindowChatTyping as EventListener)
+    }
     awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], 'local-destroy')
     this.ws?.close(1000, 'Client disconnect')
     this.ws = null
