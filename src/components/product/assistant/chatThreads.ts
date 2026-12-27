@@ -122,8 +122,23 @@ export function loadThreadIndex(userId: string, scopeKey: string): ChatThreadInd
   return initial
 }
 
-/** Starts a new empty chat thread for this note/scope and switches to it. */
+/** True when a thread has no saved messages yet. */
+export function isEmptyThread(userId: string, scopeKey: string, thread: ChatThreadMeta): boolean {
+  return thread.title === DEFAULT_TITLE && loadThreadTurns(userId, scopeKey, thread.id).length === 0
+}
+
+/**
+ * Starts a new empty chat thread for this note/scope and switches to it.
+ * If an empty unsent thread already exists, reuses it so empty "New chat" rows never pile up.
+ */
 export function createNewThread(userId: string, scopeKey: string, current: ChatThreadIndex): ChatThreadIndex {
+  const existingEmpty = current.threads.find((t) => isEmptyThread(userId, scopeKey, t))
+  if (existingEmpty) {
+    if (current.activeId === existingEmpty.id) return current
+    const next: ChatThreadIndex = { ...current, activeId: existingEmpty.id }
+    saveIndex(userId, scopeKey, next)
+    return next
+  }
   const thread = makeEmptyThread()
   const kept = [thread, ...current.threads].slice(0, MAX_THREADS_PER_SCOPE)
   const dropped = current.threads.slice(MAX_THREADS_PER_SCOPE - 1)

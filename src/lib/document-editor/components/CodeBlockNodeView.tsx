@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { MermaidDiagram } from '@/components/product/MermaidDiagram'
+import { useAssistantOptional } from '@/hooks/use-assistant'
 
 /**
  * Node view for TipTap `codeBlock`.
@@ -16,6 +17,9 @@ export function CodeBlockNodeView({ node, selected, editor, getPos }: NodeViewPr
   const isMermaid = language === 'mermaid'
   const text = node.textContent
   const [editing, setEditing] = useState(() => isMermaid && !text.trim())
+  const assistant = useAssistantOptional()
+  const activeNoteId = assistant?.context.note?.id ?? null
+  const nodeId = typeof node.attrs.id === 'string' && node.attrs.id.trim() ? node.attrs.id.trim() : 'mermaid'
 
   if (!isMermaid) {
     return (
@@ -63,6 +67,15 @@ export function CodeBlockNodeView({ node, selected, editor, getPos }: NodeViewPr
           editing={editing}
           selected={selected && !editing}
           onToggleEdit={() => setEditing((v) => !v)}
+          onAddToChat={editor.isEditable && activeNoteId ? () => {
+            assistant?.attachBlock({
+              noteId: activeNoteId,
+              kind: 'mermaid',
+              targetId: nodeId,
+              title: 'Mermaid diagram',
+              source: text.trim() || undefined,
+            })
+          } : undefined}
         />
       </div>
       <pre

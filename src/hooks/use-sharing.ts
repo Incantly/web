@@ -143,6 +143,10 @@ export type ShareDialogValue = {
   setEmail: (email: string) => void
   role: GrantRole
   setRole: (role: GrantRole) => void
+  shareAiChat: boolean
+  setShareAiChat: (value: boolean) => void
+  aiChatHostSharePct: number
+  setAiChatHostSharePct: (pct: number) => void
   /** Client-side validation message for the invite form, if any. */
   inviteError: string | null
   /** The last invite failure from the server, if any. */
@@ -152,7 +156,7 @@ export type ShareDialogValue = {
   inviting: boolean
   submitInvite: () => Promise<void>
   changingId: string | null
-  changeRole: (grantId: string, next: GrantRole) => Promise<void>
+  changeRole: (grantId: string, next: GrantRole, chat?: { shareAiChat?: boolean; aiChatHostSharePct?: number }) => Promise<void>
   busyId: string | null
   revokeGrant: (grantId: string) => Promise<void>
   revokeInvitation: (invitationId: string) => Promise<void>
@@ -193,6 +197,8 @@ export function useShareDialog(noteId: string): ShareDialogValue {
 
   const [email, setEmailState] = useState('')
   const [role, setRole] = useState<GrantRole>('EDITOR')
+  const [shareAiChat, setShareAiChat] = useState(false)
+  const [aiChatHostSharePct, setAiChatHostSharePct] = useState(50)
   const [inviteError, setInviteError] = useState<string | null>(null)
   const [inviteFailed, setInviteFailed] = useState<unknown>(null)
   const [inviteNotice, setInviteNotice] = useState<string | null>(null)
@@ -225,7 +231,11 @@ export function useShareDialog(noteId: string): ShareDialogValue {
     setInviteNotice(null)
     try {
       // One key per click, reused unchanged if the request itself retries.
-      const body: CreateGrantDto = buildShareRequest(address, role)
+      const body: CreateGrantDto = {
+        ...buildShareRequest(address, role),
+        shareAiChat,
+        aiChatHostSharePct: shareAiChat ? aiChatHostSharePct : 0,
+      }
       const result = await sharingApi.share(noteId, body, newIdempotencyKey())
       setEmailState('')
       setInviteNotice(result.type === 'grant'
@@ -237,14 +247,18 @@ export function useShareDialog(noteId: string): ShareDialogValue {
     } finally {
       setInviting(false)
     }
-  }, [inviting, email, role, noteId, user.email, refresh])
+  }, [inviting, email, role, shareAiChat, aiChatHostSharePct, noteId, user.email, refresh])
 
-  const changeRole = useCallback(async (grantId: string, next: GrantRole) => {
+  const changeRole = useCallback(async (grantId: string, next: GrantRole, chat?: { shareAiChat?: boolean; aiChatHostSharePct?: number }) => {
     if (changingId) return
     setChangingId(grantId)
     setActionError(null)
     try {
-      await sharingApi.changeRole(noteId, grantId, { role: next })
+      await sharingApi.changeRole(noteId, grantId, {
+        role: next,
+        ...(chat?.shareAiChat !== undefined ? { shareAiChat: chat.shareAiChat } : {}),
+        ...(chat?.aiChatHostSharePct !== undefined ? { aiChatHostSharePct: chat.aiChatHostSharePct } : {}),
+      })
       refresh()
     } catch (failure) {
       setActionError(failure)
@@ -338,6 +352,10 @@ export function useShareDialog(noteId: string): ShareDialogValue {
     setEmail,
     role,
     setRole,
+    shareAiChat,
+    setShareAiChat,
+    aiChatHostSharePct,
+    setAiChatHostSharePct,
     inviteError,
     inviteFailed,
     inviteLimitReached: isApiError(inviteFailed, 'COLLABORATOR_LIMIT_REACHED'),
@@ -359,5 +377,5 @@ export function useShareDialog(noteId: string): ShareDialogValue {
     linkError,
     clearLinkError,
     revokeLink,
-  }), [online, collaborators, isPending, isError, error, refetch, user.id, email, setEmail, role, inviteError, inviteFailed, inviteNotice, inviting, submitInvite, changingId, changeRole, busyId, revokeGrant, revokeInvitation, actionError, clearActionError, links, creatingLink, createLink, copiedId, copyLink, linkError, clearLinkError, revokeLink])
+  }), [online, collaborators, isPending, isError, error, refetch, user.id, email, setEmail, role, shareAiChat, aiChatHostSharePct, inviteError, inviteFailed, inviteNotice, inviting, submitInvite, changingId, changeRole, busyId, revokeGrant, revokeInvitation, actionError, clearActionError, links, creatingLink, createLink, copiedId, copyLink, linkError, clearLinkError, revokeLink])
 }

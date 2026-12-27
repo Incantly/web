@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { WORKSPACE_THEME_EVENT } from '@/lib/workspaceTheme'
+import { MascotHeadGlyph } from './workspace/AssistantMascotButton'
 import { AppIcon } from './AppIcon'
 
 type MermaidApi = (typeof import('mermaid'))['default']
@@ -120,6 +121,7 @@ export function MermaidDiagram({
   editing,
   selected = false,
   onToggleEdit,
+  onAddToChat,
 }: {
   code: string
   /** True while the AI response is still streaming tokens into this fence. */
@@ -133,6 +135,8 @@ export function MermaidDiagram({
   /** True when the Mermaid block is selected in the note editor. */
   selected?: boolean
   onToggleEdit?: () => void
+  /** Attaches this Mermaid diagram to the AI chat composer. */
+  onAddToChat?: () => void
 }) {
   const modalTitleId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -243,6 +247,18 @@ export function MermaidDiagram({
             onClick={(e) => e.stopPropagation()}
             className="absolute top-2 right-2 z-10 flex items-center border border-default bg-canvas/95 shadow-sm backdrop-blur-xs"
           >
+            {onAddToChat ? (
+              <button
+                type="button"
+                aria-label="Add diagram to chat"
+                title="Add to chat"
+                onClick={onAddToChat}
+                className="inline-flex h-7 items-center gap-1 border-r border-default px-2 text-xs font-medium text-muted transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <MascotHeadGlyph className="size-3.5" />
+                <span>Add to chat</span>
+              </button>
+            ) : null}
             {onToggleEdit ? (
               <button
                 type="button"

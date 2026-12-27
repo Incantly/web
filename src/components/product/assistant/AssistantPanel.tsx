@@ -3,6 +3,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { proposalsApi } from '@/lib/api/proposals'
+import { libraryApi } from '@/lib/api/library'
+import { newIdempotencyKey } from '@/lib/api/idempotency'
 import katex from 'katex'
 import type { AiCommand, AnswerCitation, GroundedAnswer, PendingApproval, RunClarifyOption } from '../../../lib/api/ai'
 import { useCurrentUser } from '../SessionGate'
@@ -25,13 +27,21 @@ import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotS
 import { Citation, Citations, citationTargetId, type CitationItem } from './Citations'
 import { PromptInput, type PromptAction } from './PromptInput'
 import { StreamingResponse } from './StreamingResponse'
+import { SharedNoteChat } from './SharedNoteChat'
+import { noteChatApi, type NoteChatAccess } from '@/lib/api/noteChat'
 import { StudyCards } from './StudyCard'
 import { AssistantReplyMascot, ThinkingStatus, type ReplyMascotMood } from './ThinkingStates'
-import { createNewThread, loadThreadIndex, recordThreadActivity, removeThread, switchThread, type ChatThreadIndex, type ChatThreadMeta } from './chatThreads'
+import { createNewThread, isEmptyThread, loadThreadIndex, recordThreadActivity, removeThread, switchThread, type ChatThreadIndex, type ChatThreadMeta } from './chatThreads'
 import { canSendWithChip, studyChipLabel, studyChips, studyChipsAvailable, studyToolText, type StudyTool } from './studyCardModel'
 import { useAssistantChat } from './useAssistantChat'
 
-type Lookup = { notes: NoteRecord[]; sources: SourceRecord[]; target: EvidenceTarget }
+type Lookup = {
+  notes: NoteRecord[]
+  sources: SourceRecord[]
+  target: EvidenceTarget
+  space?: SpaceRecord
+  onSaveWebSource?: (url: string, title: string) => Promise<void>
+}
 
 export type AssistantContext = { note?: { id: string; title: string }; space?: SpaceRecord }
 
@@ -107,22 +117,143 @@ export function AssistantPanel() {
   const handleMessageSent = (threadId: string, text: string) =>
     updateIndex(recordThreadActivity(userId, scopeKey, index, threadId, text))
 
+  const noteId = context.note?.id ?? null
+  const [sharedAccess, setSharedAccess] = useState<NoteChatAccess | null>(null)
+  const [sharedThreads, setSharedThreads] = useState<Array<{ id: string; title: string }>>([])
+  const [selectedSharedThreadId, setSelectedSharedThreadId] = useState<string | null | undefined>(undefined)
+  const [preferPrivate, setPreferPrivate] = useState(false)
+  const [revokedNotice, setRevokedNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    setPreferPrivate(false)
+    setSelectedSharedThreadId(undefined)
+    setRevokedNotice(null)
+    if (!open || !noteId) {
+      setSharedAccess(null)
+      setSharedThreads([])
+      return
+    }
+    let cancelled = false
+    const refreshAccess = () => {
+      void noteChatApi
+        .listThreads(noteId)
+        .then((res) => {
+          if (cancelled) return
+          setSharedAccess(res.access)
+          setSharedThreads(
+            res.threads
+              .filter((t) => t.visibility === 'SHARED')
+              .map((t) => ({ id: t.id, title: t.title })),
+          )
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setSharedAccess(null)
+            setSharedThreads([])
+          }
+        })
+    }
+    refreshAccess()
+    const onShared = (e: CustomEvent<{ noteId?: string }>) => {
+      if (e.detail?.noteId === noteId) refreshAccess()
+    }
+    const onChatEvent = (e: CustomEvent<{ noteId?: string; event?: { kind?: string; payload?: Record<string, unknown> } }>) => {
+      if (e.detail?.noteId !== noteId) return
+      const kind = e.detail.event?.kind
+      if (kind === 'chat.access.revoked' && e.detail.event?.payload?.userId === userId) {
+        setSharedAccess((prev) =>
+          prev ? { ...prev, canViewSharedChat: false, hasSharedCollaborators: false, aiChatHostSharePct: 0 } : prev,
+        )
+        setRevokedNotice('Shared AI chat was turned off — you’re now in your own private chat.')
+      } else if (kind === 'chat.access.updated' && e.detail.event?.payload?.userId === userId) {
+        setRevokedNotice(null)
+        refreshAccess()
+      }
+    }
+    window.addEventListener('incantly:note-shared', onShared as EventListener)
+    window.addEventListener('incantly:collab-chat-event', onChatEvent as EventListener)
+    return () => {
+      cancelled = true
+      window.removeEventListener('incantly:note-shared', onShared as EventListener)
+      window.removeEventListener('incantly:collab-chat-event', onChatEvent as EventListener)
+    }
+  }, [open, noteId, userId])
+
+  const sharedAvailable = Boolean(
+    noteId &&
+      sharedAccess &&
+      ((sharedAccess.isOwner && sharedAccess.hasSharedCollaborators) ||
+        (!sharedAccess.isOwner && sharedAccess.canViewSharedChat)),
+  )
+  const useSharedMode = sharedAvailable && !preferPrivate
+
+  const visiblePrivateThreads = useMemo(
+    () => index.threads.filter((t) => !isEmptyThread(userId, scopeKey, t)),
+    [index.threads, userId, scopeKey],
+  )
+
   // A hand-off from ⌘K ("Ask AI about …") remounts the body so its box starts with that text.
   return <SidePanel open={open} onClose={onClose} title="Chat" bare>
     {open ? (
-      <ChatBody
-        key={`${scopeKey}:${index.activeId}:${assistantPrompt.id}`}
-        scopeKey={scopeKey}
-        threadId={index.activeId}
-        threads={index.threads}
-        onNewChat={handleNewChat}
-        onSelectThread={handleSelectThread}
-        onDeleteThread={handleDeleteThread}
-        onMessageSent={handleMessageSent}
-        onClose={onClose}
-        context={context}
-        initialDraft={assistantPrompt.text}
-      />
+      useSharedMode && noteId && sharedAccess ? (
+        <SharedNoteChat
+          noteId={noteId}
+          space={context.space}
+          access={sharedAccess}
+          initialThreadId={selectedSharedThreadId}
+          privateThreads={visiblePrivateThreads}
+          onSelectPrivateThread={(id) => {
+            handleSelectThread(id)
+            setPreferPrivate(true)
+          }}
+          onNewPrivateChat={() => {
+            handleNewChat()
+            setPreferPrivate(true)
+          }}
+          onAccessChange={setSharedAccess}
+          onRevoked={() => {
+            setSharedAccess((prev) =>
+              prev ? { ...prev, canViewSharedChat: false, hasSharedCollaborators: false, aiChatHostSharePct: 0 } : prev,
+            )
+            setPreferPrivate(false)
+            setRevokedNotice('Shared AI chat was turned off — you’re now in your own private chat.')
+          }}
+          onCloseSidebar={onClose}
+        />
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col">
+          {revokedNotice ? (
+            <div role="status" className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg bg-surface px-3 py-1.5 text-xs text-muted">
+              <span>{revokedNotice}</span>
+              <button type="button" onClick={() => setRevokedNotice(null)} className="font-medium text-foreground">Dismiss</button>
+            </div>
+          ) : null}
+          <ChatBody
+            key={`${scopeKey}:${index.activeId}:${assistantPrompt.id}`}
+            scopeKey={scopeKey}
+            threadId={index.activeId}
+            threads={visiblePrivateThreads}
+            activeThreadTitle={index.threads.find((t) => t.id === index.activeId)?.title}
+            hasSharedChat={sharedAvailable}
+            sharedThreads={sharedThreads}
+            onSelectSharedChat={(sharedId) => {
+              setSelectedSharedThreadId(sharedId)
+              setPreferPrivate(false)
+            }}
+            onNewSharedChat={() => {
+              setSelectedSharedThreadId(null)
+              setPreferPrivate(false)
+            }}
+            onNewChat={handleNewChat}
+            onSelectThread={handleSelectThread}
+            onDeleteThread={handleDeleteThread}
+            onMessageSent={handleMessageSent}
+            onClose={onClose}
+            context={context}
+            initialDraft={assistantPrompt.text}
+          />
+        </div>
+      )
     ) : null}
   </SidePanel>
 }
@@ -130,7 +261,12 @@ export function AssistantPanel() {
 function ChatThreadPicker({
   threads,
   activeId,
+  activeTitle,
   canCreateNew,
+  hasSharedChat,
+  sharedThreads = [],
+  onSelectSharedChat,
+  onNewSharedChat,
   onNewChat,
   onSelect,
   onDelete,
@@ -138,25 +274,43 @@ function ChatThreadPicker({
 }: {
   threads: ChatThreadMeta[]
   activeId: string
+  activeTitle?: string
   canCreateNew: boolean
+  hasSharedChat?: boolean
+  sharedThreads?: Array<{ id: string; title: string }>
+  onSelectSharedChat?: (threadId?: string) => void
+  onNewSharedChat?: () => void
   onNewChat: () => void
   onSelect: (id: string) => void
   onDelete: (id: string) => void
   onCloseSidebar: () => void
 }) {
   const [open, setOpen] = useState(false)
+  const [plusOpen, setPlusOpen] = useState(false)
   const [query, setQuery] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   const menuId = useId()
+  const displayTitle = activeTitle && activeTitle !== 'New chat' ? activeTitle : 'Chat'
 
   useEffect(() => {
-    if (!open) return
-    const onPointer = (event: PointerEvent) => { if (!ref.current?.contains(event.target as Node)) setOpen(false) }
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) } }
+    if (!open && !plusOpen) return
+    const onPointer = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) {
+        setOpen(false)
+        setPlusOpen(false)
+      }
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+        setPlusOpen(false)
+      }
+    }
     document.addEventListener('pointerdown', onPointer)
     document.addEventListener('keydown', onKey, true)
     return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey, true) }
-  }, [open])
+  }, [open, plusOpen])
 
   const trimmed = query.trim().toLowerCase()
   const filtered = trimmed
@@ -176,33 +330,76 @@ function ChatThreadPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={menuId}
-        title="Chat history"
-        className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 ${
+        title={displayTitle}
+        className={`inline-flex min-h-9 min-w-0 max-w-[12.5rem] items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 ${
           open ? 'bg-surface ring-2 ring-[#2B62D9]' : 'hover:bg-surface'
         }`}
       >
-        <span>Chat</span>
+        <span className="truncate">{displayTitle}</span>
         <AppIcon
           name="chevron"
           className={`size-3.5 shrink-0 text-muted transition-transform duration-150 ${open ? '-rotate-90' : 'rotate-90'}`}
         />
       </button>
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="relative flex shrink-0 items-center gap-0.5">
         <button
           type="button"
           onClick={() => {
+            if (hasSharedChat && onNewSharedChat) {
+              setOpen(false)
+              setPlusOpen((v) => !v)
+              return
+            }
             onNewChat()
             setOpen(false)
             setQuery('')
           }}
-          disabled={!canCreateNew}
+          disabled={!hasSharedChat && !canCreateNew}
           className={`${iconButton} disabled:cursor-default disabled:opacity-35`}
           aria-label="New chat"
-          title={canCreateNew ? 'New chat' : 'Already in a new chat'}
+          title={hasSharedChat || canCreateNew ? 'New chat' : 'Already in a new chat'}
         >
           <AppIcon name="plus" className="size-5" />
         </button>
+        {plusOpen && hasSharedChat && onNewSharedChat ? (
+          <div
+            role="menu"
+            aria-label="Choose chat type"
+            className="absolute right-10 top-full z-40 mt-1.5 w-52 rounded-xl border border-default bg-canvas p-1.5 shadow-lg animate-[menu-in_140ms_ease-out]"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setPlusOpen(false)
+                onNewSharedChat()
+              }}
+              className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-surface"
+            >
+              <span className="mt-1 size-2.5 shrink-0 rounded-full bg-[#2B62D9] shadow-[0_0_6px_rgba(43,98,217,0.75)]" />
+              <span className="min-w-0">
+                <span className="block text-xs font-medium text-foreground">New shared chat</span>
+                <span className="block text-[0.68rem] text-muted">Visible to collaborators</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setPlusOpen(false)
+                onNewChat()
+              }}
+              className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-surface"
+            >
+              <AppIcon name="document" className="mt-0.5 size-4 shrink-0 text-muted" />
+              <span className="min-w-0">
+                <span className="block text-xs font-medium text-foreground">New personal chat</span>
+                <span className="block text-[0.68rem] text-muted">Private to you only</span>
+              </span>
+            </button>
+          </div>
+        ) : null}
         <button type="button" onClick={onCloseSidebar} className={iconButton} aria-label="Close chat" title="Close chat">
           <AppIcon name="close" className="size-5" />
         </button>
@@ -251,7 +448,44 @@ function ChatThreadPicker({
           </div>
 
           {/* Compact sessions list matching search bar width */}
-          <ul className="mt-1.5 max-h-40 w-full space-y-0.5 overflow-y-auto overscroll-contain">
+          <ul className="mt-1.5 max-h-48 w-full space-y-0.5 overflow-y-auto overscroll-contain">
+            {hasSharedChat && onSelectSharedChat ? (
+              <li className="mb-1 border-b border-default pb-1">
+                <span className="block px-2 pb-0.5 text-[0.65rem] font-semibold uppercase tracking-wider text-subtle">
+                  Shared chats
+                </span>
+                {sharedThreads.length > 0 ? (
+                  sharedThreads.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectSharedChat(st.id)
+                        setOpen(false)
+                        setQuery('')
+                      }}
+                      className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface"
+                    >
+                      <span className="size-2 shrink-0 rounded-full bg-[#2B62D9] shadow-[0_0_6px_rgba(43,98,217,0.75)]" />
+                      <span className="min-w-0 flex-1 truncate">{st.title}</span>
+                    </button>
+                  ))
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSharedChat(undefined)
+                      setOpen(false)
+                      setQuery('')
+                    }}
+                    className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-xs font-medium text-foreground transition-colors hover:bg-surface"
+                  >
+                    <span className="size-2 shrink-0 rounded-full bg-[#2B62D9] shadow-[0_0_6px_rgba(43,98,217,0.75)]" />
+                    <span className="min-w-0 flex-1 truncate">Shared chat</span>
+                  </button>
+                )}
+              </li>
+            ) : null}
             {filtered.length ? (
               filtered.map((thread) => {
                 const isCurrent = thread.id === activeId
@@ -298,6 +532,11 @@ function ChatBody({
   scopeKey,
   threadId,
   threads,
+  activeThreadTitle,
+  hasSharedChat,
+  sharedThreads,
+  onSelectSharedChat,
+  onNewSharedChat,
   onNewChat,
   onSelectThread,
   onDeleteThread,
@@ -309,6 +548,11 @@ function ChatBody({
   scopeKey: string
   threadId: string
   threads: ChatThreadMeta[]
+  activeThreadTitle?: string
+  hasSharedChat?: boolean
+  sharedThreads?: Array<{ id: string; title: string }>
+  onSelectSharedChat?: (threadId?: string) => void
+  onNewSharedChat?: () => void
   onNewChat: () => void
   onSelectThread: (id: string) => void
   onDeleteThread: (id: string) => void
@@ -318,7 +562,7 @@ function ChatBody({
   initialDraft: string
 }) {
   const userId = useCurrentUser().id
-  const { allowance, refreshAllowance, selection, clearSelection } = useAssistant()
+  const { allowance, refreshAllowance, selection, clearSelection, blockAttachment, clearBlockAttachment } = useAssistant()
   const { notes } = useNotes()
   const { sources } = useLibrary()
   const { evidenceTarget: target } = useNavigation()
@@ -326,8 +570,8 @@ function ChatBody({
   const choices = useMemo(() => scopeChoices(context), [context])
   const [picked, setPicked] = useState<ScopeKind | null>(null)
   // A pick holds while it is on offer; otherwise the narrowest context wins. Everything is only ever an explicit pick.
-  // Selected note text is read from that note, so it always searches the note.
-  const scope = (selection ? choices.find((choice) => choice.kind === 'NOTE') : undefined) ?? choices.find((choice) => choice.kind === picked) ?? choices.find((choice) => choice.kind !== 'LIBRARY') ?? null
+  // Selected note text or an attached figure/diagram always targets the open note.
+  const scope = ((selection || blockAttachment) ? choices.find((choice) => choice.kind === 'NOTE') : undefined) ?? choices.find((choice) => choice.kind === picked) ?? choices.find((choice) => choice.kind !== 'LIBRARY') ?? null
   const [pickedMode, setMode] = useState<string | null>(null)
   const modes = chatModes(scope?.kind)
   const mode = resolveMode(scope?.kind, pickedMode)
@@ -347,7 +591,25 @@ function ChatBody({
   useEffect(() => { clearAssistantPrompt() }, [clearAssistantPrompt])
   const limited = allowance.data ? allowance.data.remainingUsd <= 0 : false
   const limitReset = allowance.data ? resetTime(allowance.data.resetsAt) : null
-  const lookup = { notes, sources, target }
+  const client = useQueryClient()
+  const activeSpace = context.space?.status === 'ACTIVE' ? context.space : undefined
+  const onSaveWebSource = async (url: string, title: string) => {
+    const cleanTitle = title.trim().slice(0, 180) || url.slice(0, 120)
+    await libraryApi.createSource(
+      {
+        kind: 'WEB_PAGE',
+        title: cleanTitle,
+        url,
+        sensitivity: 'PRIVATE',
+        ...(activeSpace ? { spaceIds: [activeSpace.id] } : {}),
+      },
+      newIdempotencyKey(),
+    )
+    void client.invalidateQueries({ queryKey: ['library'] })
+    void client.invalidateQueries({ queryKey: ['sources'] })
+    void client.invalidateQueries({ queryKey: ['spaces'] })
+  }
+  const lookup: Lookup = { notes, sources, target, space: activeSpace, onSaveWebSource }
 
   const tooShort = draft.trim().length > 0 && draft.trim().length < MIN_PROMPT
   const hint = limited ? `You’ve used today’s AI allowance${limitReset ? `. It resets at ${limitReset}` : ''}.`
@@ -376,6 +638,13 @@ function ChatBody({
     if (selection && scope.kind === 'NOTE') {
       chat.send(text, scope, 'note.assist', selection, at)
       clearSelection()
+    } else if (blockAttachment && scope.kind === 'NOTE') {
+      const trimmedSource = blockAttachment.source ? blockAttachment.source.slice(0, 2400) : ''
+      const blockContext = blockAttachment.kind === 'figure'
+        ? `[Attached Figure — id: "${blockAttachment.targetId}", title: "${blockAttachment.title}"${blockAttachment.is3D ? ', mode: 3D' : ''}]${trimmedSource ? `\nCurrent figure script:\n\`\`\`\n${trimmedSource}\n\`\`\`` : ''}\n\n${text}`
+        : `[Attached Mermaid diagram — blockId: "${blockAttachment.targetId}"]${trimmedSource ? `\nCurrent Mermaid source:\n\`\`\`mermaid\n${trimmedSource}\n\`\`\`` : ''}\n\n${text}`
+      chat.send(blockContext, scope, 'note.assist', undefined, at)
+      clearBlockAttachment()
     } else if (command) {
       chat.send(text, scope, command)
     } else {
@@ -403,7 +672,12 @@ function ChatBody({
     <ChatThreadPicker
       threads={threads}
       activeId={threadId}
+      activeTitle={activeThreadTitle}
       canCreateNew={canCreateNew}
+      hasSharedChat={hasSharedChat}
+      sharedThreads={sharedThreads}
+      onSelectSharedChat={onSelectSharedChat}
+      onNewSharedChat={onNewSharedChat}
       onNewChat={onNewChat}
       onSelect={onSelectThread}
       onDelete={handleDelete}
@@ -416,22 +690,61 @@ function ChatBody({
       onAnswer={(turn, option) => void chat.answerClarification(turn, option)} />
 
     <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
-      {chipsOn && !activeTool ? <ul aria-label="Study tools" className="mb-1 flex flex-wrap gap-2 px-1">
-        {studyChips.map((item) => <li key={item.tool}>
-          <button type="button" disabled={limited} onClick={() => setStudyTool(item.tool)} aria-label={`Add ${item.label}`}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none">
-            <AppIcon name={item.icon} className="size-4 text-muted" />{item.label}
-          </button>
-        </li>)}
-      </ul> : null}
+      {chipsOn ? (
+        <div className="relative z-10 -mb-px flex items-end gap-2 pl-4 pr-2">
+          <div
+            role="group"
+            aria-label="Study tools"
+            className="inline-flex items-center gap-0.5 rounded-t-xl border border-b-0 border-default bg-surface px-1 py-0.5"
+          >
+            {studyChips.map((item) => {
+              const selected = activeTool === item.tool
+              return (
+                <span key={item.tool} className="group/tool relative inline-flex">
+                  <button
+                    type="button"
+                    disabled={limited}
+                    aria-label={item.label}
+                    aria-pressed={selected}
+                    onClick={() => setStudyTool((prev) => (prev === item.tool ? null : item.tool))}
+                    className={`grid size-8 place-items-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      selected
+                        ? 'bg-[#2B62D9] text-white'
+                        : 'text-muted hover:bg-canvas hover:text-foreground'
+                    }`}
+                  >
+                    <AppIcon name={item.icon} className="size-4" />
+                  </button>
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-default bg-canvas px-2 py-0.5 text-[0.7rem] font-medium text-foreground opacity-0 shadow-sm transition-opacity duration-150 group-hover/tool:opacity-100"
+                  >
+                    {item.label}
+                  </span>
+                </span>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
       <PromptInput id={promptId} value={draft} onValueChange={setDraft} onSubmit={(text) => send(text)} maxLength={MAX_PROMPT}
         allowEmpty={Boolean(activeTool)}
         canSubmit={Boolean(scope) && !limited && canSendWithChip(activeTool, draft, MIN_PROMPT)}
         loading={Boolean(chat.active)} onStop={chat.active ? () => chat.stop(chat.active!) : undefined}
-        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : selection ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
+        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : blockAttachment ? (blockAttachment.kind === 'figure' ? `Ask about "${blockAttachment.title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selection ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
         actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => setWebPick(value as WebMention)}
         hint={draft || limited || !scope ? hint : undefined}
-        header={chip || webChip || selection || activeTool ? <div className="flex flex-col items-start gap-1 px-1">
+        header={chip || webChip || selection || blockAttachment || activeTool ? <div className="flex flex-col items-start gap-1 px-1">
+          {blockAttachment ? <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
+            <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0 text-muted" />
+            <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
+              <span className="font-medium text-foreground">
+                {blockAttachment.kind === 'figure' ? (blockAttachment.is3D ? '3D Figure' : 'Figure') : 'Mermaid diagram'}
+              </span>
+              {blockAttachment.kind === 'figure' ? <span className="ml-1.5">{blockAttachment.title}</span> : null}
+            </p>
+            <button type="button" onClick={clearBlockAttachment} aria-label="Remove attached block" className="-my-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-foreground"><AppIcon name="close" className="size-3.5" /></button>
+          </div> : null}
           {selection ? <div className="flex w-full min-w-0 items-start gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
             <AppIcon name="quote" className="mt-1 size-3.5 shrink-0 text-muted" />
             <p className="min-w-0 flex-1 py-0.5 text-xs leading-5 text-muted"><span className="font-medium text-foreground">Selected text</span><span className="line-clamp-2 break-words">{selection.quote}</span></p>
@@ -676,23 +989,37 @@ function notFound(turn: AssistantTurn, onRetry: () => void) {
   </Notice>
 }
 
-function toItem({ ref, citation, passage }: ResolvedCitation, { notes, sources, target }: Lookup): CitationItem {
+function toItem({ ref, citation, passage }: ResolvedCitation, { notes, sources, target, space, onSaveWebSource }: Lookup): CitationItem {
   const kind = citationKind(citation, passage)
+  const saveLabel = space ? 'Add to Space' : 'Add to Library'
   if (kind === 'paper' && citation?.paper) {
     const links = citationLinks(citation, passage)
+    const paperTitle = citation.title ?? 'Research paper'
+    const saveUrl = links.pdfUrl ?? links.href
     return {
       id: ref,
-      title: citation.title ?? 'Research paper',
+      title: paperTitle,
       detail: paperByline(citation.paper),
       meta: paperIds(citation.paper),
       icon: 'paper',
       ...(links.href ? { href: links.href } : {}),
       ...(links.pdfUrl ? { pdfUrl: links.pdfUrl } : {}),
+      ...(saveUrl && onSaveWebSource
+        ? { saveLabel: links.pdfUrl ? (space ? 'Index PDF in Space' : 'Index PDF') : saveLabel, onSaveToLibrary: () => onSaveWebSource(saveUrl, paperTitle) }
+        : {}),
     }
   }
   if (kind === 'web' && citation?.url) {
     const domain = extractPublicHost(citation.url)?.replace(/^www\./, '')
-    return { id: ref, title: citation.title ?? domain ?? citation.url, detail: domain ?? undefined, icon: 'globe', href: citation.url }
+    const webTitle = citation.title ?? domain ?? citation.url
+    return {
+      id: ref,
+      title: webTitle,
+      detail: domain ?? undefined,
+      icon: 'globe',
+      href: citation.url,
+      ...(onSaveWebSource ? { saveLabel, onSaveToLibrary: () => onSaveWebSource(citation.url!, webTitle) } : {}),
+    }
   }
   const sourceId = passage?.sourceId ?? citation?.sourceId ?? null
   const noteId = passage?.noteId ?? citation?.noteId ?? null
@@ -940,6 +1267,57 @@ function AddToNoteButton({ noteId, markdown }: { noteId: string; markdown: strin
   )
 }
 
+function SaveToLibraryButton({ title, text, space }: { title: string; text: string; space?: SpaceRecord }) {
+  const client = useQueryClient()
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const dest = space ? 'Space' : 'Library'
+
+  async function save() {
+    if (state === 'saving' || state === 'saved') return
+    setState('saving')
+    try {
+      const cleanTitle = title.replace(/^#+\s*/, '').trim().slice(0, 140) || 'AI research summary'
+      await libraryApi.createSource(
+        {
+          kind: 'PASTED_TEXT',
+          title: cleanTitle,
+          text: text.slice(0, 120_000),
+          sensitivity: 'PRIVATE',
+          ...(space ? { spaceIds: [space.id] } : {}),
+        },
+        newIdempotencyKey(),
+      )
+      void client.invalidateQueries({ queryKey: ['library'] })
+      void client.invalidateQueries({ queryKey: ['sources'] })
+      void client.invalidateQueries({ queryKey: ['spaces'] })
+      setState('saved')
+    } catch {
+      setState('error')
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void save()}
+      disabled={state === 'saving' || state === 'saved'}
+      title={state === 'saved' ? `Saved and indexed in ${dest}` : `Save this response as an indexed source in ${dest}`}
+      className={`ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+        state === 'saved'
+          ? 'border-accent/30 bg-accent/10 text-accent'
+          : state === 'error'
+            ? 'border-danger/40 bg-danger-surface text-danger hover:bg-danger-surface/80'
+            : 'border-default bg-surface text-foreground hover:bg-raised'
+      }`}
+    >
+      <AppIcon name={state === 'saved' ? 'check' : 'library'} className="size-3.5" />
+      <span>
+        {state === 'saving' ? 'Saving…' : state === 'saved' ? `Saved to ${dest}` : state === 'error' ? 'Retry save' : `Save to ${dest}`}
+      </span>
+    </button>
+  )
+}
+
 function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: AssistantTurn; result: CitedResult; lookup: Lookup; onRetry: () => void; onRevealed: () => void }) {
   const idPrefix = `answer-${turn.id}`
   const { segments, order } = useMemo(() => segmentAnswer(result?.answer ?? '', new Set(result?.citations.map((item: AnswerCitation) => item.ref))), [result])
@@ -961,7 +1339,12 @@ function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: As
       announce={false}
       copyText={plain}
       onRetry={onRetry}
-      extraActions={canAddToNote && noteId ? <AddToNoteButton noteId={noteId} markdown={plain} /> : undefined}
+      extraActions={
+        <>
+          {canAddToNote && noteId ? <AddToNoteButton noteId={noteId} markdown={plain} /> : null}
+          {plain.length > 0 ? <SaveToLibraryButton title={turn.request.text} text={plain} space={lookup.space} /> : null}
+        </>
+      }
       sources={items}
       sourceIdPrefix={idPrefix}
       sourcesOpen={cite.open}

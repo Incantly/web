@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { Editor } from '@tiptap/core'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useContext, useMemo, useState } from 'react'
 import type { AssistantContext } from '@/components/product/assistant/AssistantPanel'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
@@ -16,6 +16,16 @@ import { selectedText, selectedTextRanges } from '@/lib/document-editor/blockNav
 
 /** Text picked in the note editor and attached to the next chat message. Only the ranges are sent; `quote` is for display. */
 export type ChatSelection = { noteId: string; revisionNumber: number; ranges: SelectionRange[]; quote: string }
+
+/** A specific Figure (2D/3D graph or simulation) or Mermaid diagram attached to the next chat message. */
+export type ChatBlockAttachment = {
+  noteId: string
+  kind: 'figure' | 'mermaid'
+  targetId: string
+  title: string
+  is3D?: boolean
+  source?: string
+}
 
 export type AssistantValue = {
   /** Today's remaining AI spend (`GET /v1/ai/allowance`), shared by the chat and Settings. */
@@ -33,6 +43,11 @@ export type AssistantValue = {
   /** Attach text from the note and open the chat. */
   attachSelection: (selection: ChatSelection) => void
   clearSelection: () => void
+  /** Figure or Mermaid diagram attached from the open note, if any. */
+  blockAttachment: ChatBlockAttachment | null
+  /** Attach a specific figure or Mermaid diagram to the chat input and open the chat. */
+  attachBlock: (attachment: ChatBlockAttachment) => void
+  clearBlockAttachment: () => void
 }
 
 export const AssistantStateContext = createFeatureContext<AssistantValue>('Assistant')
@@ -45,6 +60,7 @@ export function useAssistantState(): AssistantValue {
   const client = useQueryClient()
   const { assistantOpen, settingsOpen, openAssistant } = useWorkspaceUI()
   const [attached, setAttached] = useState<ChatSelection | null>(null)
+  const [attachedBlock, setAttachedBlock] = useState<ChatBlockAttachment | null>(null)
   const { activeNoteId } = useNavigation()
   const { activeNote } = useNotes()
   const { activeSpace, noteSpace } = useSpaces()
@@ -59,12 +75,20 @@ export function useAssistantState(): AssistantValue {
 
   // Belongs to one note: moving to another note hides it.
   const selection = attached && attached.noteId === activeNoteId ? attached : null
-  const attachSelection = useCallback((next: ChatSelection) => { setAttached(next); openAssistant() }, [openAssistant])
+  const blockAttachment = attachedBlock && attachedBlock.noteId === activeNoteId ? attachedBlock : null
+  const attachSelection = useCallback((next: ChatSelection) => { setAttached(next); setAttachedBlock(null); openAssistant() }, [openAssistant])
   const clearSelection = useCallback(() => setAttached(null), [])
+  const attachBlock = useCallback((next: ChatBlockAttachment) => { setAttachedBlock(next); setAttached(null); openAssistant() }, [openAssistant])
+  const clearBlockAttachment = useCallback(() => setAttachedBlock(null), [])
 
   const available = Boolean(activeNoteId)
   const open = assistantOpen && available
-  return useMemo<AssistantValue>(() => ({ allowance, refreshAllowance, context, available, open, selection, attachSelection, clearSelection }), [allowance, refreshAllowance, context, available, open, selection, attachSelection, clearSelection])
+  return useMemo<AssistantValue>(() => ({ allowance, refreshAllowance, context, available, open, selection, attachSelection, clearSelection, blockAttachment, attachBlock, clearBlockAttachment }), [allowance, refreshAllowance, context, available, open, selection, attachSelection, clearSelection, blockAttachment, attachBlock, clearBlockAttachment])
+}
+
+/** Safe optional reader for editor node views that may also render outside WorkspaceProviders (e.g. export previews). */
+export function useAssistantOptional(): AssistantValue | null {
+  return useContext(AssistantStateContext)
 }
 
 /** `/v1/ai`: the shared AI allowance and what the chat is about. Must be used inside `WorkspaceProviders`. */
