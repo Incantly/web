@@ -33,12 +33,13 @@ function StudyCard({ created }: { created: CreatedArtifact }) {
   const titleId = useId()
   const spaceId = useId()
   const roadmap = card.type === 'ROADMAP'
+  const quiz = card.type === 'QUIZ'
   const making = card.status === 'making'
   return <article aria-labelledby={titleId} aria-busy={making} className="rounded-xl border border-strong bg-raised p-3.5">
     <div className="flex min-w-0 items-start gap-3">
-      <span aria-hidden="true" className="gf-tile-icon grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={roadmap ? 'board' : 'card'} className="size-4" /></span>
+      <span aria-hidden="true" className="gf-tile-icon grid size-9 shrink-0 place-items-center rounded-lg bg-surface text-muted"><AppIcon name={roadmap ? 'board' : quiz ? 'checkCircle' : 'card'} className="size-4" /></span>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-muted">{roadmap ? 'Roadmap' : 'Flashcards'}{card.countLabel ? ` · ${card.countLabel}` : ''}</p>
+        <p className="text-xs font-medium text-muted">{roadmap ? 'Roadmap' : quiz ? 'Quiz' : 'Flashcards'}{card.countLabel ? ` · ${card.countLabel}` : ''}</p>
         <h4 id={titleId} className="break-words text-[0.9375rem] font-medium leading-6 text-foreground">{card.title}</h4>
       </div>
       <span role="status" className={`inline-flex min-h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ${pillTone[card.status]}`}>

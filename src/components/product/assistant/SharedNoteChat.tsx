@@ -1,14 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
 import { aiApi, streamJobEvents, type AiJob, type AnswerCitation } from '@/lib/api/ai'
 import { apiErrorMessage } from '@/lib/api/errors'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
-import { libraryApi } from '@/lib/api/library'
 import {
   noteChatApi,
   type NoteChatAccess,
+  type NoteChatQueueItem,
   type NoteChatSender,
   type NoteChatThread,
   type NoteChatTurn,
@@ -17,10 +16,23 @@ import { useAssistant } from '@/hooks/use-assistant'
 import { useCurrentUser } from '../SessionGate'
 import { AppIcon } from '../AppIcon'
 import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
-import type { SpaceRecord } from '../workspace/model'
-import { MAX_PROMPT, MIN_PROMPT, eventLabel } from './aiModel'
+import type { NoteRecord, SpaceRecord } from '../workspace/model'
+import {
+  MAX_PROMPT,
+  MIN_PROMPT,
+  chatModes,
+  eventLabel,
+  mentionChip,
+  mentionMenu,
+  mentionRequest,
+  resolveMode,
+  type ScopeKind,
+  type WebMention,
+} from './aiModel'
 import { deriveThreadTitle, type ChatThreadMeta } from './chatThreads'
-import { PromptInput } from './PromptInput'
+import { PromptInput, type PromptAction } from './PromptInput'
+import { ScopeMenu, WebOffToggle, scopeChoices } from './AssistantPanel'
+import { StudyMentionPopup, type StudyMentionKind } from './StudyMentionPopup'
 import { StreamingResponse } from './StreamingResponse'
 import { canSendWithChip, studyChipLabel, studyChips, studyToolText, type StudyTool } from './studyCardModel'
 import { AssistantReplyMascot, ThinkingStatus } from './ThinkingStates'
@@ -112,6 +124,64 @@ function TypingPeerAvatar({ peer }: { peer: TypingPeer }) {
   )
 }
 
+/** Queued message avatar inside the expanding input-bar box: gentle zoom-in/zoom-out pulse + prompt tooltip on hover. */
+function QueuedItemAvatar({
+  item,
+  position,
+  canCancel,
+  onCancel,
+}: {
+  item: NoteChatQueueItem
+  position: number
+  canCancel: boolean
+  onCancel: () => void
+}) {
+  const name = item.sender?.name || 'Collaborator'
+  return (
+    <div
+      data-shared-chat-queued-item={item.id}
+      className="group/queued relative inline-flex items-center"
+    >
+      <span
+        tabIndex={0}
+        aria-label={`Queued #${position} by ${name}: ${item.prompt}`}
+        className="relative grid size-7 place-items-center rounded-full bg-[#2B62D9] text-[0.65rem] font-semibold text-white ring-2 ring-[#2B62D9]/35 animate-[queue-breathe_1.8s_ease-in-out_infinite] motion-reduce:animate-none"
+      >
+        {initialsOf(name)}
+        <span
+          aria-hidden="true"
+          className="absolute -bottom-1 -right-1 grid size-3.5 place-items-center rounded-full bg-canvas text-[0.55rem] font-bold text-foreground ring-1 ring-default"
+        >
+          {position}
+        </span>
+      </span>
+      <div
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-56 -translate-x-1/2 rounded-xl border border-default bg-canvas p-2.5 text-left text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100 group-focus-within/queued:pointer-events-auto group-focus-within/queued:opacity-100"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-semibold text-foreground">
+            #{position} · {name}
+          </span>
+          {canCancel ? (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Remove from queue"
+              className="shrink-0 rounded px-1 text-[0.68rem] font-medium text-danger hover:bg-danger-surface"
+            >
+              Cancel
+            </button>
+          ) : null}
+        </div>
+        <p className="mt-1 line-clamp-3 break-words text-[0.72rem] leading-4 text-muted">
+          “{item.prompt}”
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function extractAnswer(result: unknown): { answer: string; citations: AnswerCitation[] } {
   if (!result || typeof result !== 'object') return { answer: '', citations: [] }
   const r = result as { answer?: unknown; citations?: unknown }
@@ -146,7 +216,6 @@ export function SharedNoteChat({
   onCloseSidebar: () => void
 }) {
   const user = useCurrentUser()
-  const client = useQueryClient()
   const { blockAttachment, clearBlockAttachment, selection, clearSelection } = useAssistant()
   const [threads, setThreads] = useState<NoteChatThread[]>([])
   // null means composing a brand-new shared chat (not persisted in DB until the first message is sent)
@@ -154,6 +223,7 @@ export function SharedNoteChat({
     initialThreadId === undefined ? null : initialThreadId,
   )
   const [turns, setTurns] = useState<NoteChatTurn[]>([])
+  const [queue, setQueue] = useState<NoteChatQueueItem[]>([])
   const [liveProgress, setLiveProgress] = useState<Record<string, string>>({})
   const [typingPeers, setTypingPeers] = useState<Record<string, TypingPeer>>({})
   const [loading, setLoading] = useState(true)
@@ -161,8 +231,36 @@ export function SharedNoteChat({
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [studyTool, setStudyTool] = useState<StudyTool | null>(null)
-  const [savedJobId, setSavedJobId] = useState<string | null>(null)
+  const [mentionConfirm, setMentionConfirm] = useState<StudyMentionKind | null>(null)
+  const [pickedScope, setPickedScope] = useState<ScopeKind | null>(null)
+  const [pickedMode, setPickedMode] = useState<string | null>(null)
+  const [webPick, setWebPick] = useState<WebMention | null>(null)
   const [splitBusy, setSplitBusy] = useState(false)
+
+  const choices = useMemo(
+    () =>
+      scopeChoices({
+        note: { id: noteId, title: '', spaceId: space?.id ?? null } as NoteRecord,
+        space: space?.status === 'ACTIVE' ? space : undefined,
+      }),
+    [noteId, space],
+  )
+  const scope =
+    ((selection || blockAttachment) ? choices.find((c) => c.kind === 'NOTE') : undefined) ??
+    choices.find((c) => c.kind === pickedScope) ??
+    choices.find((c) => c.kind === 'NOTE') ??
+    choices[0] ??
+    null
+  const modes = chatModes(scope?.kind)
+  const mode = resolveMode(scope?.kind, pickedMode)
+  const chip = mode === modes[0] ? null : mode
+  const menu: PromptAction[] = modes.map((item) => ({
+    value: item.key,
+    label: item.label,
+    description: item.description,
+    icon: item.icon,
+  }))
+  const webChip = webPick ? mentionChip(webPick) : null
   const [infoOpen, setInfoOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [plusMenuOpen, setPlusMenuOpen] = useState(false)
@@ -211,13 +309,17 @@ export function SharedNoteChat({
   useEffect(() => {
     if (!activeThreadId) {
       setTurns([])
+      setQueue([])
       return
     }
     let cancelled = false
     void noteChatApi
       .listMessages(noteId, activeThreadId)
       .then((res) => {
-        if (!cancelled) setTurns(res.turns)
+        if (!cancelled) {
+          setTurns(res.turns)
+          setQueue(res.queue ?? [])
+        }
       })
       .catch((err) => {
         if (!cancelled) setError(apiErrorMessage(err))
@@ -323,9 +425,47 @@ export function SharedNoteChat({
         return
       }
 
+      if (kind === 'chat.queue.updated') {
+        const threadId = typeof payload.threadId === 'string' ? payload.threadId : ''
+        if (activeThreadId && threadId !== activeThreadId) return
+        if (Array.isArray(payload.queue)) {
+          setQueue(payload.queue as NoteChatQueueItem[])
+        }
+        return
+      }
+
+      if (kind === 'chat.turn.canceled') {
+        const jobId = typeof payload.jobId === 'string' ? payload.jobId : ''
+        if (Array.isArray(payload.queue)) setQueue(payload.queue as NoteChatQueueItem[])
+        if (jobId) {
+          setTurns((prev) =>
+            prev.map((t) => (t.jobId === jobId ? { ...t, status: 'CANCELED' } : t)),
+          )
+        }
+        const nextSender = typeof payload.nextQueuedSenderUserId === 'string' ? payload.nextQueuedSenderUserId : null
+        if (activeThreadId && nextSender && (nextSender === user.id || access.isOwner)) {
+          void claimAndRunNextRef.current(activeThreadId)
+        }
+        return
+      }
+
+      if (kind === 'chat.turn.steered') {
+        const jobId = typeof payload.jobId === 'string' ? payload.jobId : ''
+        const instruction = typeof payload.instruction === 'string' ? payload.instruction : ''
+        const senderObj = payload.sender as { name?: string } | null
+        if (jobId && instruction) {
+          setLiveProgress((prev) => ({
+            ...prev,
+            [jobId]: `Steered by ${senderObj?.name ?? 'collaborator'}: ${instruction.slice(0, 60)}`,
+          }))
+        }
+        return
+      }
+
       if (kind === 'chat.turn.completed' && payload.turn) {
         const done = payload.turn as NoteChatTurn
         if (activeThreadId && done.threadId !== activeThreadId) return
+        if (Array.isArray(payload.queue)) setQueue(payload.queue as NoteChatQueueItem[])
         setTurns((prev) => {
           const idx = prev.findIndex((t) => t.jobId === done.jobId)
           if (idx === -1) return [...prev, done]
@@ -338,6 +478,10 @@ export function SharedNoteChat({
           delete next[done.jobId]
           return next
         })
+        const nextSender = typeof payload.nextQueuedSenderUserId === 'string' ? payload.nextQueuedSenderUserId : null
+        if (activeThreadId && nextSender && (nextSender === user.id || access.isOwner)) {
+          void claimAndRunNextRef.current(activeThreadId)
+        }
       }
     }
 
@@ -406,14 +550,129 @@ export function SharedNoteChat({
     }
   }, [menuOpen, plusMenuOpen, infoOpen])
 
+  const claimAndRunNextRef = useRef<(threadId: string) => Promise<void>>(async () => {})
+
+  const executePromptInThread = useCallback(
+    async (
+      targetThreadId: string,
+      displayPrompt: string,
+      finalPrompt: string,
+      activeTool: StudyTool | null,
+      sel?: typeof selection,
+    ) => {
+      setSending(true)
+      setError(null)
+      try {
+        const at = mentionRequest(webPick)
+        const webOpt =
+          at?.webSearch !== undefined || at?.webScope
+            ? { ...(at.webSearch !== undefined ? { webSearch: at.webSearch } : {}), ...(at.webScope ? { webScope: at.webScope } : {}) }
+            : mode.webSearch !== undefined || mode.webScope
+              ? { ...(mode.webSearch !== undefined ? { webSearch: mode.webSearch } : {}), ...(mode.webScope ? { webScope: mode.webScope } : {}) }
+              : {}
+        const resolvedScope = scope?.scope ?? { kind: 'NOTE' as const, noteId }
+        const resolvedCommand = activeTool || sel ? 'note.assist' : mode.command
+        const outcome = await aiApi.ask(
+          {
+            surface: 'note',
+            text: finalPrompt,
+            scope: resolvedScope,
+            command: resolvedCommand,
+            ...webOpt,
+            ...(sel ? { selection: sel } : {}),
+            ...(activeTool ? { studyTool: activeTool } : {}),
+          },
+          newIdempotencyKey(),
+        )
+        setWebPick(null)
+        if (outcome.outcome !== 'JOB') {
+          setError('Please rephrase with a bit more detail.')
+          setSending(false)
+          return
+        }
+        const jobId = outcome.job.id
+        const attached = await noteChatApi.attachTurn(noteId, targetThreadId, {
+          jobId,
+          prompt: displayPrompt,
+        })
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === targetThreadId && (t.title === 'New chat' || t.title === 'Shared note chat')
+              ? { ...t, title: deriveThreadTitle(displayPrompt) }
+              : t,
+          ),
+        )
+        setTurns((prev) => (prev.some((t) => t.jobId === attached.jobId) ? prev : [...prev, attached]))
+
+        let lastBroadcast = 0
+        const controller = new AbortController()
+        await streamJobEvents(
+          jobId,
+          -1,
+          (ev) => {
+            const label = eventLabel(ev)
+            if (label) {
+              setLiveProgress((prev) => ({ ...prev, [jobId]: label }))
+              const now = Date.now()
+              if (now - lastBroadcast > 450) {
+                lastBroadcast = now
+                void noteChatApi
+                  .broadcastProgress(noteId, targetThreadId, { jobId, progress: label })
+                  .catch(() => undefined)
+              }
+            }
+          },
+          controller.signal,
+        ).catch(() => undefined)
+
+        let finalJob: AiJob | null = null
+        for (let i = 0; i < 60; i++) {
+          const j = await aiApi.job(jobId)
+          if (j.status === 'COMPLETED' || j.status === 'FAILED' || j.status === 'CANCELED' || j.status === 'EXPIRED') {
+            finalJob = j
+            break
+          }
+          await new Promise((r) => setTimeout(r, 500))
+        }
+        if (finalJob) {
+          const completed = await noteChatApi.completeTurn(noteId, targetThreadId, jobId)
+          setTurns((prev) => prev.map((t) => (t.jobId === completed.jobId ? completed : t)))
+        }
+      } catch (err) {
+        setError(apiErrorMessage(err))
+      } finally {
+        setSending(false)
+      }
+    },
+    [noteId],
+  )
+
+  useEffect(() => {
+    claimAndRunNextRef.current = async (threadId: string) => {
+      try {
+        const res = await noteChatApi.claimNextQueueItem(noteId, threadId)
+        setQueue(res.queue)
+        if (res.item) {
+          await executePromptInThread(
+            threadId,
+            res.item.prompt,
+            res.item.prompt,
+            (res.item.studyTool as StudyTool | null) ?? null,
+          )
+        }
+      } catch {
+        // Ignore contention — atomic FOR UPDATE guarantees at most one winner
+      }
+    }
+  }, [noteId, executePromptInThread])
+
   async function handleSend(rawText: string) {
-    if (sending || !access.canEdit) return
+    if (!access.canEdit) return
     const activeTool = studyTool
     const text = activeTool ? studyToolText(activeTool, rawText) : rawText
     const trimmed = text.trim()
     if (!activeTool && trimmed.length < MIN_PROMPT) return
 
-    setSending(true)
     setError(null)
     emitTyping(false)
     setDraft('')
@@ -432,7 +691,6 @@ export function SharedNoteChat({
     if (sel) clearSelection()
 
     try {
-      // Lazy thread creation: only create the shared thread in Postgres on the first real message!
       let targetThreadId = activeThreadId
       if (!targetThreadId) {
         const created = await noteChatApi.createThread(noteId, {
@@ -444,91 +702,19 @@ export function SharedNoteChat({
         setActiveThreadId(created.id)
       }
 
-      const outcome = await aiApi.ask(
-        {
-          surface: 'note',
-          text: finalPrompt,
-          scope: { kind: 'NOTE', noteId },
-          command: 'note.assist',
-          ...(sel ? { selection: sel } : {}),
-          ...(activeTool ? { studyTool: activeTool } : {}),
-        },
-        newIdempotencyKey(),
-      )
-      if (outcome.outcome !== 'JOB') {
-        setError('Please rephrase with a bit more detail.')
-        setSending(false)
+      // Atomic race-free check: either run immediately or append to FIFO queue
+      const queued = await noteChatApi.enqueueMessage(noteId, targetThreadId, {
+        prompt: trimmed,
+        studyTool: activeTool,
+      })
+      setQueue(queued.queue)
+      if (queued.mode === 'QUEUED') {
         return
       }
-      const jobId = outcome.job.id
-      const attached = await noteChatApi.attachTurn(noteId, targetThreadId, {
-        jobId,
-        prompt: trimmed,
-      })
-      setThreads((prev) =>
-        prev.map((t) =>
-          t.id === targetThreadId && (t.title === 'New chat' || t.title === 'Shared note chat')
-            ? { ...t, title: deriveThreadTitle(trimmed) }
-            : t,
-        ),
-      )
-      setTurns((prev) => (prev.some((t) => t.jobId === attached.jobId) ? prev : [...prev, attached]))
-
-      let lastBroadcast = 0
-      const controller = new AbortController()
-      await streamJobEvents(
-        jobId,
-        -1,
-        (ev) => {
-          const label = eventLabel(ev)
-          if (label) {
-            setLiveProgress((prev) => ({ ...prev, [jobId]: label }))
-            const now = Date.now()
-            if (now - lastBroadcast > 450) {
-              lastBroadcast = now
-              void noteChatApi
-                .broadcastProgress(noteId, targetThreadId!, { jobId, progress: label })
-                .catch(() => undefined)
-            }
-          }
-        },
-        controller.signal,
-      ).catch(() => undefined)
-
-      let finalJob: AiJob | null = null
-      for (let i = 0; i < 60; i++) {
-        const j = await aiApi.job(jobId)
-        if (j.status === 'COMPLETED' || j.status === 'FAILED' || j.status === 'CANCELED' || j.status === 'EXPIRED') {
-          finalJob = j
-          break
-        }
-        await new Promise((r) => setTimeout(r, 500))
-      }
-      if (finalJob) {
-        const completed = await noteChatApi.completeTurn(noteId, targetThreadId, jobId)
-        setTurns((prev) => prev.map((t) => (t.jobId === completed.jobId ? completed : t)))
-      }
+      await executePromptInThread(targetThreadId, trimmed, finalPrompt, activeTool, sel)
     } catch (err) {
       setError(apiErrorMessage(err))
-    } finally {
-      setSending(false)
     }
-  }
-
-  async function saveAnswerToLibrary(turn: NoteChatTurn, answer: string) {
-    await libraryApi.createSource(
-      {
-        kind: 'PASTED_TEXT',
-        title: turn.prompt.slice(0, 140) || 'Shared AI research answer',
-        text: answer.slice(0, 120_000),
-        sensitivity: 'PRIVATE',
-        ...(space?.status === 'ACTIVE' ? { spaceIds: [space.id] } : {}),
-      },
-      newIdempotencyKey(),
-    )
-    void client.invalidateQueries({ queryKey: ['library'] })
-    void client.invalidateQueries({ queryKey: ['sources'] })
-    setSavedJobId(turn.jobId)
   }
 
   async function handleRespondSplit(accept: boolean) {
@@ -830,23 +1016,6 @@ export function SharedNoteChat({
                         announce={false}
                         copyText={answer}
                         sourceIdPrefix={`shared-${turn.jobId}`}
-                        extraActions={
-                          answer ? (
-                            <button
-                              type="button"
-                              onClick={() => void saveAnswerToLibrary(turn, answer)}
-                              disabled={savedJobId === turn.jobId}
-                              className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg border border-default bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-raised disabled:opacity-60"
-                            >
-                              <AppIcon name={savedJobId === turn.jobId ? 'check' : 'library'} className="size-3.5" />
-                              <span>
-                                {savedJobId === turn.jobId
-                                  ? `Saved to ${space?.status === 'ACTIVE' ? 'Space' : 'Library'}`
-                                  : `Save to ${space?.status === 'ACTIVE' ? 'Space' : 'Library'}`}
-                              </span>
-                            </button>
-                          ) : null
-                        }
                       >
                         <div className="whitespace-pre-wrap text-[0.9375rem] leading-7 text-foreground">
                           {answer || 'Done.'}
@@ -902,12 +1071,23 @@ export function SharedNoteChat({
       <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1">
         {access.canEdit ? (
           <>
-            {/* Top-of-input strip per sketch: inset pl-4 so tab sits flush on the flat top edge of the rounded-2xl input box */}
-            <div className="relative z-10 -mb-px flex items-end gap-2.5 pl-4 pr-2">
+            {mentionConfirm ? (
+              <StudyMentionPopup
+                kind={mentionConfirm}
+                onCancel={() => setMentionConfirm(null)}
+                onConfirm={(tool, promptText) => {
+                  setMentionConfirm(null)
+                  setStudyTool(tool)
+                  void handleSend(promptText)
+                }}
+              />
+            ) : null}
+            {/* Single expanding rounded-top pill: [Roadmap | Flashcards | divider | Queued (breathing pulse) & Typing (thought cloud) avatars] */}
+            <div className="relative z-10 -mb-px flex items-end pl-4 pr-2">
               <div
                 role="group"
-                aria-label="Study tools"
-                className="inline-flex items-center gap-0.5 rounded-t-xl border border-b-0 border-default bg-surface px-1 py-0.5"
+                aria-label="Study tools and live activity"
+                className="inline-flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-t-xl border border-b-0 border-default bg-surface px-1.5 py-1 transition-all duration-200"
               >
                 {studyChips.map((item) => {
                   const selected = studyTool === item.tool
@@ -935,72 +1115,182 @@ export function SharedNoteChat({
                     </span>
                   )
                 })}
-              </div>
 
-              {activeTypers.length > 0 ? (
-                <div
-                  data-shared-chat-typing="true"
-                  aria-live="polite"
-                  className="flex items-end gap-2.5 pb-1"
-                >
-                  {activeTypers.map((peer) => (
-                    <TypingPeerAvatar key={peer.userId} peer={peer} />
-                  ))}
-                </div>
-              ) : null}
+                {queue.length > 0 || activeTypers.length > 0 ? (
+                  <>
+                    <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-default" />
+                    <div
+                      data-shared-chat-typing="true"
+                      aria-live="polite"
+                      className="flex items-center gap-2 pr-1"
+                    >
+                      {queue.map((item, idx) => (
+                        <QueuedItemAvatar
+                          key={item.id}
+                          item={item}
+                          position={idx + 1}
+                          canCancel={access.isOwner || item.sender?.id === user.id}
+                          onCancel={() => {
+                            if (!activeThreadId) return
+                            void noteChatApi
+                              .cancelQueueItem(noteId, activeThreadId, item.id)
+                              .then((r) => setQueue(r.queue))
+                              .catch(() => undefined)
+                          }}
+                        />
+                      ))}
+                      {activeTypers
+                        .filter((p) => !queue.some((q) => q.sender?.id === p.userId))
+                        .map((peer) => (
+                          <TypingPeerAvatar key={peer.userId} peer={peer} />
+                        ))}
+                    </div>
+                  </>
+                ) : null}
+              </div>
             </div>
 
-            <PromptInput
-              id={promptId}
-              value={draft}
-              onValueChange={handleDraftChange}
-              onSubmit={(text) => void handleSend(text)}
-              maxLength={MAX_PROMPT}
-              allowEmpty={Boolean(studyTool)}
-              canSubmit={!sending && canSendWithChip(studyTool, draft, MIN_PROMPT)}
-              loading={sending}
-              placeholder={
-                studyTool
-                  ? studyChips.find((c) => c.tool === studyTool)!.placeholder
-                  : blockAttachment
-                    ? `Ask about "${blockAttachment.title}", or ask for changes…`
-                    : 'Ask anything, or ask for changes…'
-              }
-              header={
-                (blockAttachment && blockAttachment.noteId === noteId) || studyTool ? (
-                  <div className="flex flex-col items-start gap-1 px-1">
-                    {blockAttachment && blockAttachment.noteId === noteId ? (
-                      <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
-                        <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0 text-muted" />
-                        <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
-                          <span className="font-medium text-foreground">
-                            {blockAttachment.kind === 'figure' ? (blockAttachment.is3D ? '3D Figure' : 'Figure') : 'Mermaid diagram'}
-                          </span>
-                          {blockAttachment.kind === 'figure' ? <span className="ml-1.5">{blockAttachment.title}</span> : null}
-                        </p>
-                        <button type="button" onClick={clearBlockAttachment} aria-label="Remove attached block" className="-my-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-foreground">
-                          <AppIcon name="close" className="size-3.5" />
-                        </button>
+            {(() => {
+              const runningTurn = turns.find(
+                (t) => t.status === 'QUEUED' || t.status === 'RUNNING' || t.status === 'ACCEPTED',
+              )
+              const canStopRunning = Boolean(
+                runningTurn && activeThreadId && (access.isOwner || runningTurn.sender?.id === user.id),
+              )
+              return (
+                <PromptInput
+                  id={promptId}
+                  value={draft}
+                  onValueChange={handleDraftChange}
+                  onSubmit={(text) => void handleSend(text)}
+                  maxLength={MAX_PROMPT}
+                  allowEmpty={Boolean(studyTool)}
+                  canSubmit={canSendWithChip(studyTool, draft, MIN_PROMPT)}
+                  loading={canStopRunning && draft.trim().length === 0}
+                  onStop={
+                    canStopRunning && runningTurn && activeThreadId
+                      ? () => void noteChatApi.stopActiveTurn(noteId, activeThreadId, runningTurn.jobId).catch(() => undefined)
+                      : undefined
+                  }
+                  placeholder={
+                    runningTurn
+                      ? 'Send to queue next, or steer the active reply…'
+                      : studyTool
+                        ? studyChips.find((c) => c.tool === studyTool)!.placeholder
+                        : blockAttachment
+                          ? `Ask about "${blockAttachment.title}", or ask for changes…`
+                          : mode.placeholder
+                  }
+                  actions={menu}
+                  onAction={(value) => setPickedMode(value)}
+                  mentions={mentionMenu}
+                  onMention={(value) => {
+                    if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
+                    if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
+                    setWebPick(value as WebMention)
+                  }}
+                  leadingAction={
+                    <>
+                      <ScopeMenu choices={choices} value={scope} onChange={setPickedScope} />
+                      <WebOffToggle
+                        off={webPick === 'off'}
+                        onToggle={() => setWebPick((pick) => (pick === 'off' ? null : 'off'))}
+                      />
+                    </>
+                  }
+                  hint={
+                    scope?.kind === 'LIBRARY'
+                      ? 'Answers in a shared chat are visible to everyone in this note.'
+                      : undefined
+                  }
+                  header={
+                    (blockAttachment && blockAttachment.noteId === noteId) ||
+                    studyTool ||
+                    chip ||
+                    webChip ||
+                    (runningTurn && draft.trim().length >= 3) ? (
+                      <div className="flex flex-col items-start gap-1 px-1">
+                        {runningTurn && activeThreadId && draft.trim().length >= 3 ? (
+                          <div className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface px-2.5 py-1 text-xs">
+                            <span className="truncate text-muted">Agent is replying — Enter queues next</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const inst = draft.trim()
+                                setDraft('')
+                                emitTyping(false)
+                                void noteChatApi
+                                  .steerActiveTurn(noteId, activeThreadId, { jobId: runningTurn.jobId, instruction: inst })
+                                  .catch(() => undefined)
+                              }}
+                              className="shrink-0 rounded-md bg-[#2B62D9] px-2 py-0.5 text-[0.7rem] font-medium text-white hover:opacity-90"
+                            >
+                              Steer now
+                            </button>
+                          </div>
+                        ) : null}
+                        {blockAttachment && blockAttachment.noteId === noteId ? (
+                          <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
+                            <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0 text-muted" />
+                            <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
+                              <span className="font-medium text-foreground">
+                                {blockAttachment.kind === 'figure' ? (blockAttachment.is3D ? '3D Figure' : 'Figure') : 'Mermaid diagram'}
+                              </span>
+                              {blockAttachment.kind === 'figure' ? <span className="ml-1.5">{blockAttachment.title}</span> : null}
+                            </p>
+                            <button type="button" onClick={clearBlockAttachment} aria-label="Remove attached block" className="-my-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-foreground">
+                              <AppIcon name="close" className="size-3.5" />
+                            </button>
+                          </div>
+                        ) : null}
+                        {chip ? (
+                          <button
+                            type="button"
+                            onClick={() => setPickedMode(null)}
+                            aria-label={`${chip.chip} on. Turn off`}
+                            className="group inline-flex min-h-9 items-center"
+                          >
+                            <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
+                              <AppIcon name={chip.icon} className="size-3.5 text-muted" />
+                              {chip.chip}
+                              <AppIcon name="close" className="size-3.5 text-muted" />
+                            </span>
+                          </button>
+                        ) : null}
+                        {studyTool ? (
+                          <button
+                            type="button"
+                            onClick={() => setStudyTool(null)}
+                            aria-label={`${studyChipLabel(studyTool)} on. Remove`}
+                            className="group inline-flex min-h-9 items-center"
+                          >
+                            <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
+                              <AppIcon name={studyChips.find((c) => c.tool === studyTool)!.icon} className="size-3.5 text-muted" />
+                              {studyChipLabel(studyTool)}
+                              <AppIcon name="close" className="size-3.5 text-muted" />
+                            </span>
+                          </button>
+                        ) : null}
+                        {webChip ? (
+                          <button
+                            type="button"
+                            onClick={() => setWebPick(null)}
+                            aria-label={`${webChip.label} on. Turn off`}
+                            className="group inline-flex min-h-9 items-center"
+                          >
+                            <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
+                              <AppIcon name={webChip.icon} className="size-3.5 text-muted" />
+                              {webChip.label}
+                              <AppIcon name="close" className="size-3.5 text-muted" />
+                            </span>
+                          </button>
+                        ) : null}
                       </div>
-                    ) : null}
-                    {studyTool ? (
-                      <button
-                        type="button"
-                        onClick={() => setStudyTool(null)}
-                        aria-label={`${studyChipLabel(studyTool)} on. Remove`}
-                        className="group inline-flex min-h-9 items-center"
-                      >
-                        <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
-                          <AppIcon name={studyChips.find((c) => c.tool === studyTool)!.icon} className="size-3.5 text-muted" />
-                          {studyChipLabel(studyTool)}
-                          <AppIcon name="close" className="size-3.5 text-muted" />
-                        </span>
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null
-              }
-            />
+                    ) : null
+                  }
+                />
+              )
+            })()}
           </>
         ) : (
           <p className="rounded-xl bg-surface px-3 py-2 text-center text-xs text-muted">
