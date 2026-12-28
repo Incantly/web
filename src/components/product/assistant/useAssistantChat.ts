@@ -109,9 +109,11 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
             window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: true } }))
           } else if (ev.type === 'TOOL_FINISHED' && (tool === 'draw_figure' || tool.includes('figure'))) {
             window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: false } }))
-            if (scopeNoteId) void client.invalidateQueries({ queryKey: noteProposalsKey(userId, scopeNoteId) })
+            if (scopeNoteId) void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           } else if (ev.type === 'TOOL_FINISHED' && tool === 'propose_note_edits' && scopeNoteId) {
-            void client.invalidateQueries({ queryKey: noteProposalsKey(userId, scopeNoteId) })
+            void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
+          } else if (ev.type === 'COMPLETED' && scopeNoteId) {
+            void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           }
         }
       }
@@ -127,12 +129,14 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
       }
       const job = await aiApi.job(jobId, signal)
       if (job.status === 'COMPLETED') {
+        const scopeNoteId = requestNoteId()
+        // Refresh suggested edits immediately without waiting for citations lookup.
+        if (isNoteAssist(job) && job.result.proposalIds.length && scopeNoteId) {
+          void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
+        }
         // Passages are kept 30 days; without them the answer still shows with bare markers.
         const citations = await aiApi.citations(jobId, signal).catch(() => null)
         update(turnId, { state: 'done', job, passages: citations?.passages ?? [], ...(citations ? { webSources: citations.web } : {}), progress: undefined, approvals: undefined, clarification: undefined, clarifying: undefined })
-        const scopeNoteId = requestNoteId()
-        // The note assistant stored suggested edits: the open note draws them.
-        if (isNoteAssist(job) && job.result.proposalIds.length && scopeNoteId) void client.invalidateQueries({ queryKey: noteProposalsKey(userId, scopeNoteId) })
       } else if (job.status === 'CANCELED') {
         update(turnId, { state: 'canceled', job, progress: undefined, approvals: undefined, clarification: undefined, clarifying: undefined })
       } else {

@@ -119,19 +119,34 @@ export function AssistantPanel() {
     updateIndex(recordThreadActivity(userId, scopeKey, index, threadId, text))
 
   const noteId = context.note?.id ?? null
-  const [sharedAccess, setSharedAccess] = useState<NoteChatAccess | null>(null)
-  const [sharedThreads, setSharedThreads] = useState<Array<{ id: string; title: string }>>([])
+  const [sharedState, setSharedState] = useState<{
+    noteId: string | null
+    loaded: boolean
+    access: NoteChatAccess | null
+    threads: Array<{ id: string; title: string }>
+  }>(() => ({ noteId: null, loaded: false, access: null, threads: [] }))
   const [selectedSharedThreadId, setSelectedSharedThreadId] = useState<string | null | undefined>(undefined)
   const [preferPrivate, setPreferPrivate] = useState(false)
   const [revokedNotice, setRevokedNotice] = useState<string | null>(null)
+
+  const sharedAccess = sharedState.noteId === noteId ? sharedState.access : null
+  const sharedThreads = sharedState.noteId === noteId ? sharedState.threads : []
+  const sharedLoading = Boolean(noteId && (sharedState.noteId !== noteId || !sharedState.loaded))
+
+  const setSharedAccess = (next: NoteChatAccess | null | ((prev: NoteChatAccess | null) => NoteChatAccess | null)) => {
+    setSharedState((prev) => {
+      const current = prev.noteId === noteId ? prev.access : null
+      const resolved = typeof next === 'function' ? next(current) : next
+      return { ...prev, noteId, loaded: true, access: resolved }
+    })
+  }
 
   useEffect(() => {
     setPreferPrivate(false)
     setSelectedSharedThreadId(undefined)
     setRevokedNotice(null)
-    if (!open || !noteId) {
-      setSharedAccess(null)
-      setSharedThreads([])
+    if (!noteId) {
+      setSharedState({ noteId: null, loaded: true, access: null, threads: [] })
       return
     }
     let cancelled = false
@@ -140,17 +155,18 @@ export function AssistantPanel() {
         .listThreads(noteId)
         .then((res) => {
           if (cancelled) return
-          setSharedAccess(res.access)
-          setSharedThreads(
-            res.threads
+          setSharedState({
+            noteId,
+            loaded: true,
+            access: res.access,
+            threads: res.threads
               .filter((t) => t.visibility === 'SHARED')
               .map((t) => ({ id: t.id, title: t.title })),
-          )
+          })
         })
         .catch(() => {
           if (!cancelled) {
-            setSharedAccess(null)
-            setSharedThreads([])
+            setSharedState({ noteId, loaded: true, access: null, threads: [] })
           }
         })
     }
@@ -162,9 +178,14 @@ export function AssistantPanel() {
       if (e.detail?.noteId !== noteId) return
       const kind = e.detail.event?.kind
       if (kind === 'chat.access.revoked' && e.detail.event?.payload?.userId === userId) {
-        setSharedAccess((prev) =>
-          prev ? { ...prev, canViewSharedChat: false, hasSharedCollaborators: false, aiChatHostSharePct: 0 } : prev,
-        )
+        setSharedState((prev) => ({
+          ...prev,
+          noteId,
+          loaded: true,
+          access: prev.access
+            ? { ...prev.access, canViewSharedChat: false, hasSharedCollaborators: false, aiChatHostSharePct: 0 }
+            : prev.access,
+        }))
         setRevokedNotice('Shared AI chat was turned off — you’re now in your own private chat.')
       } else if (kind === 'chat.access.updated' && e.detail.event?.payload?.userId === userId) {
         setRevokedNotice(null)
@@ -178,7 +199,7 @@ export function AssistantPanel() {
       window.removeEventListener('incantly:note-shared', onShared as EventListener)
       window.removeEventListener('incantly:collab-chat-event', onChatEvent as EventListener)
     }
-  }, [open, noteId, userId])
+  }, [noteId, userId])
 
   const sharedAvailable = Boolean(
     noteId &&
@@ -196,7 +217,16 @@ export function AssistantPanel() {
   // A hand-off from ⌘K ("Ask AI about …") remounts the body so its box starts with that text.
   return <SidePanel open={open} onClose={onClose} title="Chat" bare>
     {open ? (
-      useSharedMode && noteId && sharedAccess ? (
+      sharedLoading ? (
+        <div className="flex h-full flex-col justify-between p-4" aria-busy="true" aria-label="Loading chat">
+          <div className="space-y-3">
+            <div className="h-5 w-36 animate-pulse rounded-md bg-surface" />
+            <div className="h-16 w-4/5 animate-pulse rounded-2xl bg-surface" />
+            <div className="ml-auto h-12 w-2/3 animate-pulse rounded-2xl bg-surface" />
+          </div>
+          <div className="h-24 w-full animate-pulse rounded-2xl bg-surface" />
+        </div>
+      ) : useSharedMode && noteId && sharedAccess ? (
         <SharedNoteChat
           noteId={noteId}
           space={context.space}
@@ -707,40 +737,24 @@ function ChatBody({
           }}
         />
       ) : null}
-      {chipsOn ? (
+      {activeTool ? (
         <div className="relative z-10 -mb-px flex items-end gap-2 pl-4 pr-2">
           <div
             role="group"
             aria-label="Study tools"
-            className="inline-flex items-center gap-0.5 rounded-t-xl border border-b-0 border-default bg-surface px-1 py-0.5"
+            className="inline-flex items-center gap-1 rounded-t-xl border border-b-0 border-default bg-surface px-2 py-1"
           >
-            {studyChips.map((item) => {
-              const selected = activeTool === item.tool
-              return (
-                <span key={item.tool} className="group/tool relative inline-flex">
-                  <button
-                    type="button"
-                    disabled={limited}
-                    aria-label={item.label}
-                    aria-pressed={selected}
-                    onClick={() => setStudyTool((prev) => (prev === item.tool ? null : item.tool))}
-                    className={`grid size-8 place-items-center rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                      selected
-                        ? 'bg-[#2B62D9] text-white'
-                        : 'text-muted hover:bg-canvas hover:text-foreground'
-                    }`}
-                  >
-                    <AppIcon name={item.icon} className="size-4" />
-                  </button>
-                  <span
-                    role="tooltip"
-                    className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-default bg-canvas px-2 py-0.5 text-[0.7rem] font-medium text-foreground opacity-0 shadow-sm transition-opacity duration-150 group-hover/tool:opacity-100"
-                  >
-                    {item.label}
-                  </span>
-                </span>
-              )
-            })}
+            <button
+              type="button"
+              disabled={limited}
+              onClick={() => setStudyTool(null)}
+              aria-label={`${studyChipLabel(activeTool)} on. Remove`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2B62D9] px-2 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              <AppIcon name={studyChips.find((chip) => chip.tool === activeTool)?.icon ?? 'card'} className="size-3.5" />
+              <span>{studyChipLabel(activeTool)}</span>
+              <AppIcon name="close" className="size-3" />
+            </button>
           </div>
         </div>
       ) : null}
@@ -752,10 +766,11 @@ function ChatBody({
         actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => {
           if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
           if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
+          if (value === 'roadmap') { setStudyTool('ROADMAP'); return }
           setWebPick(value as WebMention)
         }}
         hint={draft || limited || !scope ? hint : undefined}
-        header={chip || webChip || selection || blockAttachment || activeTool ? <div className="flex flex-col items-start gap-1 px-1">
+        header={chip || webChip || selection || blockAttachment ? <div className="flex flex-col items-start gap-1 px-1">
           {blockAttachment ? <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
             <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0 text-muted" />
             <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
@@ -774,9 +789,6 @@ function ChatBody({
           {chip ? <button type="button" onClick={() => setMode(null)} aria-label={`${chip.chip} on. Turn off`} className="group inline-flex min-h-11 items-center">
             <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
               <AppIcon name={chip.icon} className="size-3.5 text-muted" />{chip.chip}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}
-          {activeTool ? <button type="button" onClick={() => setStudyTool(null)} aria-label={`${studyChipLabel(activeTool)} on. Remove`} className="group inline-flex min-h-11 items-center">
-            <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
-              <AppIcon name={studyChips.find((chip) => chip.tool === activeTool)!.icon} className="size-3.5 text-muted" />{studyChipLabel(activeTool)}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}
           {webChip ? <button type="button" onClick={() => setWebPick(null)} aria-label={`${webChip.label} on. Turn off`} className="group inline-flex min-h-11 items-center">
             <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
               <AppIcon name={webChip.icon} className="size-3.5 text-muted" />{webChip.label}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}

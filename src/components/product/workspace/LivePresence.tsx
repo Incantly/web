@@ -33,13 +33,13 @@ export function LivePresence() {
             key={person.id}
             title={person.name}
             style={{ borderColor: person.color }}
-            className={`grid size-7 shrink-0 place-items-center rounded-full border-2 bg-accent text-xs font-semibold text-inverse ring-2 ring-canvas ${index > 0 ? '-ml-2' : ''}`}
+            className={`grid size-5 shrink-0 place-items-center rounded-full border-[1.5px] bg-accent text-[0.625rem] font-semibold leading-none text-inverse ring-1 ring-canvas ${index > 0 ? '-ml-1.5' : ''}`}
           >
             {initial}
           </span>
         )
       })}
-      {extra > 0 ? <span className="-ml-2 grid size-7 place-items-center rounded-full bg-surface text-[11px] font-semibold text-muted ring-2 ring-canvas">+{extra}</span> : null}
+      {extra > 0 ? <span className="-ml-1.5 grid size-5 place-items-center rounded-full bg-surface text-[0.625rem] font-semibold leading-none text-muted ring-1 ring-canvas">+{extra}</span> : null}
     </span> : null}
   </span>
 }

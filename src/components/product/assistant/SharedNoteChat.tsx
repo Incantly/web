@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { aiApi, streamJobEvents, type AiJob, type AnswerCitation } from '@/lib/api/ai'
+import { noteProposalsKey } from '@/hooks/use-note-suggestions'
 import { apiErrorMessage } from '@/lib/api/errors'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import {
@@ -216,6 +218,10 @@ export function SharedNoteChat({
   onCloseSidebar: () => void
 }) {
   const user = useCurrentUser()
+  const queryClient = useQueryClient()
+  const refreshProposals = useCallback(() => {
+    void queryClient.refetchQueries({ queryKey: noteProposalsKey(user.id, noteId), type: 'active' })
+  }, [queryClient, user.id, noteId])
   const { blockAttachment, clearBlockAttachment, selection, clearSelection } = useAssistant()
   const [threads, setThreads] = useState<NoteChatThread[]>([])
   // null means composing a brand-new shared chat (not persisted in DB until the first message is sent)
@@ -478,6 +484,7 @@ export function SharedNoteChat({
           delete next[done.jobId]
           return next
         })
+        refreshProposals()
         const nextSender = typeof payload.nextQueuedSenderUserId === 'string' ? payload.nextQueuedSenderUserId : null
         if (activeThreadId && nextSender && (nextSender === user.id || access.isOwner)) {
           void claimAndRunNextRef.current(activeThreadId)
@@ -610,6 +617,13 @@ export function SharedNoteChat({
           jobId,
           -1,
           (ev) => {
+            const tool = typeof ev.data?.tool === 'string' ? ev.data.tool : ''
+            if (
+              (ev.type === 'TOOL_FINISHED' && (tool === 'propose_note_edits' || tool === 'draw_figure' || tool.includes('figure'))) ||
+              ev.type === 'COMPLETED'
+            ) {
+              refreshProposals()
+            }
             const label = eventLabel(ev)
             if (label) {
               setLiveProgress((prev) => ({ ...prev, [jobId]: label }))
@@ -635,6 +649,7 @@ export function SharedNoteChat({
           await new Promise((r) => setTimeout(r, 500))
         }
         if (finalJob) {
+          refreshProposals()
           const completed = await noteChatApi.completeTurn(noteId, targetThreadId, jobId)
           setTurns((prev) => prev.map((t) => (t.jobId === completed.jobId ? completed : t)))
         }
@@ -1082,47 +1097,36 @@ export function SharedNoteChat({
                 }}
               />
             ) : null}
-            {/* Single expanding rounded-top pill: [Roadmap | Flashcards | divider | Queued (breathing pulse) & Typing (thought cloud) avatars] */}
-            <div className="relative z-10 -mb-px flex items-end pl-4 pr-2">
-              <div
-                role="group"
-                aria-label="Study tools and live activity"
-                className="inline-flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-t-xl border border-b-0 border-default bg-surface px-1.5 py-1 transition-all duration-200"
-              >
-                {studyChips.map((item) => {
-                  const selected = studyTool === item.tool
-                  return (
-                    <span key={item.tool} className="group/tool relative inline-flex">
-                      <button
-                        type="button"
-                        aria-label={item.label}
-                        aria-pressed={selected}
-                        onClick={() => setStudyTool((prev) => (prev === item.tool ? null : item.tool))}
-                        className={`grid size-8 place-items-center rounded-lg transition-colors ${
-                          selected
-                            ? 'bg-[#2B62D9] text-white'
-                            : 'text-muted hover:bg-canvas hover:text-foreground'
-                        }`}
-                      >
-                        <AppIcon name={item.icon} className="size-4" />
-                      </button>
-                      <span
-                        role="tooltip"
-                        className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-default bg-canvas px-2 py-0.5 text-[0.7rem] font-medium text-foreground opacity-0 shadow-sm transition-opacity duration-150 group-hover/tool:opacity-100"
-                      >
-                        {item.label}
-                      </span>
-                    </span>
-                  )
-                })}
+            {/* Single expanding rounded-top pill: only shown when a study tool is active (e.g. @flashcards / @quiz) or collaborators are queued/typing */}
+            {studyTool !== null || queue.length > 0 || activeTypers.length > 0 ? (
+              <div className="relative z-10 -mb-px flex items-end pl-4 pr-2">
+                <div
+                  role="group"
+                  aria-label="Study tools and live activity"
+                  className="inline-flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1.5 rounded-t-xl border border-b-0 border-default bg-surface px-2 py-1 transition-all duration-200"
+                >
+                  {studyTool ? (
+                    <button
+                      type="button"
+                      onClick={() => setStudyTool(null)}
+                      aria-label={`${studyChipLabel(studyTool)} on. Remove`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#2B62D9] px-2 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                    >
+                      <AppIcon name={studyChips.find((chip) => chip.tool === studyTool)?.icon ?? 'card'} className="size-3.5" />
+                      <span>{studyChipLabel(studyTool)}</span>
+                      <AppIcon name="close" className="size-3" />
+                    </button>
+                  ) : null}
 
-                {queue.length > 0 || activeTypers.length > 0 ? (
-                  <>
-                    <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-default" />
+                  {studyTool && (queue.length > 0 || activeTypers.length > 0) ? (
+                    <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-default" />
+                  ) : null}
+
+                  {queue.length > 0 || activeTypers.length > 0 ? (
                     <div
                       data-shared-chat-typing="true"
                       aria-live="polite"
-                      className="flex items-center gap-2 pr-1"
+                      className="flex items-center gap-2 pr-0.5"
                     >
                       {queue.map((item, idx) => (
                         <QueuedItemAvatar
@@ -1145,10 +1149,10 @@ export function SharedNoteChat({
                           <TypingPeerAvatar key={peer.userId} peer={peer} />
                         ))}
                     </div>
-                  </>
-                ) : null}
+                  ) : null}
+                </div>
               </div>
-            </div>
+            ) : null}
 
             {(() => {
               const runningTurn = turns.find(
@@ -1187,6 +1191,7 @@ export function SharedNoteChat({
                   onMention={(value) => {
                     if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
                     if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
+                    if (value === 'roadmap') { setStudyTool('ROADMAP'); return }
                     setWebPick(value as WebMention)
                   }}
                   leadingAction={
