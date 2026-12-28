@@ -91,6 +91,27 @@ export const aiApi = {
   async allowance(signal?: AbortSignal) {
     return (await apiFetch<AiAllowance>('/v1/ai/allowance', { signal, maxAttempts: 1 })).data
   },
+  /** Mint a single-use 30s ticket for real-time Deepgram Nova-3 WebSocket streaming. */
+  async speechStreamTicket(body: { language?: string } = {}, signal?: AbortSignal) {
+    return (
+      await apiFetch<{ ticket: string; wsUrl: string; expiresInSeconds: number; model: string }>(
+        '/v1/ai/speech/stream-ticket',
+        { method: 'POST', body, signal, maxAttempts: 1 },
+      )
+    ).data
+  },
+  /** Server-side Deepgram Nova-3 transcription fallback for sidebar voice dictation. */
+  async transcribeSpeech(
+    body: { audioBase64: string; mimeType: 'audio/webm' | 'audio/mp4' | 'audio/ogg' | 'audio/wav' | 'audio/mpeg' | 'audio/flac'; language?: string },
+    signal?: AbortSignal,
+  ) {
+    return (
+      await apiFetch<{ transcript: string; confidence: number; model: string }>(
+        '/v1/ai/speech/transcribe',
+        { method: 'POST', body, signal, maxAttempts: 1 },
+      )
+    ).data
+  },
 }
 
 /** Every event type the stream names (SSE delivers each as its own named event). */

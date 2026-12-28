@@ -6,6 +6,7 @@
 // (the scope pill), since the server picks the model.
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { aiApi } from '@/lib/api/ai'
 import { AppIcon, type IconName } from '../AppIcon'
 
 export type PromptAction = { value: string; label: ReactNode; description?: ReactNode; icon?: IconName; disabled?: boolean }
@@ -115,13 +116,71 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null
 }
 
+function pickRecorderMimeType(): { recorderMime: string; apiMime: 'audio/webm' | 'audio/mp4' | 'audio/ogg' | 'audio/wav' } {
+  if (typeof MediaRecorder === 'undefined') {
+    return { recorderMime: '', apiMime: 'audio/webm' }
+  }
+  const candidates: Array<{ recorderMime: string; apiMime: 'audio/webm' | 'audio/mp4' | 'audio/ogg' }> = [
+    { recorderMime: 'audio/webm;codecs=opus', apiMime: 'audio/webm' },
+    { recorderMime: 'audio/webm', apiMime: 'audio/webm' },
+    { recorderMime: 'audio/mp4', apiMime: 'audio/mp4' },
+    { recorderMime: 'audio/ogg;codecs=opus', apiMime: 'audio/ogg' },
+  ]
+  for (const c of candidates) {
+    if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(c.recorderMime)) {
+      return c
+    }
+  }
+  return { recorderMime: '', apiMime: 'audio/webm' }
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : ''
+      const comma = result.indexOf(',')
+      resolve(comma >= 0 ? result.slice(comma + 1) : result)
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read audio'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+/** Coral-red circle with 3 live-animated white vertical pill bars matching the speaking wave indicator. */
+function SpeakingWaveGlyph({ levels, transcribing }: { levels: readonly [number, number, number]; transcribing: boolean }) {
+  const [h0, h1, h2] = levels
+  return (
+    <span
+      data-speech-wave="true"
+      aria-hidden="true"
+      style={{ backgroundColor: '#D9534F' }}
+      className={`inline-flex size-9 items-center justify-center rounded-full shadow-sm ${transcribing ? 'opacity-80 animate-pulse' : ''}`}
+    >
+      <svg viewBox="0 0 24 24" className="size-5 overflow-visible" fill="#FFFFFF">
+        <rect x="4.5" y={12 - h0 / 2} width="3.4" height={h0} rx="1.7" style={{ transition: 'height 75ms ease-out, y 75ms ease-out' }} />
+        <rect x="10.3" y={12 - h1 / 2} width="3.4" height={h1} rx="1.7" style={{ transition: 'height 75ms ease-out, y 75ms ease-out' }} />
+        <rect x="16.1" y={12 - h2 / 2} width="3.4" height={h2} rx="1.7" style={{ transition: 'height 75ms ease-out, y 75ms ease-out' }} />
+      </svg>
+    </span>
+  )
+}
+
 export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, ...textareaProps }: PromptInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const speechWsRef = useRef<WebSocket | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const waveRafRef = useRef<number | null>(null)
+  const chunksRef = useRef<BlobPart[]>([])
   const speechBaseRef = useRef('')
+  const speechFinalizedRef = useRef('')
+  const speechStreamActiveRef = useRef(false)
   const menuId = useId()
   const mentionId = useId()
   const hintId = useId()
@@ -129,6 +188,8 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
   const [menuOpen, setMenuOpen] = useState(false)
   const [speechSupported, setSpeechSupported] = useState(false)
   const [listening, setListening] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const [waveLevels, setWaveLevels] = useState<[number, number, number]>([7, 13, 7])
   const [speechError, setSpeechError] = useState<string | null>(null)
   /** The open @-menu: the trigger's index in the text, the highlighted option, and its anchor. */
   const [mention, setMention] = useState<{ trigger: number; index: number; left: number; bottom: number | '100%' } | null>(null)
@@ -136,8 +197,25 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
   const current = value ?? internal
   const canSubmit = (allowEmpty || Boolean(current.trim())) && allowed && !disabled && !loading
 
+  const stopAudioMeter = useCallback(() => {
+    if (waveRafRef.current !== null) {
+      cancelAnimationFrame(waveRafRef.current)
+      waveRafRef.current = null
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {})
+      audioCtxRef.current = null
+    }
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) track.stop()
+      mediaStreamRef.current = null
+    }
+    setWaveLevels([7, 13, 7])
+  }, [])
+
   useEffect(() => {
-    setSpeechSupported(Boolean(getSpeechRecognitionCtor()))
+    const canRecord = typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined'
+    setSpeechSupported(canRecord || Boolean(getSpeechRecognitionCtor()))
     return () => {
       try {
         recognitionRef.current?.abort()
@@ -145,13 +223,27 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
         // Ignore teardown errors
       }
       recognitionRef.current = null
+      try {
+        if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+          recorderRef.current.stop()
+        }
+      } catch {
+        // Ignore teardown errors
+      }
+      recorderRef.current = null
+      try {
+        speechWsRef.current?.close()
+      } catch {
+        // Ignore teardown errors
+      }
+      speechWsRef.current = null
+      stopAudioMeter()
     }
-  }, [])
+  }, [stopAudioMeter])
 
   const stopDictation = useCallback(() => {
     const rec = recognitionRef.current
     recognitionRef.current = null
-    setListening(false)
     if (rec) {
       try {
         rec.stop()
@@ -159,7 +251,35 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
         // Ignore already-stopped errors
       }
     }
-  }, [])
+    const ws = speechWsRef.current
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: 'finalize' }))
+      } catch {
+        // Ignore send errors
+      }
+      window.setTimeout(() => {
+        if (speechWsRef.current === ws) {
+          speechWsRef.current = null
+          try { ws.close(1000) } catch { /* ignore */ }
+        }
+      }, 650)
+    } else if (ws) {
+      speechWsRef.current = null
+      try { ws.close(1000) } catch { /* ignore */ }
+    }
+    const recorder = recorderRef.current
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop()
+      } catch {
+        // Ignore already-stopped errors
+      }
+    } else {
+      stopAudioMeter()
+    }
+    setListening(false)
+  }, [stopAudioMeter])
 
   useEffect(() => {
     if ((disabled || loading) && listening) {
@@ -204,17 +324,12 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
 
   function setValue(next: string) { if (value === undefined) setInternal(next); onValueChange?.(next) }
 
-  function toggleDictation() {
-    if (listening) {
-      stopDictation()
-      return
-    }
+  function startBrowserFallbackDictation() {
     const Ctor = getSpeechRecognitionCtor()
     if (!Ctor) {
       setSpeechError('Voice input is not supported in this browser.')
       return
     }
-    setSpeechError(null)
     const base = current.trimEnd()
     speechBaseRef.current = base
     const rec = new Ctor()
@@ -229,8 +344,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
       }
       const clean = transcript.trimStart()
       const prefix = speechBaseRef.current
-      const combined = prefix && clean ? `${prefix} ${clean}` : (prefix || clean)
-      setValue(combined)
+      setValue(prefix && clean ? `${prefix} ${clean}` : (prefix || clean))
     }
     rec.onerror = (event) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -253,6 +367,167 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
       setListening(false)
       recognitionRef.current = null
       setSpeechError('Could not start voice input.')
+    }
+  }
+
+  async function toggleDictation() {
+    if (transcribing) return
+    if (listening) {
+      stopDictation()
+      return
+    }
+    setSpeechError(null)
+    const canRecord = typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== 'undefined'
+    if (!canRecord) {
+      startBrowserFallbackDictation()
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+      speechBaseRef.current = current.trimEnd()
+      speechFinalizedRef.current = ''
+      speechStreamActiveRef.current = false
+      chunksRef.current = []
+
+      // Live audio analyser driving the 3 white pill bars inside the coral-red wave circle
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (AudioCtx) {
+          const ctx = new AudioCtx()
+          audioCtxRef.current = ctx
+          const source = ctx.createMediaStreamSource(stream)
+          const analyser = ctx.createAnalyser()
+          analyser.fftSize = 64
+          analyser.smoothingTimeConstant = 0.72
+          source.connect(analyser)
+          const bins = new Uint8Array(analyser.frequencyBinCount)
+          const tick = () => {
+            if (!mediaStreamRef.current) return
+            analyser.getByteFrequencyData(bins)
+            let sum = 0
+            for (let i = 0; i < bins.length; i += 1) sum += bins[i]!
+            const avg = sum / Math.max(1, bins.length)
+            const norm = Math.min(1, avg / 95)
+            const t = performance.now() / 180
+            const sideA = Math.round(6 + norm * 8 + Math.sin(t) * 1.5)
+            const center = Math.round(11 + norm * 10 + Math.cos(t * 1.2) * 1.8)
+            const sideB = Math.round(6 + norm * 8 + Math.sin(t + 1.4) * 1.5)
+            setWaveLevels([Math.max(5, Math.min(16, sideA)), Math.max(9, Math.min(20, center)), Math.max(5, Math.min(16, sideB))])
+            waveRafRef.current = requestAnimationFrame(tick)
+          }
+          waveRafRef.current = requestAnimationFrame(tick)
+        }
+      } catch {
+        // AudioContext optional; baseline wave still renders cleanly
+      }
+
+      // Try real-time Deepgram Nova-3 WebSocket streaming via single-use ticket first
+      const lang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : undefined
+      let streamWs: WebSocket | null = null
+      try {
+        const { ticket, wsUrl } = await aiApi.speechStreamTicket({ language: lang })
+        const ws = new WebSocket(`${wsUrl}?ticket=${encodeURIComponent(ticket)}`)
+        ws.binaryType = 'arraybuffer'
+        speechWsRef.current = ws
+        streamWs = ws
+        speechStreamActiveRef.current = true
+        ws.onmessage = (msgEvent) => {
+          try {
+            const payload = JSON.parse(String(msgEvent.data)) as {
+              type?: string
+              text?: string
+              isFinal?: boolean
+              reason?: string
+            }
+            if (payload.type === 'transcript' && payload.text) {
+              if (payload.isFinal) {
+                speechFinalizedRef.current = speechFinalizedRef.current
+                  ? `${speechFinalizedRef.current} ${payload.text}`
+                  : payload.text
+              }
+              const liveText = payload.isFinal
+                ? speechFinalizedRef.current
+                : speechFinalizedRef.current
+                  ? `${speechFinalizedRef.current} ${payload.text}`
+                  : payload.text
+              const prefix = speechBaseRef.current
+              setValue(prefix ? `${prefix} ${liveText}` : liveText)
+            } else if (payload.type === 'limit') {
+              stopDictation()
+            }
+          } catch {
+            // Ignore malformed messages
+          }
+        }
+        ws.onerror = () => {
+          // If WS fails before any live transcript arrives, fallback batch transcribe will run on stop
+          if (!speechFinalizedRef.current) {
+            speechStreamActiveRef.current = false
+          }
+        }
+        ws.onclose = () => {
+          if (speechWsRef.current === ws) speechWsRef.current = null
+        }
+      } catch {
+        // Fall back seamlessly to batch Deepgram transcription on stop
+        speechStreamActiveRef.current = false
+      }
+
+      const { recorderMime, apiMime } = pickRecorderMimeType()
+      const recorder = recorderMime ? new MediaRecorder(stream, { mimeType: recorderMime }) : new MediaRecorder(stream)
+      recorderRef.current = recorder
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          chunksRef.current.push(event.data)
+          if (streamWs && streamWs.readyState === WebSocket.OPEN) {
+            void event.data.arrayBuffer().then((buf) => {
+              if (streamWs && streamWs.readyState === WebSocket.OPEN && buf.byteLength > 0 && buf.byteLength <= 64 * 1024) {
+                streamWs.send(buf)
+              }
+            })
+          }
+        }
+      }
+      recorder.onstop = () => {
+        recorderRef.current = null
+        stopAudioMeter()
+        const hadLiveStream = speechStreamActiveRef.current
+        const blob = new Blob(chunksRef.current, { type: apiMime })
+        chunksRef.current = []
+        if (hadLiveStream) {
+          textarea.current?.focus({ preventScroll: true })
+          return
+        }
+        if (blob.size < 256) return
+        setTranscribing(true)
+        void (async () => {
+          try {
+            const audioBase64 = await blobToBase64(blob)
+            const result = await aiApi.transcribeSpeech({ audioBase64, mimeType: apiMime, language: lang })
+            const clean = result.transcript.trim()
+            if (clean) {
+              const prefix = speechBaseRef.current
+              setValue(prefix ? `${prefix} ${clean}` : clean)
+              textarea.current?.focus({ preventScroll: true })
+            }
+          } catch {
+            setSpeechError('Could not transcribe audio. Try speaking again.')
+          } finally {
+            setTranscribing(false)
+          }
+        })()
+      }
+      recorder.start(250)
+      setListening(true)
+    } catch (err) {
+      stopAudioMeter()
+      const name = err instanceof Error ? err.name : ''
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setSpeechError('Microphone permission denied. Allow mic access to dictate.')
+      } else {
+        startBrowserFallbackDictation()
+      }
     }
   }
 
@@ -398,18 +673,23 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
         <button
           type="button"
           data-speech-dictation-btn="true"
-          disabled={disabled || loading}
+          data-speech-state={transcribing ? 'transcribing' : listening ? 'listening' : 'idle'}
+          disabled={disabled || loading || transcribing}
           aria-pressed={listening}
-          aria-label={listening ? 'Stop voice input' : 'Speak to type'}
-          title={listening ? 'Stop listening' : 'Voice input'}
-          onClick={toggleDictation}
+          aria-label={transcribing ? 'Transcribing voice input' : listening ? 'Stop voice input' : 'Speak to type'}
+          title={transcribing ? 'Transcribing…' : listening ? 'Click to stop & transcribe' : 'Voice input (Deepgram)'}
+          onClick={() => void toggleDictation()}
           className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-            listening
-              ? 'bg-danger/15 text-danger animate-pulse'
+            listening || transcribing
+              ? ''
               : 'text-muted hover:bg-surface hover:text-foreground'
           }`}
         >
-          <AppIcon name="mic" className="size-5" />
+          {listening || transcribing ? (
+            <SpeakingWaveGlyph levels={waveLevels} transcribing={transcribing} />
+          ) : (
+            <AppIcon name="mic" className="size-5" />
+          )}
         </button>
       ) : null}
       <button type={loading ? 'button' : 'submit'} disabled={loading ? !onStop : !canSubmit} aria-label={loading ? 'Stop' : 'Send'} onClick={loading ? onStop : undefined}
