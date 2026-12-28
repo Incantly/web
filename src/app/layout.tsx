@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Script from 'next/script'
 import { CookieConsent } from '../components/consent/CookieConsent'
 import { pageMetadata, siteDescription, siteName, siteTitle, siteUrl } from '../lib/brand/siteMetadata'
 import './globals.css'
@@ -18,11 +17,12 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
     <html lang="en" className="bg-canvas" suppressHydrationWarning>
       <head>
         <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt" />
+        <script
+          id="workspace-theme-boot"
+          dangerouslySetInnerHTML={{ __html: WORKSPACE_THEME_BOOT }}
+        />
       </head>
       <body className="min-w-[20rem] bg-canvas font-sans text-foreground antialiased" suppressHydrationWarning>
-        <Script id="workspace-theme-boot" strategy="beforeInteractive">
-          {WORKSPACE_THEME_BOOT}
-        </Script>
         {children}
         <CookieConsent />
       </body>
