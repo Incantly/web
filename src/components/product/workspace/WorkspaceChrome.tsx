@@ -75,7 +75,7 @@ export function SaveStatusIndicator({
       role="status"
       aria-live="polite"
       aria-label={displayLabel}
-      className={`flex min-h-11 items-center gap-1.5 px-2 text-xs transition-colors duration-200 ${displayTone}`}
+      className={`flex min-h-11 items-center gap-1.5 px-1.5 text-xs transition-colors duration-200 ${displayTone}`}
     >
       <AppIcon name={displayIcon} className="size-4 shrink-0" />
       <span className="hidden sm:inline-flex sm:items-center">
@@ -109,7 +109,7 @@ export function ConnectionStatusIndicator() {
       role="status"
       aria-live="polite"
       aria-label={displayLabel}
-      className={`flex min-h-11 items-center gap-1.5 px-2 text-xs transition-colors duration-200 ${displayTone}`}
+      className={`flex min-h-11 items-center gap-1.5 px-1.5 text-xs transition-colors duration-200 ${displayTone}`}
     >
       <AppIcon name={displayIcon} className="size-4 shrink-0" />
       <span className="hidden sm:inline-flex sm:items-center">

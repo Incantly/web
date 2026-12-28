@@ -45,6 +45,27 @@ const Divider = () => <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink
 const PLAIN_NUM_LINE_RE =
   /^\s*([A-Za-z][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)(?:\s+with\b[^#]*)?\s*(?:#\s*(.+))?$/
 const FALLBACK_COLORS = ['#2563eb', '#e11d48', '#16a34a', '#9333ea', '#ea580c', '#0891b2']
+const FRAME_FILL_SWATCHES = [
+  { value: 'none', label: 'No fill' },
+  { value: '#ffffff', label: 'White' },
+  { value: '#f8fafc', label: 'Slate tint' },
+  { value: '#eff6ff', label: 'Blue tint' },
+  { value: '#ecfdf5', label: 'Green tint' },
+  { value: '#fef3c7', label: 'Amber tint' },
+  { value: '#fdf2f8', label: 'Pink tint' },
+  { value: '#f5f3ff', label: 'Purple tint' },
+  { value: '#18181b', label: 'Dark' },
+] as const
+const FRAME_STROKE_SWATCHES = [
+  { value: '#94a3b8', label: 'Slate' },
+  { value: '#1f2430', label: 'Ink' },
+  { value: '#2563eb', label: 'Blue' },
+  { value: '#16a34a', label: 'Green' },
+  { value: '#d97706', label: 'Amber' },
+  { value: '#dc2626', label: 'Red' },
+  { value: '#9333ea', label: 'Purple' },
+  { value: '#0891b2', label: 'Teal' },
+] as const
 
 function extractFigureSliders(script: string): FigureSlider[] {
   const explicit = parseSlidersFromScript(script)
@@ -147,6 +168,7 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
   const [editingFormulaId, setEditingFormulaId] = useState<string | null>(null)
   const [formulaDraft, setFormulaDraft] = useState('')
   const [savingFormula, setSavingFormula] = useState(false)
+  const [frameColorOpen, setFrameColorOpen] = useState(false)
   const rafRef = useRef(0)
 
   useEffect(() => {
@@ -255,6 +277,13 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
   const allLocked =
     records.length > 0 &&
     records.every((record) => Boolean((record as { locked?: boolean }).locked))
+  const frameRecords = records.filter((record) => (record as { kind?: string }).kind === 'frame') as Array<{
+    id: string
+    props?: { fill?: string; stroke?: string }
+  }>
+  const allFrames = records.length > 0 && frameRecords.length === records.length
+  const activeFrameFill = frameRecords[0]?.props?.fill ?? 'none'
+  const activeFrameStroke = frameRecords[0]?.props?.stroke ?? '#94a3b8'
   const canGroup = ids.length >= 2
 
   const hasSliders = figureSliders.length > 0
@@ -528,11 +557,145 @@ export function BoardSelectionBar({ board }: { board: Board | null }) {
           </section>
         ) : null}
 
+        {allFrames && frameColorOpen ? (
+          <section
+            aria-label="Frame colour"
+            data-frame-color-popover=""
+            onPointerDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => {
+              event.stopPropagation()
+              if (event.key === 'Escape') setFrameColorOpen(false)
+            }}
+            className="gloss-panel gloss-pop w-[15.5rem] rounded-2xl p-3"
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-subtle">
+                Frame colour
+              </span>
+              <button
+                type="button"
+                onClick={() => setFrameColorOpen(false)}
+                aria-label="Close frame colour picker"
+                className="grid size-6 place-items-center rounded-md text-muted hover:bg-foreground/[0.06] hover:text-foreground"
+              >
+                ×
+              </button>
+            </div>
+            <div className="space-y-2.5">
+              <div>
+                <p className="mb-1 text-[0.68rem] font-medium uppercase tracking-[0.06em] text-subtle">
+                  Fill
+                </p>
+                <div className="flex flex-wrap items-center gap-1">
+                  {FRAME_FILL_SWATCHES.map((swatch) => {
+                    const chosen = activeFrameFill.toLowerCase() === swatch.value.toLowerCase()
+                    return (
+                      <button
+                        key={swatch.value}
+                        type="button"
+                        aria-label={`Frame fill ${swatch.label}`}
+                        aria-pressed={chosen}
+                        title={swatch.label}
+                        onClick={() => {
+                          patchShapes(core, new Map(frameRecords.map((f) => [f.id, { props: { fill: swatch.value } }])))
+                          frame()
+                        }}
+                        className={`grid size-7 place-items-center rounded-lg transition-colors ${chosen ? 'bg-button/15 ring-1 ring-button' : 'hover:bg-foreground/[0.06]'}`}
+                      >
+                        {swatch.value === 'none' ? (
+                          <span aria-hidden="true" className="relative block size-4 overflow-hidden rounded-full bg-raised ring-1 ring-foreground/20">
+                            <span className="absolute left-1/2 top-[-2px] h-5 w-px -translate-x-1/2 rotate-45 bg-danger" />
+                          </span>
+                        ) : (
+                          <span aria-hidden="true" className="block size-4 rounded-full ring-1 ring-foreground/20" style={{ backgroundColor: swatch.value }} />
+                        )}
+                      </button>
+                    )
+                  })}
+                  <label title="Custom fill colour" className="grid size-7 cursor-pointer place-items-center rounded-lg hover:bg-foreground/[0.06]">
+                    <span className="sr-only">Custom fill colour</span>
+                    <span aria-hidden="true" className="relative block size-4 rounded-full bg-[conic-gradient(#dc2626,#d97706,#2563eb,#16a34a,#dc2626)] ring-1 ring-foreground/20" />
+                    <input
+                      type="color"
+                      defaultValue={activeFrameFill.startsWith('#') ? activeFrameFill : '#eff6ff'}
+                      onChange={(e) => {
+                        patchShapes(core, new Map(frameRecords.map((f) => [f.id, { props: { fill: e.target.value } }])))
+                        frame()
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+              <div>
+                <p className="mb-1 text-[0.68rem] font-medium uppercase tracking-[0.06em] text-subtle">
+                  Border
+                </p>
+                <div className="flex flex-wrap items-center gap-1">
+                  {FRAME_STROKE_SWATCHES.map((swatch) => {
+                    const chosen = activeFrameStroke.toLowerCase() === swatch.value.toLowerCase()
+                    return (
+                      <button
+                        key={swatch.value}
+                        type="button"
+                        aria-label={`Frame border ${swatch.label}`}
+                        aria-pressed={chosen}
+                        title={swatch.label}
+                        onClick={() => {
+                          patchShapes(core, new Map(frameRecords.map((f) => [f.id, { props: { stroke: swatch.value } }])))
+                          frame()
+                        }}
+                        className={`grid size-7 place-items-center rounded-lg transition-colors ${chosen ? 'bg-button/15 ring-1 ring-button' : 'hover:bg-foreground/[0.06]'}`}
+                      >
+                        <span aria-hidden="true" className="block size-4 rounded-full ring-1 ring-foreground/20" style={{ backgroundColor: swatch.value }} />
+                      </button>
+                    )
+                  })}
+                  <label title="Custom border colour" className="grid size-7 cursor-pointer place-items-center rounded-lg hover:bg-foreground/[0.06]">
+                    <span className="sr-only">Custom border colour</span>
+                    <span aria-hidden="true" className="relative block size-4 rounded-full bg-[conic-gradient(#dc2626,#d97706,#2563eb,#16a34a,#dc2626)] ring-1 ring-foreground/20" />
+                    <input
+                      type="color"
+                      defaultValue={activeFrameStroke.startsWith('#') ? activeFrameStroke : '#2563eb'}
+                      onChange={(e) => {
+                        patchShapes(core, new Map(frameRecords.map((f) => [f.id, { props: { stroke: e.target.value } }])))
+                        frame()
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         <div
           role="toolbar"
           aria-label="Selection actions"
           className="gloss-panel gloss-pop flex items-center gap-0.5 rounded-2xl p-1"
         >
+        {allFrames ? (
+          <>
+            <TipButton
+              label="Frame colour"
+              tip={frameColorOpen ? 'Hide frame colour' : 'Change frame colour'}
+              active={frameColorOpen}
+              pressed={frameColorOpen}
+              onClick={() => setFrameColorOpen((open) => !open)}
+            >
+              <span
+                aria-hidden="true"
+                className="block size-4 rounded-full ring-2 ring-foreground/20"
+                style={{
+                  backgroundColor: activeFrameFill === 'none' ? 'transparent' : activeFrameFill,
+                  border: `2px solid ${activeFrameStroke}`,
+                }}
+              />
+            </TipButton>
+            <Divider />
+          </>
+        ) : null}
         {latexTarget ? (
           <>
             <TipButton
