@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { MermaidDiagram } from '@/components/product/MermaidDiagram'
 import { useAssistantOptional } from '@/hooks/use-assistant'
+import { captureElementSnapshot, rememberBlockSnapshot } from '@/components/product/assistant/blockAttachmentPreview'
 
 /**
  * Node view for TipTap `codeBlock`.
@@ -17,6 +18,7 @@ export function CodeBlockNodeView({ node, selected, editor, getPos }: NodeViewPr
   const isMermaid = language === 'mermaid'
   const text = node.textContent
   const [editing, setEditing] = useState(() => isMermaid && !text.trim())
+  const mermaidWrapRef = useRef<HTMLDivElement>(null)
   const assistant = useAssistantOptional()
   const activeNoteId = assistant?.context.note?.id ?? null
   const nodeId = typeof node.attrs.id === 'string' && node.attrs.id.trim() ? node.attrs.id.trim() : 'mermaid'
@@ -61,19 +63,22 @@ export function CodeBlockNodeView({ node, selected, editor, getPos }: NodeViewPr
       data-selected={selected && !editing ? 'true' : undefined}
       className="my-3"
     >
-      <div contentEditable={false} onMouseDown={selectMermaid}>
+      <div ref={mermaidWrapRef} contentEditable={false} onMouseDown={selectMermaid}>
         <MermaidDiagram
           code={text}
           editing={editing}
           selected={selected && !editing}
           onToggleEdit={() => setEditing((v) => !v)}
           onAddToChat={editor.isEditable && activeNoteId ? () => {
+            const thumbnailDataUrl = captureElementSnapshot(mermaidWrapRef.current)
+            rememberBlockSnapshot(nodeId, thumbnailDataUrl)
             assistant?.attachBlock({
               noteId: activeNoteId,
               kind: 'mermaid',
               targetId: nodeId,
               title: 'Mermaid diagram',
               source: text.trim() || undefined,
+              thumbnailDataUrl,
             })
           } : undefined}
         />
