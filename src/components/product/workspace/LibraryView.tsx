@@ -264,7 +264,6 @@ export function LibraryView() {
         : <EmptyState icon="library" title="Your Library is empty" body="Add PDFs, lecture recordings, YouTube captions, web pages or pasted text. They become searchable study material for your notes and Spaces." action={<button type="button" onClick={onAdd} className={buttonPrimary}><AppIcon name="upload" className="size-4" />Add to Library</button>} />}
     </div>
 
-    <SourceDrawer userId={userId} sourceId={openSourceId} listed={sources.find((source) => source.id === openSourceId)} spaces={spaces} navigate={navigate} onClose={() => onOpenSource(null)} />
     <ConfirmDialog
       open={confirmBulkDelete}
       onClose={() => { if (!bulkBusy) setConfirmBulkDelete(false) }}
@@ -288,10 +287,11 @@ function provenanceFacts(version: SourceVersionDto | undefined) {
   return facts
 }
 
-function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: { userId: string; sourceId: string | null; listed?: SourceRecord; spaces: SpaceRecord[]; navigate: Navigate; onClose: () => void }) {
+export function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: { userId: string; sourceId: string | null; listed?: SourceRecord; spaces: SpaceRecord[]; navigate: Navigate; onClose: () => void }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [fileError, setFileError] = useState('')
-  const [pdfOpenKey, setPdfOpenKey] = useState<string | null>(null)
+  /** Tracks whether the user explicitly switched away from the auto-opened PDF preview for a given key. */
+  const [detailsOnlyKey, setDetailsOnlyKey] = useState<string | null>(null)
   const [pdfPreview, setPdfPreview] = useState<{ key: string; blobUrl: string | null; rawUrl: string | null; error: string }>({ key: '', blobUrl: null, rawUrl: null, error: '' })
   const [audioPreview, setAudioPreview] = useState<{ key: string; url: string | null; error: string }>({ key: '', url: null, error: '' })
   const detail = useSource(sourceId)
@@ -307,12 +307,14 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
   const kind = source?.kind ?? listed?.kind ?? 'FILE'
   const meta = sourceKindMeta(kind)
   const fileAssetId = latest?.assetId ?? listed?.assetId ?? null
-  const isPdfLike = kind === 'FILE' && /\.pdf($|\?)/i.test(title)
   const isAudioLike = kind === 'AUDIO_TRANSCRIPT' || (kind === 'FILE' && /\.(mp3|wav|m4a|ogg|webm|flac|aac)($|\?)/i.test(title))
+  const isNonPdfFile = /\.(docx?|pptx?|xlsx?|csv|txt|md|json|png|jpe?g|gif|webp|svg)($|\?)/i.test(title)
+  const hasPdfPages = (latest?.provenance?.pageCount ?? latest?.provenance?.pagesParsed ?? listed?.pageCount) != null
+  const isPdfLike = kind === 'FILE' && !isAudioLike && !isNonPdfFile && (/\.pdf($|\?)/i.test(title) || hasPdfPages)
   const previewKey = sourceId && fileAssetId && isPdfLike ? `${sourceId}:${fileAssetId}` : ''
   const audioKey = sourceId && fileAssetId && isAudioLike ? `${sourceId}:${fileAssetId}` : ''
-  const viewingPdf = Boolean(previewKey) && pdfOpenKey === previewKey
-  const previewUrl = previewKey && pdfPreview.key === previewKey ? pdfPreview.blobUrl : null
+  const viewingPdf = Boolean(previewKey) && detailsOnlyKey !== previewKey
+  const previewUrl = previewKey && pdfPreview.key === previewKey ? (pdfPreview.blobUrl ?? pdfPreview.rawUrl) : null
   const previewRawUrl = previewKey && pdfPreview.key === previewKey ? pdfPreview.rawUrl : null
   const previewError = previewKey && pdfPreview.key === previewKey ? pdfPreview.error : ''
   const loadingPreview = viewingPdf && pdfPreview.key !== previewKey
@@ -324,6 +326,7 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
 
   // Fetch the PDF bytes into an inline `blob:` URL so browsers always preview it inside the iframe
   // instead of triggering a file download when the storage URL sends `Content-Disposition: attachment`.
+  // Falls back to the signed URL directly if cross-origin fetch is blocked.
   useEffect(() => {
     if (!viewingPdf || !previewKey || !fileAssetId) return
     let cancelled = false
@@ -336,12 +339,17 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
           setPdfPreview({ key: previewKey, blobUrl: null, rawUrl: null, error: 'Unsupported preview URL.' })
           return
         }
-        const response = await fetch(url)
-        if (!response.ok) throw new Error(`Could not load PDF (${response.status}).`)
-        const data = await response.arrayBuffer()
-        if (cancelled) return
-        createdBlobUrl = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }))
-        setPdfPreview({ key: previewKey, blobUrl: createdBlobUrl, rawUrl: url, error: '' })
+        try {
+          const response = await fetch(url)
+          if (!response.ok) throw new Error(`Could not load PDF (${response.status}).`)
+          const data = await response.arrayBuffer()
+          if (cancelled) return
+          createdBlobUrl = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }))
+          setPdfPreview({ key: previewKey, blobUrl: createdBlobUrl, rawUrl: url, error: '' })
+        } catch {
+          if (cancelled) return
+          setPdfPreview({ key: previewKey, blobUrl: null, rawUrl: url, error: '' })
+        }
       } catch (cause) {
         if (cancelled) return
         setPdfPreview({ key: previewKey, blobUrl: null, rawUrl: null, error: apiErrorMessage(cause) })
@@ -387,7 +395,7 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
   return <>
     <SidePanel
       open={Boolean(sourceId)}
-      onClose={() => { setPdfOpenKey(null); onClose() }}
+      onClose={() => { setDetailsOnlyKey(null); onClose() }}
       title={title}
       description={meta.label}
       headerAction={sourceId && !viewingPdf && searchable ? <IndexStatusView status={index.data} subject="source" loading={index.isPending} align="right" /> : undefined}
@@ -399,11 +407,11 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
       </> : undefined}>
       {sourceId ? (
         viewingPdf ? (
-          <div className="flex h-[calc(100svh-9.5rem)] min-h-[28rem] flex-col gap-3">
+          <div data-pdf-preview-drawer="true" className="flex h-[calc(100svh-9.5rem)] min-h-[28rem] flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button type="button" onClick={() => setPdfOpenKey(null)} className={buttonSecondary}>
-                <AppIcon name="close" className="size-4" />
-                Close PDF
+              <button type="button" onClick={() => setDetailsOnlyKey(previewKey)} className={buttonSecondary}>
+                <AppIcon name="settings" className="size-4" />
+                Details
               </button>
               <button type="button" onClick={() => void openFile()} className={buttonQuiet}>
                 <AppIcon name="file" className="size-4" />
@@ -458,9 +466,9 @@ function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClose }: {
               ) : null}
               <div className="flex flex-wrap items-center gap-2">
                 {isPdfLike ? (
-                  <button type="button" onClick={() => setPdfOpenKey(previewKey)} className={buttonPrimary}>
+                  <button type="button" onClick={() => setDetailsOnlyKey(null)} className={buttonPrimary}>
                     <AppIcon name="file" className="size-4" />
-                    Open PDF
+                    Preview PDF
                   </button>
                 ) : null}
                 <button

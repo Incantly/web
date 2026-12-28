@@ -74,6 +74,7 @@ export type SourceRecord = {
   partialReason: string | null
   assetId: string | null
   host?: string | null
+  pageCount?: number | null
 }
 
 export function toSourceRecord(source: SourceDto): SourceRecord {
@@ -82,6 +83,7 @@ export function toSourceRecord(source: SourceDto): SourceRecord {
     id: source.id, kind: source.kind, title: source.title, status: source.status, sensitivity: source.sensitivity, updatedAt: Date.parse(source.updatedAt) || 0,
     stage: latest?.processingStage ?? null, failureCode: latest?.failureCode ?? null, partialReason: latest?.partialReason ?? null, assetId: latest?.assetId ?? null,
     host: latest?.provenance?.host ?? null,
+    pageCount: latest?.provenance?.pageCount ?? latest?.provenance?.pagesParsed ?? null,
   }
 }
 

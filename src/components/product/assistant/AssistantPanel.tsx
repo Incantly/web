@@ -8,7 +8,7 @@ import { newIdempotencyKey } from '@/lib/api/idempotency'
 import katex from 'katex'
 import type { AiCommand, AnswerCitation, GroundedAnswer, PendingApproval, RunClarifyOption } from '../../../lib/api/ai'
 import { useCurrentUser } from '../SessionGate'
-import { useAssistant } from '@/hooks/use-assistant'
+import { mergeChatSelections, useAssistant } from '@/hooks/use-assistant'
 import { useLibrary } from '@/hooks/use-library'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
@@ -26,7 +26,8 @@ import { iconButton } from '../workspace/ui'
 import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotStored, type ActivityStep, mentionChip, mentionMenu, mentionRequest, modeRequest, resolveMode, isGroundedAnswer, isNoteAssist, isPracticeQuestions, locatorLabel, MAX_PROMPT, mergeWebSources, MIN_PROMPT, paperByline, paperIds, resolveCitations, revealSegments, segmentAnswer, textLength, answerBlocks, WEB_BUSY_MESSAGE, webSearchBusy, type AnswerSegment, type AssistantTurn, type InlineNode, type ResolvedCitation, type ScopeChoice, type ScopeKind, type Turn, type WebMention } from './aiModel'
 import { Citation, Citations, citationTargetId, type CitationItem } from './Citations'
 import { PromptInput, type PromptAction } from './PromptInput'
-import { parseBlockAttachmentPrompt, rememberBlockSnapshot } from './blockAttachmentPreview'
+import { AttachmentStack } from './AttachmentStack'
+import { formatBlockAttachmentsPrompt, parseBlockAttachmentsPrompt } from './blockAttachmentPreview'
 import { StreamingResponse } from './StreamingResponse'
 import { SharedNoteChat } from './SharedNoteChat'
 import { noteChatApi, type NoteChatAccess } from '@/lib/api/noteChat'
@@ -594,7 +595,7 @@ function ChatBody({
   initialDraft: string
 }) {
   const userId = useCurrentUser().id
-  const { allowance, refreshAllowance, selection, clearSelection, blockAttachment, clearBlockAttachment } = useAssistant()
+  const { allowance, refreshAllowance, selections, removeSelection, clearSelection, blockAttachments, removeBlockAttachment, clearBlockAttachment } = useAssistant()
   const { notes } = useNotes()
   const { sources } = useLibrary()
   const { evidenceTarget: target } = useNavigation()
@@ -603,7 +604,7 @@ function ChatBody({
   const [picked, setPicked] = useState<ScopeKind | null>(null)
   // A pick holds while it is on offer; otherwise the narrowest context wins. Everything is only ever an explicit pick.
   // Selected note text or an attached figure/diagram always targets the open note.
-  const scope = ((selection || blockAttachment) ? choices.find((choice) => choice.kind === 'NOTE') : undefined) ?? choices.find((choice) => choice.kind === picked) ?? choices.find((choice) => choice.kind !== 'LIBRARY') ?? null
+  const scope = ((selections.length > 0 || blockAttachments.length > 0) ? choices.find((choice) => choice.kind === 'NOTE') : undefined) ?? choices.find((choice) => choice.kind === picked) ?? choices.find((choice) => choice.kind !== 'LIBRARY') ?? null
   const [pickedMode, setMode] = useState<string | null>(null)
   const modes = chatModes(scope?.kind)
   const mode = resolveMode(scope?.kind, pickedMode)
@@ -667,18 +668,15 @@ function ChatBody({
     }
     const at = mentionRequest(webPick)
     onMessageSent(threadId, text)
-    // Selected text always goes to the note assistant, which answers about it and may suggest edits to it.
-    if (selection && scope.kind === 'NOTE') {
-      chat.send(text, scope, 'note.assist', selection, at)
-      clearSelection()
-    } else if (blockAttachment && scope.kind === 'NOTE') {
-      rememberBlockSnapshot(blockAttachment.targetId, blockAttachment.thumbnailDataUrl)
-      const trimmedSource = blockAttachment.source ? blockAttachment.source.slice(0, 2400) : ''
-      const blockContext = blockAttachment.kind === 'figure'
-        ? `[Attached Figure — id: "${blockAttachment.targetId}", title: "${blockAttachment.title}"${blockAttachment.is3D ? ', mode: 3D' : ''}]${trimmedSource ? `\nCurrent figure script:\n\`\`\`\n${trimmedSource}\n\`\`\`` : ''}\n\n${text}`
-        : `[Attached Mermaid diagram — blockId: "${blockAttachment.targetId}"]${trimmedSource ? `\nCurrent Mermaid source:\n\`\`\`mermaid\n${trimmedSource}\n\`\`\`` : ''}\n\n${text}`
-      chat.send(blockContext, scope, 'note.assist', undefined, at)
-      clearBlockAttachment()
+    // Attached figures/diagrams and/or selected text ranges all target the note assistant.
+    if ((selections.length > 0 || blockAttachments.length > 0) && scope.kind === 'NOTE') {
+      const mergedSelection = mergeChatSelections(selections)
+      const finalPrompt = blockAttachments.length > 0
+        ? formatBlockAttachmentsPrompt(blockAttachments, text)
+        : text
+      chat.send(finalPrompt, scope, 'note.assist', mergedSelection, at)
+      if (selections.length > 0) clearSelection()
+      if (blockAttachments.length > 0) clearBlockAttachment()
     } else if (command) {
       chat.send(text, scope, command)
     } else {
@@ -764,7 +762,7 @@ function ChatBody({
         allowEmpty={Boolean(activeTool)}
         canSubmit={Boolean(scope) && !limited && canSendWithChip(activeTool, draft, MIN_PROMPT)}
         loading={Boolean(chat.active)} onStop={chat.active ? () => chat.stop(chat.active!) : undefined}
-        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : blockAttachment ? (blockAttachment.kind === 'figure' ? `Ask about "${blockAttachment.title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selection ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
+        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : blockAttachments.length > 1 ? `Ask about these ${blockAttachments.length} visuals, or ask for changes…` : blockAttachments.length === 1 ? (blockAttachments[0].kind === 'figure' ? `Ask about "${blockAttachments[0].title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selections.length > 1 ? `Ask about these ${selections.length} passages, or ask for changes…` : selections.length === 1 ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
         actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => {
           if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
           if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
@@ -772,30 +770,17 @@ function ChatBody({
           setWebPick(value as WebMention)
         }}
         hint={draft || limited || !scope ? hint : undefined}
-        header={chip || webChip || selection || blockAttachment ? <div className="flex flex-col items-start gap-1 px-1">
-          {blockAttachment ? <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-2 pr-0.5">
-            {blockAttachment.thumbnailDataUrl ? (
-              <img
-                src={blockAttachment.thumbnailDataUrl}
-                alt={blockAttachment.title}
-                className="h-9 w-12 shrink-0 rounded-lg border border-default bg-canvas object-contain"
-              />
-            ) : (
-              <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="ml-1 size-3.5 shrink-0 text-muted" />
-            )}
-            <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
-              <span className="font-medium text-foreground">
-                {blockAttachment.kind === 'figure' ? (blockAttachment.is3D ? '3D Figure' : 'Figure') : 'Mermaid diagram'}
-              </span>
-              {blockAttachment.kind === 'figure' ? <span className="ml-1.5">{blockAttachment.title}</span> : null}
-            </p>
-            <button type="button" onClick={clearBlockAttachment} aria-label="Remove attached block" className="-my-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-foreground"><AppIcon name="close" className="size-3.5" /></button>
-          </div> : null}
-          {selection ? <div className="flex w-full min-w-0 items-start gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
-            <AppIcon name="quote" className="mt-1 size-3.5 shrink-0 text-muted" />
-            <p className="min-w-0 flex-1 py-0.5 text-xs leading-5 text-muted"><span className="font-medium text-foreground">Selected text</span><span className="line-clamp-2 break-words">{selection.quote}</span></p>
-            <button type="button" onClick={clearSelection} aria-label="Remove selected text" className="-my-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-foreground"><AppIcon name="close" className="size-3.5" /></button>
-          </div> : null}
+        header={chip || webChip || selections.length > 0 || blockAttachments.length > 0 ? <div className="flex flex-col items-start gap-1.5 px-1">
+          <AttachmentStack
+            blockAttachments={blockAttachments}
+            selections={selections}
+            onRemoveBlock={removeBlockAttachment}
+            onRemoveSelection={removeSelection}
+            onClearAll={() => {
+              clearBlockAttachment()
+              clearSelection()
+            }}
+          />
           {chip ? <button type="button" onClick={() => setMode(null)} aria-label={`${chip.chip} on. Turn off`} className="group inline-flex min-h-11 items-center">
             <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground transition-colors group-hover:bg-canvas">
               <AppIcon name={chip.icon} className="size-3.5 text-muted" />{chip.chip}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}
@@ -914,26 +899,38 @@ function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; di
 }
 
 function UserBubble({ text, quote, label, tool }: { text: string; quote?: string; label: string | null; tool?: StudyTool }) {
-  const attached = parseBlockAttachmentPrompt(text)
-  const visibleText = attached ? attached.userText : text
+  const parsed = parseBlockAttachmentsPrompt(text)
+  const attachments = parsed?.attachments ?? []
+  const visibleText = parsed ? parsed.userText : text
+  const quoteParts = quote ? quote.split('\n• ').filter(Boolean) : []
   return <div className="flex flex-col items-end gap-1.5">
     {tool ? <span className="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground"><AppIcon name={studyChips.find((chip) => chip.tool === tool)?.icon ?? 'card'} className="size-3.5 text-muted" />{studyChipLabel(tool)}</span> : null}
     {label ? <span className="inline-flex items-center gap-1 text-xs text-muted"><AppIcon name="edit" className="size-3" />{label}</span> : null}
-    {quote ? <p className="line-clamp-3 max-w-[85%] break-words border-r-2 border-strong pr-3 text-right text-sm leading-6 text-muted">{quote}</p> : null}
-    {attached ? (
-      <div className="max-w-[85%] overflow-hidden rounded-2xl border border-default bg-surface p-1.5">
-        {attached.thumbnailDataUrl ? (
-          <img
-            src={attached.thumbnailDataUrl}
-            alt={attached.title}
-            className="max-h-40 w-full rounded-xl bg-canvas object-contain"
-          />
-        ) : (
-          <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted">
-            <AppIcon name={attached.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0" />
-            <span className="truncate font-medium text-foreground">{attached.title}</span>
+    {quoteParts.length > 0 ? (
+      <div className="flex max-w-[85%] flex-col items-end gap-1">
+        {quoteParts.map((part, idx) => (
+          <p key={idx} className="line-clamp-3 break-words border-r-2 border-strong pr-3 text-right text-sm leading-6 text-muted">{part}</p>
+        ))}
+      </div>
+    ) : null}
+    {attachments.length > 0 ? (
+      <div className={`max-w-[85%] ${attachments.length > 1 ? 'grid grid-cols-2 gap-1.5' : ''}`}>
+        {attachments.map((att) => (
+          <div key={att.targetId} className="overflow-hidden rounded-2xl border border-default bg-surface p-1.5">
+            {att.thumbnailDataUrl ? (
+              <img
+                src={att.thumbnailDataUrl}
+                alt={att.title}
+                className={`${attachments.length > 1 ? 'max-h-28' : 'max-h-40'} w-full rounded-xl bg-canvas object-contain`}
+              />
+            ) : (
+              <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted">
+                <AppIcon name={att.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0" />
+                <span className="truncate font-medium text-foreground">{att.title}</span>
+              </div>
+            )}
           </div>
-        )}
+        ))}
       </div>
     ) : null}
     {visibleText ? <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface px-4 py-2.5 text-[0.9375rem] leading-6 text-foreground">{visibleText}</p> : null}
