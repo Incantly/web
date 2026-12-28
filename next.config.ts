@@ -12,13 +12,18 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      {
-        // Content-hashed Next.js static bundles (CSS/JS/fonts) can be cached forever.
-        source: '/_next/static/:path*',
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
-        ],
-      },
+      // Only cache content-hashed static bundles forever in production; in dev mode
+      // immutable caching causes stale Turbopack chunks and "module factory is not available" errors.
+      ...(!isDev
+        ? [
+            {
+              source: '/_next/static/:path*',
+              headers: [
+                { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+              ],
+            },
+          ]
+        : []),
       {
         // Never serve stale cached HTML across Cloudflare deployments: stale HTML
         // references old hashed /_next/static/chunks/*.css files that 404 after a deploy,
