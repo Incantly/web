@@ -55,11 +55,15 @@ function prefersReducedMotion() {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** Checks whether a mounted `<Incantly>` canvas actually obtained a live WebGL context (not blocked by Brave Shields or missing GPU). */
+/** Checks whether a mounted `<Incantly>` canvas actually rendered (via shared offscreen WebGL blit or direct WebGL context). */
 export function hasLiveWebGLContext(container: HTMLElement | null): boolean {
   const canvas = container?.querySelector('canvas')
   if (!canvas) return false
   try {
+    // v0.4.0 renders via a shared offscreen WebGL context and blits to a 2D canvas after sizing it.
+    if (canvas.width > 0 && canvas.height > 0 && canvas.getContext('2d')) {
+      return true
+    }
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
     return Boolean(gl && !gl.isContextLost())
   } catch {
