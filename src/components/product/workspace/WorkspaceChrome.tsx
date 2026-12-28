@@ -20,6 +20,8 @@ import { ImportDialog, ImportTray } from './imports'
 import { SettingsDialog } from './SettingsDialog'
 import { ShareDialog } from './ShareDialog'
 import { Sidebar, type NewAction } from './Sidebar'
+import { useCurrentUser } from '../SessionGate'
+import { SourceDrawer } from './LibraryView'
 import { PlansDialog } from './PlansDialog'
 import { OfflineBanner } from './ui'
 
@@ -191,11 +193,12 @@ export function WorkspaceSidebar({ collapsed, onClose }: { collapsed?: boolean; 
 
 /** Every workspace-level dialog and tray, driven by the UI context. */
 export function WorkspaceDialogs() {
+  const user = useCurrentUser()
   const ui = useWorkspaceUI()
-  const { openNote } = useNavigation()
+  const { navigate, openNote, openSourceId, openSource } = useNavigation()
   const { notes } = useNotes()
   const { spaces, activeSpace, createSpace } = useSpaces()
-  const { addSource } = useLibrary()
+  const { sources, addSource } = useLibrary()
   const { tracker } = useImports()
   return <>
     <CommandSearch />
@@ -205,6 +208,7 @@ export function WorkspaceDialogs() {
     <ImportTray tracker={tracker} onOpenNote={(noteId) => openNote(noteId)} />
     <SpaceFormDialog open={ui.dialog === 'space'} onClose={ui.closeDialog} onSubmit={createSpace} />
     <AddSourceDialog open={ui.dialog === 'source'} onClose={ui.closeDialog} spaces={spaces} notes={notes} defaultSpaceId={activeSpace?.status === 'ACTIVE' ? activeSpace.id : undefined} onSubmit={addSource} />
+    <SourceDrawer userId={user.id} sourceId={openSourceId} listed={sources.find((source) => source.id === openSourceId)} spaces={spaces} navigate={navigate} onClose={() => openSource(null)} />
     <ShareDialog />
   </>
 }

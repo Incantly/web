@@ -91,53 +91,106 @@ export function captureElementSnapshot(container: Element | null): string | unde
   return undefined
 }
 
-export interface ParsedBlockAttachmentPrompt {
+export interface ParsedBlockAttachmentItem {
   kind: 'figure' | 'mermaid'
   targetId: string
   title: string
   is3D: boolean
-  userText: string
   thumbnailDataUrl?: string
 }
 
-const FIGURE_PROMPT_RE =
-  /^\[Attached Figure — id: "([^"]+)", title: "([^"]*)"(, mode: 3D)?\](?:\nCurrent figure script:\n```[\s\S]*?```)?\n\n([\s\S]*)$/
+export interface ParsedBlockAttachmentPrompt extends ParsedBlockAttachmentItem {
+  userText: string
+}
 
-const MERMAID_PROMPT_RE =
-  /^\[Attached Mermaid diagram — blockId: "([^"]+)"\](?:\nCurrent Mermaid source:\n```mermaid[\s\S]*?```)?\n\n([\s\S]*)$/
+export interface ParsedMultiBlockAttachmentPrompt {
+  attachments: ParsedBlockAttachmentItem[]
+  userText: string
+}
+
+export interface FormattableBlockAttachment {
+  kind: 'figure' | 'mermaid'
+  targetId: string
+  title: string
+  is3D?: boolean
+  source?: string
+  thumbnailDataUrl?: string
+}
 
 /**
- * Strips the internal `[Attached Figure — id: ...]` / `[Attached Mermaid diagram — blockId: ...]`
- * prompt prefix used by the AI backend so chat bubbles only display the visual snapshot + user prompt.
+ * Formats one or more attached Figures / Mermaid diagrams into the backend prompt prefix
+ * and caches every thumbnail snapshot so chat bubbles render visuals instead of raw IDs.
  */
-export function parseBlockAttachmentPrompt(rawText: string): ParsedBlockAttachmentPrompt | null {
+export function formatBlockAttachmentsPrompt(
+  attachments: readonly FormattableBlockAttachment[],
+  userText: string,
+): string {
+  if (!attachments.length) return userText
+  const blocks = attachments.map((att) => {
+    rememberBlockSnapshot(att.targetId, att.thumbnailDataUrl)
+    const trimmedSource = att.source ? att.source.slice(0, 2400) : ''
+    return att.kind === 'figure'
+      ? `[Attached Figure — id: "${att.targetId}", title: "${att.title}"${att.is3D ? ', mode: 3D' : ''}]${trimmedSource ? `\nCurrent figure script:\n\`\`\`\n${trimmedSource}\n\`\`\`` : ''}`
+      : `[Attached Mermaid diagram — blockId: "${att.targetId}"]${trimmedSource ? `\nCurrent Mermaid source:\n\`\`\`mermaid\n${trimmedSource}\n\`\`\`` : ''}`
+  })
+  return `${blocks.join('\n\n')}\n\n${userText}`
+}
+
+const LEADING_FIGURE_RE =
+  /^\[Attached Figure — id: "([^"]+)", title: "([^"]*)"(, mode: 3D)?\](?:\nCurrent figure script:\n```[\s\S]*?```)?(?:\n\n|$)/
+
+const LEADING_MERMAID_RE =
+  /^\[Attached Mermaid diagram — blockId: "([^"]+)"\](?:\nCurrent Mermaid source:\n```mermaid[\s\S]*?```)?(?:\n\n|$)/
+
+/**
+ * Strips one or more leading `[Attached Figure — id: ...]` / `[Attached Mermaid diagram — blockId: ...]`
+ * prompt prefixes used by the AI backend so chat bubbles display stacked visual snapshots + user prompt.
+ */
+export function parseBlockAttachmentsPrompt(rawText: string): ParsedMultiBlockAttachmentPrompt | null {
   if (!rawText.startsWith('[Attached ')) return null
 
-  const figMatch = FIGURE_PROMPT_RE.exec(rawText)
-  if (figMatch) {
-    const [, targetId, title, mode3d, userText] = figMatch
-    return {
-      kind: 'figure',
-      targetId,
-      title: title || (mode3d ? '3D Figure' : 'Figure'),
-      is3D: Boolean(mode3d),
-      userText: userText.trim(),
-      thumbnailDataUrl: getBlockSnapshot(targetId),
+  const attachments: ParsedBlockAttachmentItem[] = []
+  let rest = rawText
+
+  while (rest.startsWith('[Attached ')) {
+    const figMatch = LEADING_FIGURE_RE.exec(rest)
+    if (figMatch) {
+      const [full, targetId, title, mode3d] = figMatch
+      attachments.push({
+        kind: 'figure',
+        targetId,
+        title: title || (mode3d ? '3D Figure' : 'Figure'),
+        is3D: Boolean(mode3d),
+        thumbnailDataUrl: getBlockSnapshot(targetId),
+      })
+      rest = rest.slice(full.length)
+      continue
     }
+
+    const mermaidMatch = LEADING_MERMAID_RE.exec(rest)
+    if (mermaidMatch) {
+      const [full, targetId] = mermaidMatch
+      attachments.push({
+        kind: 'mermaid',
+        targetId,
+        title: 'Mermaid diagram',
+        is3D: false,
+        thumbnailDataUrl: getBlockSnapshot(targetId),
+      })
+      rest = rest.slice(full.length)
+      continue
+    }
+
+    break
   }
 
-  const mermaidMatch = MERMAID_PROMPT_RE.exec(rawText)
-  if (mermaidMatch) {
-    const [, targetId, userText] = mermaidMatch
-    return {
-      kind: 'mermaid',
-      targetId,
-      title: 'Mermaid diagram',
-      is3D: false,
-      userText: userText.trim(),
-      thumbnailDataUrl: getBlockSnapshot(targetId),
-    }
-  }
+  if (!attachments.length) return null
+  return { attachments, userText: rest.trim() }
+}
 
-  return null
+/** Backwards-compatible single-attachment parser. */
+export function parseBlockAttachmentPrompt(rawText: string): ParsedBlockAttachmentPrompt | null {
+  const parsed = parseBlockAttachmentsPrompt(rawText)
+  if (!parsed || !parsed.attachments.length) return null
+  return { ...parsed.attachments[0], userText: parsed.userText }
 }

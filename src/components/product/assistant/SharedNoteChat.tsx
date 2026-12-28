@@ -14,7 +14,7 @@ import {
   type NoteChatThread,
   type NoteChatTurn,
 } from '@/lib/api/noteChat'
-import { useAssistant } from '@/hooks/use-assistant'
+import { mergeChatSelections, useAssistant, type ChatSelection } from '@/hooks/use-assistant'
 import { useCurrentUser } from '../SessionGate'
 import { AppIcon } from '../AppIcon'
 import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
@@ -33,9 +33,10 @@ import {
 } from './aiModel'
 import { deriveThreadTitle, type ChatThreadMeta } from './chatThreads'
 import { PromptInput, type PromptAction } from './PromptInput'
+import { AttachmentStack } from './AttachmentStack'
 import { ScopeMenu, WebOffToggle, scopeChoices } from './AssistantPanel'
 import { StudyMentionPopup, type StudyMentionKind } from './StudyMentionPopup'
-import { parseBlockAttachmentPrompt, rememberBlockSnapshot } from './blockAttachmentPreview'
+import { formatBlockAttachmentsPrompt, parseBlockAttachmentsPrompt } from './blockAttachmentPreview'
 import { StreamingResponse } from './StreamingResponse'
 import { canSendWithChip, studyChipLabel, studyChips, studyToolText, type StudyTool } from './studyCardModel'
 import { AssistantReplyMascot, ThinkingStatus } from './ThinkingStates'
@@ -223,7 +224,14 @@ export function SharedNoteChat({
   const refreshProposals = useCallback(() => {
     void queryClient.refetchQueries({ queryKey: noteProposalsKey(user.id, noteId), type: 'active' })
   }, [queryClient, user.id, noteId])
-  const { blockAttachment, clearBlockAttachment, selection, clearSelection } = useAssistant()
+  const {
+    blockAttachments,
+    removeBlockAttachment,
+    clearBlockAttachment,
+    selections,
+    removeSelection,
+    clearSelection,
+  } = useAssistant()
   const [threads, setThreads] = useState<NoteChatThread[]>([])
   // null means composing a brand-new shared chat (not persisted in DB until the first message is sent)
   const [activeThreadId, setActiveThreadId] = useState<string | null>(
@@ -253,7 +261,7 @@ export function SharedNoteChat({
     [noteId, space],
   )
   const scope =
-    ((selection || blockAttachment) ? choices.find((c) => c.kind === 'NOTE') : undefined) ??
+    ((selections.length > 0 || blockAttachments.length > 0) ? choices.find((c) => c.kind === 'NOTE') : undefined) ??
     choices.find((c) => c.kind === pickedScope) ??
     choices.find((c) => c.kind === 'NOTE') ??
     choices[0] ??
@@ -566,7 +574,7 @@ export function SharedNoteChat({
       displayPrompt: string,
       finalPrompt: string,
       activeTool: StudyTool | null,
-      sel?: typeof selection,
+      sel?: ChatSelection,
     ) => {
       setSending(true)
       setError(null)
@@ -694,18 +702,15 @@ export function SharedNoteChat({
     setDraft('')
     setStudyTool(null)
 
+    const noteBlocks = blockAttachments.filter((b) => b.noteId === noteId)
     let finalPrompt = trimmed
-    if (blockAttachment && blockAttachment.noteId === noteId) {
-      rememberBlockSnapshot(blockAttachment.targetId, blockAttachment.thumbnailDataUrl)
-      const src = blockAttachment.source ? blockAttachment.source.slice(0, 2400) : ''
-      finalPrompt =
-        blockAttachment.kind === 'figure'
-          ? `[Attached Figure — id: "${blockAttachment.targetId}", title: "${blockAttachment.title}"]${src ? `\nCurrent figure script:\n\`\`\`\n${src}\n\`\`\`` : ''}\n\n${trimmed}`
-          : `[Attached Mermaid diagram — blockId: "${blockAttachment.targetId}"]${src ? `\nCurrent Mermaid source:\n\`\`\`mermaid\n${src}\n\`\`\`` : ''}\n\n${trimmed}`
+    if (noteBlocks.length > 0) {
+      finalPrompt = formatBlockAttachmentsPrompt(noteBlocks, trimmed)
       clearBlockAttachment()
     }
-    const sel = selection && selection.noteId === noteId ? selection : undefined
-    if (sel) clearSelection()
+    const noteSelections = selections.filter((s) => s.noteId === noteId)
+    const sel = mergeChatSelections(noteSelections)
+    if (noteSelections.length > 0) clearSelection()
 
     try {
       let targetThreadId = activeThreadId
@@ -1003,8 +1008,9 @@ export function SharedNoteChat({
             const isRunning = turn.status === 'QUEUED' || turn.status === 'RUNNING' || turn.status === 'ACCEPTED'
             const progress = liveProgress[turn.jobId] ?? 'Thinking…'
             const isMe = turn.sender?.id === user.id
-            const attached = parseBlockAttachmentPrompt(turn.prompt)
-            const visiblePrompt = attached ? attached.userText : turn.prompt
+            const parsed = parseBlockAttachmentsPrompt(turn.prompt)
+            const attachedItems = parsed?.attachments ?? []
+            const visiblePrompt = parsed ? parsed.userText : turn.prompt
             return (
               <div key={turn.jobId} className="space-y-3" data-shared-chat-turn={turn.jobId}>
                 <div className="flex items-start justify-end gap-2">
@@ -1013,20 +1019,24 @@ export function SharedNoteChat({
                       {isMe ? 'You' : (turn.sender?.name ?? 'Collaborator')}
                       {turn.hostSpendSharePct > 0 ? ` · ${turn.hostSpendSharePct}% host spend` : ''}
                     </p>
-                    {attached ? (
-                      <div className="overflow-hidden rounded-2xl border border-default bg-surface p-1.5">
-                        {attached.thumbnailDataUrl ? (
-                          <img
-                            src={attached.thumbnailDataUrl}
-                            alt={attached.title}
-                            className="max-h-40 w-full rounded-xl bg-canvas object-contain"
-                          />
-                        ) : (
-                          <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted">
-                            <AppIcon name={attached.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0" />
-                            <span className="truncate font-medium text-foreground">{attached.title}</span>
+                    {attachedItems.length > 0 ? (
+                      <div className={attachedItems.length > 1 ? 'grid grid-cols-2 gap-1.5' : ''}>
+                        {attachedItems.map((att) => (
+                          <div key={att.targetId} className="overflow-hidden rounded-2xl border border-default bg-surface p-1.5">
+                            {att.thumbnailDataUrl ? (
+                              <img
+                                src={att.thumbnailDataUrl}
+                                alt={att.title}
+                                className={`${attachedItems.length > 1 ? 'max-h-28' : 'max-h-40'} w-full rounded-xl bg-canvas object-contain`}
+                              />
+                            ) : (
+                              <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted">
+                                <AppIcon name={att.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0" />
+                                <span className="truncate font-medium text-foreground">{att.title}</span>
+                              </div>
+                            )}
                           </div>
-                        )}
+                        ))}
                       </div>
                     ) : null}
                     {visiblePrompt ? (
@@ -1203,9 +1213,15 @@ export function SharedNoteChat({
                       ? 'Send to queue next, or steer the active reply…'
                       : studyTool
                         ? studyChips.find((c) => c.tool === studyTool)!.placeholder
-                        : blockAttachment
-                          ? `Ask about "${blockAttachment.title}", or ask for changes…`
-                          : mode.placeholder
+                        : blockAttachments.length > 1
+                          ? `Ask about these ${blockAttachments.length} visuals, or ask for changes…`
+                          : blockAttachments.length === 1
+                            ? `Ask about "${blockAttachments[0].title}", or ask for changes…`
+                            : selections.length > 1
+                              ? `Ask about these ${selections.length} passages, or ask for changes…`
+                              : selections.length === 1
+                                ? 'Ask about the selected text, or ask for changes…'
+                                : mode.placeholder
                   }
                   actions={menu}
                   onAction={(value) => setPickedMode(value)}
@@ -1231,12 +1247,13 @@ export function SharedNoteChat({
                       : undefined
                   }
                   header={
-                    (blockAttachment && blockAttachment.noteId === noteId) ||
+                    blockAttachments.some((b) => b.noteId === noteId) ||
+                    selections.some((s) => s.noteId === noteId) ||
                     studyTool ||
                     chip ||
                     webChip ||
                     (runningTurn && draft.trim().length >= 3) ? (
-                      <div className="flex flex-col items-start gap-1 px-1">
+                      <div className="flex flex-col items-start gap-1.5 px-1">
                         {runningTurn && activeThreadId && draft.trim().length >= 3 ? (
                           <div className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface px-2.5 py-1 text-xs">
                             <span className="truncate text-muted">Agent is replying — Enter queues next</span>
@@ -1256,28 +1273,16 @@ export function SharedNoteChat({
                             </button>
                           </div>
                         ) : null}
-                        {blockAttachment && blockAttachment.noteId === noteId ? (
-                          <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-2 pr-0.5">
-                            {blockAttachment.thumbnailDataUrl ? (
-                              <img
-                                src={blockAttachment.thumbnailDataUrl}
-                                alt={blockAttachment.title}
-                                className="h-9 w-12 shrink-0 rounded-lg border border-default bg-canvas object-contain"
-                              />
-                            ) : (
-                              <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="ml-1 size-3.5 shrink-0 text-muted" />
-                            )}
-                            <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
-                              <span className="font-medium text-foreground">
-                                {blockAttachment.kind === 'figure' ? (blockAttachment.is3D ? '3D Figure' : 'Figure') : 'Mermaid diagram'}
-                              </span>
-                              {blockAttachment.kind === 'figure' ? <span className="ml-1.5">{blockAttachment.title}</span> : null}
-                            </p>
-                            <button type="button" onClick={clearBlockAttachment} aria-label="Remove attached block" className="-my-1 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:text-foreground">
-                              <AppIcon name="close" className="size-3.5" />
-                            </button>
-                          </div>
-                        ) : null}
+                        <AttachmentStack
+                          blockAttachments={blockAttachments.filter((b) => b.noteId === noteId)}
+                          selections={selections.filter((s) => s.noteId === noteId)}
+                          onRemoveBlock={removeBlockAttachment}
+                          onRemoveSelection={removeSelection}
+                          onClearAll={() => {
+                            clearBlockAttachment()
+                            clearSelection()
+                          }}
+                        />
                         {chip ? (
                           <button
                             type="button"

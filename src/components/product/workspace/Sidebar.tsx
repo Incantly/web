@@ -43,17 +43,38 @@ function Foldable({ open, children }: { open: boolean; children: ReactNode }) {
  * the New button); the chevron folds the list. Collapsed, the rail shows just the icon, which opens the page.
  */
 function Section({ id, icon, title, collapsed, open, onToggle, onOverview, active, children, tour }: { id: string; icon: IconName; title: string; collapsed: boolean; open: boolean; onToggle: () => void; onOverview: () => void; active: boolean; children: ReactNode; tour?: string }) {
-  const action = 'grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-foreground'
+  const chevronBox = 'grid size-7 shrink-0 place-items-center rounded-md text-muted transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground'
   return <div className="mt-4">
     {collapsed
       ? <RailItem icon={icon} label={title} collapsed active={active} onClick={onOverview} tour={tour} />
-      : <div className="flex items-center">
-        <RailItem icon={icon} label={title} collapsed={false} active={active} onClick={onOverview} className="flex-1" tour={tour} />
-        <button type="button" onClick={onToggle} className={action} aria-expanded={open} aria-controls={id} aria-label={open ? `Hide ${title}` : `Show ${title}`}>
+      : <div data-sidebar-section-row={id} className={`group/section flex min-h-11 w-full items-center rounded-lg pr-1.5 transition-colors hover:bg-raised ${active ? 'bg-raised font-medium text-foreground' : 'text-muted'}`}>
+        <button
+          type="button"
+          onClick={onOverview}
+          aria-current={active ? 'page' : undefined}
+          data-tour={tour}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 overflow-hidden whitespace-nowrap pl-3 pr-1 text-left text-sm transition-colors group-hover/section:text-foreground focus-visible:outline-none"
+        >
+          <AppIcon name={icon} className="size-[1.125rem] shrink-0" />
+          <Label collapsed={false}>{title}</Label>
+        </button>
+        <button
+          type="button"
+          onClick={onToggle}
+          data-sidebar-section-toggle={id}
+          className={chevronBox}
+          aria-expanded={open}
+          aria-controls={id}
+          aria-label={open ? `Hide ${title}` : `Show ${title}`}
+        >
           <AppIcon name="chevron" className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
         </button>
       </div>}
-    <Foldable open={!collapsed && open}><div id={id} className="mt-0.5 grid gap-0.5">{children}</div></Foldable>
+    <Foldable open={!collapsed && open}>
+      <div id={id} data-sidebar-tree="true" className="ml-[1.3125rem] mt-0.5 grid gap-0.5 border-l border-default/80 pl-2">
+        {children}
+      </div>
+    </Foldable>
   </div>
 }
 

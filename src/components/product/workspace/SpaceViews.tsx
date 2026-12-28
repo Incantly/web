@@ -28,6 +28,8 @@ import type { Artifact } from '../../../lib/api/artifacts'
 import { STUDY_COLUMNS, studyStatus, studyTypeMeta, type StudyStatus } from './studyModel'
 import { StatusIcon, type StatusIconState } from './StatusIcon'
 import { NewSpaceKey, SpaceFolder } from './SpaceFolder'
+import { GlassFolder } from './GlassFolder'
+import { coverArt, hashString } from './glassArtModel'
 import { boardRows } from './boardModel'
 import { BoardPicture, GlassFile } from './GlassFile'
 import { SourceGlassFile } from './SourceGlassFile'
@@ -74,8 +76,27 @@ export function SpacesView() {
   const onNewSpace = () => openDialog('space')
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
+  const [query, setQuery] = useState('')
   const [sharedSpaces, setSharedSpaces] = useState<SharedSpaceSummaryDto[]>([])
-  const listed = spaces.filter((space) => space.status === status)
+  const statusSpaces = spaces.filter((space) => space.status === status)
+  const trimmedQuery = query.trim().toLowerCase()
+  const listed = useMemo(() => {
+    if (!trimmedQuery) return statusSpaces
+    return statusSpaces.filter(
+      (space) =>
+        space.name.toLowerCase().includes(trimmedQuery) ||
+        (space.description?.toLowerCase().includes(trimmedQuery) ?? false),
+    )
+  }, [statusSpaces, trimmedQuery])
+  const filteredSharedSpaces = useMemo(() => {
+    if (!trimmedQuery) return sharedSpaces
+    return sharedSpaces.filter(
+      (shared) =>
+        shared.space.name.toLowerCase().includes(trimmedQuery) ||
+        (shared.space.description?.toLowerCase().includes(trimmedQuery) ?? false) ||
+        shared.space.owner.name.toLowerCase().includes(trimmedQuery),
+    )
+  }, [sharedSpaces, trimmedQuery])
 
   useEffect(() => {
     let active = true
@@ -137,8 +158,29 @@ export function SpacesView() {
         </div>
       }
     />
-    <div className="mt-8">
+    <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <Tabs label="Space status" value={status} onChange={(next) => { setStatus(next); selection.clear() }} tabs={[{ id: 'ACTIVE', label: 'Active', count: spaces.filter((s) => s.status === 'ACTIVE').length }, { id: 'ARCHIVED', label: 'Archived', count: spaces.filter((s) => s.status === 'ARCHIVED').length }]} />
+      <div className="relative w-full sm:max-w-xs">
+        <AppIcon name="search" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={status === 'ARCHIVED' ? 'Search archived Spaces…' : 'Search Spaces…'}
+          aria-label={status === 'ARCHIVED' ? 'Search archived Spaces' : 'Search Spaces'}
+          className="h-10 w-full rounded-xl border border-default bg-surface pl-10 pr-9 text-sm text-foreground placeholder:text-subtle focus:border-focus focus:outline-none"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+            className="absolute right-1.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-raised hover:text-foreground"
+          >
+            <AppIcon name="close" className="size-3.5" />
+          </button>
+        ) : null}
+      </div>
     </div>
     <div className="mt-6">
       <BulkActionBar
@@ -224,52 +266,88 @@ export function SpacesView() {
               ))}
             </ul>
           )
-        ) : status === 'ACTIVE'
+        ) : trimmedQuery
+        ? <EmptyState icon="search" title={`No ${status === 'ARCHIVED' ? 'archived ' : ''}Spaces match “${query.trim()}”`} action={<button type="button" onClick={() => setQuery('')} className={buttonSecondary}>Clear search</button>} />
+        : status === 'ACTIVE'
         ? <EmptyState icon="space" title="No Spaces yet" body="Create a Space for a course, topic or project, then add notes and Library sources to it." action={<button type="button" onClick={onNewSpace} className={buttonPrimary}><AppIcon name="plus" className="size-4" />New Space</button>} />
         : <EmptyState icon="archive" title="No archived Spaces" body="Archived Spaces stay readable and can be restored any time." />}
     </div>
-    {status === 'ACTIVE' && sharedSpaces.length > 0 ? (
-      <section className="mt-10" aria-label="Shared Spaces">
-        <div className="mb-3 flex items-center gap-2">
+    {status === 'ACTIVE' && filteredSharedSpaces.length > 0 ? (
+      <section className="mt-12" aria-label="Shared Spaces">
+        <div className="mb-4 flex items-center gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-subtle">
             Shared with you
           </h2>
           <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
-            {sharedSpaces.length}
+            {filteredSharedSpaces.length}
           </span>
         </div>
-        <ul className="divide-y divide-default/60 border-y border-default">
-          {sharedSpaces.map((shared) => (
-            <li key={shared.grantId} className="flex items-center justify-between gap-3 px-2 py-3 hover:bg-foreground/[0.03]">
-              <button
-                type="button"
-                onClick={() => navigate(`space:${shared.space.id}`)}
-                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        {viewMode === 'list' ? (
+          <ul className="divide-y divide-default/60 border-y border-default">
+            {filteredSharedSpaces.map((shared) => (
+              <li key={shared.grantId} className="flex items-center justify-between gap-3 px-3 py-3 transition-colors hover:bg-surface/60">
+                <button
+                  type="button"
+                  onClick={() => navigate(`space:${shared.space.id}`)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  <SpaceGlyph icon={shared.space.icon} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium text-foreground">{shared.space.name}</span>
+                      <span
+                        className="inline-flex size-5 items-center justify-center rounded-full bg-[#2B62D9]/15 text-[#2B62D9] dark:text-[#7BA7FF]"
+                        title={`Shared by ${shared.space.owner.name}`}
+                        aria-label="Shared"
+                      >
+                        <AppIcon name="link" className="size-3" />
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                      <UserAvatar seed={shared.space.owner.id} name={shared.space.owner.name} imageUrl={shared.space.owner.avatarUrl} sizeClassName="size-4" />
+                      <span className="truncate">{shared.space.owner.name}</span>
+                      <span>·</span>
+                      <span>{shared.role === 'EDITOR' ? 'Editor' : 'Viewer'}</span>
+                    </div>
+                  </div>
+                </button>
+                <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul className="grid grid-cols-1 items-end justify-items-center gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {filteredSharedSpaces.map((shared, index) => (
+              <li
+                key={shared.grantId}
+                className="relative flex w-full min-w-0 justify-center"
+                onClick={(event) => {
+                  const target = event.target as HTMLElement | null
+                  if (target?.closest('[role="menu"], .gf-key')) return
+                  navigate(`space:${shared.space.id}`)
+                }}
               >
-                <SpaceGlyph icon={shared.space.icon} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-medium text-foreground">{shared.space.name}</span>
-                    <span
-                      className="inline-flex size-5 items-center justify-center rounded-full bg-[#2B62D9]/15 text-[#2B62D9] dark:text-[#7BA7FF]"
-                      title={`Shared by ${shared.space.owner.name}`}
-                      aria-label="Shared"
-                    >
-                      <AppIcon name="link" className="size-3" />
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                    <UserAvatar seed={shared.space.owner.id} name={shared.space.owner.name} imageUrl={shared.space.owner.avatarUrl} sizeClassName="size-4" />
-                    <span className="truncate">{shared.space.owner.name}</span>
-                    <span>·</span>
-                    <span>{shared.role === 'EDITOR' ? 'Editor' : 'Viewer'}</span>
-                  </div>
+                <GlassFolder
+                  label={shared.space.name}
+                  meta={`${shared.space.owner.name} · ${shared.role === 'EDITOR' ? 'Editor' : 'Viewer'}`}
+                  art={coverArt(shared.space.id, null)}
+                  seed={hashString(shared.space.id) % 997}
+                  sheets={[]}
+                  action="more"
+                  menu={[{ label: 'Open Space', onSelect: () => navigate(`space:${shared.space.id}`) }]}
+                  appearDelay={Math.min(index, 5) * 140}
+                />
+                <div
+                  className="pointer-events-none absolute right-4 top-3 z-[4] flex items-center gap-1.5 rounded-full bg-canvas/80 px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm backdrop-blur-md"
+                  title={`Shared by ${shared.space.owner.name}`}
+                >
+                  <UserAvatar seed={shared.space.owner.id} name={shared.space.owner.name} imageUrl={shared.space.owner.avatarUrl} sizeClassName="size-3.5" />
+                  <span>{shared.role === 'EDITOR' ? 'Editor' : 'Viewer'}</span>
                 </div>
-              </button>
-              <AppIcon name="chevron" className="size-4 shrink-0 text-subtle" />
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     ) : null}
     <ConfirmDialog
@@ -692,6 +770,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
         </div>
         <ul className="divide-y divide-default border-b border-default">
         {sortedLinks.map((link) => <LinkedSourceRow key={link.sourceId} link={link} archived={archived}
+          onOpen={() => openSource(link.sourceId)}
           selected={!archived && sourceSelection.isSelected(link.sourceId)}
           selectionActive={!archived && sourceSelection.active}
           onToggleSelect={archived ? undefined : (shiftKey) => sourceSelection.toggle(link.sourceId, shiftKey)}
@@ -743,6 +822,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
 function LinkedSourceRow({
   link,
   archived,
+  onOpen,
   selected = false,
   selectionActive = false,
   onToggleSelect,
@@ -752,6 +832,7 @@ function LinkedSourceRow({
 }: {
   link: SpaceSourceLinkDto
   archived: boolean
+  onOpen: () => void
   selected?: boolean
   selectionActive?: boolean
   onToggleSelect?: (shiftKey: boolean) => void
@@ -770,11 +851,15 @@ function LinkedSourceRow({
         label={`${selected ? 'Deselect' : 'Select'} ${link.source.title}`}
       />
     )}
-    <span className="flex min-w-0 items-center gap-3">
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex min-h-11 min-w-0 items-center gap-3 text-left transition-colors hover:text-button focus-visible:outline-none focus-visible:underline"
+    >
       <span className="gf-tile-icon"><AppIcon name={meta.icon} className="size-3.5" /></span>
-      <span className="truncate text-sm font-medium text-foreground">{link.source.title}</span>
+      <span className="truncate text-sm font-medium text-foreground group-hover:text-foreground">{link.source.title}</span>
       <StatusChip status={link.source.status as SourceStatus} />
-    </span>
+    </button>
     <span className="hidden truncate text-sm text-muted sm:block">{meta.label}</span>
     <label className="hidden min-h-11 items-center gap-2 text-sm text-muted lg:flex">
       <input type="checkbox" disabled={archived} checked={link.enabledByDefault} onChange={(event) => onToggle(event.target.checked)} className="size-5 accent-[var(--ui-button)]" aria-label={`Use ${link.source.title} by default`} />{link.enabledByDefault ? 'On' : 'Off'}

@@ -35,9 +35,11 @@ export interface PagedPreviewResult {
 
 export interface FigureControlSnapshot {
   label: string
+  varName?: string
   valueText: string
   pct: number
   color?: string
+  hasDot?: boolean
 }
 
 export interface FigureSnapshot {
@@ -66,28 +68,45 @@ export function collectLiveFigureSnapshots(editorRoot: HTMLElement | null): Reco
   if (!editorRoot || typeof document === 'undefined') return {}
   const snapshots: Record<string, FigureSnapshot> = {}
   const figureEls = editorRoot.querySelectorAll<HTMLElement>('[data-incantly-figure][data-figure-id]')
+  const extractControls = (el: HTMLElement): FigureControlSnapshot[] => {
+    const controls: FigureControlSnapshot[] = []
+    for (const sliderEl of Array.from(el.querySelectorAll<HTMLElement>('.incantly-figure-view__slider'))) {
+      const input = sliderEl.querySelector<HTMLInputElement>('input[type="range"]')
+      const titleEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-title')
+      const nameEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-name')
+      const labelEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-label')
+      const valueEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-value')
+      const hasDot = Boolean(sliderEl.querySelector('.incantly-figure-view__slider-dot'))
+      const min = Number(input?.min ?? 0)
+      const max = Number(input?.max ?? 1)
+      const val = Number(input?.value ?? min)
+      const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 50
+      const color = sliderEl.style.getPropertyValue('--incantly-slider-color')?.trim() || '#2563eb'
+      const titleText = titleEl?.textContent?.trim()
+      const varText = nameEl?.textContent?.trim()
+      const fallbackLabel = labelEl?.textContent?.trim() || 'Parameter'
+      controls.push({
+        label: titleText || (varText ? varText.replace(/^\(|\)$/g, '') : fallbackLabel),
+        varName: titleText && varText ? varText : undefined,
+        valueText: valueEl?.textContent?.trim() || String(val),
+        pct,
+        color,
+        hasDot: hasDot || Boolean(sliderEl.style.getPropertyValue('--incantly-slider-color')?.trim()),
+      })
+    }
+    return controls
+  }
+
   for (const el of figureEls) {
     const figureId = el.getAttribute('data-figure-id')?.trim()
     if (!figureId) continue
-    if (el.getAttribute('data-mode') === 'controls' || el.getAttribute('data-layout') === 'controls') {
-      const controls: FigureControlSnapshot[] = []
-      for (const sliderEl of Array.from(el.querySelectorAll<HTMLElement>('.incantly-figure-view__slider'))) {
-        const input = sliderEl.querySelector<HTMLInputElement>('input[type="range"]')
-        const labelEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-label')
-        const valueEl = sliderEl.querySelector<HTMLElement>('.incantly-figure-view__slider-value')
-        const min = Number(input?.min ?? 0)
-        const max = Number(input?.max ?? 1)
-        const val = Number(input?.value ?? min)
-        const pct = max > min ? Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100)) : 50
-        const color = sliderEl.style.getPropertyValue('--incantly-slider-color')?.trim() || '#2563eb'
-        controls.push({
-          label: labelEl?.textContent?.trim() || 'Parameter',
-          valueText: valueEl?.textContent?.trim() || String(val),
-          pct,
-          color,
-        })
+    const controls = extractControls(el)
+    const isControls = el.getAttribute('data-mode') === 'controls' || el.getAttribute('data-layout') === 'controls'
+    if (isControls) {
+      snapshots[`${figureId}:controls`] = { isControlsOnly: true, controls }
+      if (!snapshots[figureId]) {
+        snapshots[figureId] = { isControlsOnly: true, controls }
       }
-      snapshots[figureId] = { isControlsOnly: true, controls }
       continue
     }
     const stage = el.querySelector<HTMLElement>('.incantly-figure-view__stage')
@@ -98,7 +117,7 @@ export function collectLiveFigureSnapshots(editorRoot: HTMLElement | null): Reco
       try {
         const dataUrl = canvas.toDataURL('image/png')
         if (dataUrl && dataUrl !== 'data:,') {
-          snapshots[figureId] = { dataUrl }
+          snapshots[figureId] = { dataUrl, controls: controls.length ? controls : undefined }
           continue
         }
       } catch {
@@ -118,23 +137,23 @@ export function collectLiveFigureSnapshots(editorRoot: HTMLElement | null): Reco
       clone.removeAttribute('height')
       clone.style.width = '100%'
       clone.style.height = 'auto'
-      clone.style.maxHeight = '420px'
+      clone.style.maxHeight = '360px'
       clone.style.display = 'block'
       const svgMarkup = new XMLSerializer().serializeToString(clone)
-      snapshots[figureId] = { svgMarkup }
+      snapshots[figureId] = { svgMarkup, controls: controls.length ? controls : undefined }
       continue
     }
 
     const img = stage.querySelector('img')
     if (img?.src) {
-      snapshots[figureId] = { dataUrl: img.src }
+      snapshots[figureId] = { dataUrl: img.src, controls: controls.length ? controls : undefined }
     }
   }
   return snapshots
 }
 
-function collectFigureNodes(nodes: IncantlyDocument['content']): Array<{ figureId: string; title?: string; caption?: string }> {
-  const result: Array<{ figureId: string; title?: string; caption?: string }> = []
+function collectFigureNodes(nodes: IncantlyDocument['content']): Array<{ figureId: string; title?: string; caption?: string; isControls?: boolean }> {
+  const result: Array<{ figureId: string; title?: string; caption?: string; isControls?: boolean }> = []
   const walk = (list: readonly unknown[]) => {
     for (const raw of list) {
       if (!raw || typeof raw !== 'object') continue
@@ -144,6 +163,7 @@ function collectFigureNodes(nodes: IncantlyDocument['content']): Array<{ figureI
           figureId: node.attrs.figureId,
           title: typeof node.attrs.title === 'string' ? node.attrs.title : undefined,
           caption: typeof node.attrs.caption === 'string' ? node.attrs.caption : undefined,
+          isControls: node.attrs.layout === 'controls' || node.attrs.mode === 'controls',
         })
       }
       if (Array.isArray(node.content)) walk(node.content)
@@ -192,11 +212,18 @@ export function printableHtml(documentValue: IncantlyDocument, options: WebExpor
       const detailText = aside.querySelector('span')?.textContent?.trim() ?? ''
       const titleText = aside.querySelector('strong')?.textContent?.trim() ?? ''
       let matchedId: string | null = null
-      let matchedMeta: { figureId: string; title?: string; caption?: string } | undefined
+      let matchedMeta: { figureId: string; title?: string; caption?: string; isControls?: boolean } | undefined
 
       if (detailText.startsWith('id:fig_')) {
         matchedId = detailText.slice('id:'.length)
-        matchedMeta = figureNodes.find((entry) => entry.figureId === matchedId)
+        // Advance cursor to match duplicate figureIds (e.g. canvas + controls pair) in document order
+        const exactAtCursor = figureNodes[nodeCursor]
+        if (exactAtCursor && exactAtCursor.figureId === matchedId) {
+          matchedMeta = exactAtCursor
+          nodeCursor += 1
+        } else {
+          matchedMeta = figureNodes.find((entry) => entry.figureId === matchedId)
+        }
       } else if (nodeCursor < figureNodes.length) {
         const candidate = figureNodes[nodeCursor]
         const expectedTitle = candidate.title ?? 'Figure'
@@ -209,42 +236,58 @@ export function printableHtml(documentValue: IncantlyDocument, options: WebExpor
       }
 
       if (!matchedId) continue
-      const snap = snapshots[matchedId]
+      const snap = matchedMeta?.isControls
+        ? (snapshots[`${matchedId}:controls`] ?? snapshots[matchedId])
+        : snapshots[matchedId]
       if (!snap) continue
+
+      const buildControlsGrid = (controls: FigureControlSnapshot[]): HTMLElement => {
+        const grid = parsed.createElement('div')
+        grid.className = 'incantly-export-controls'
+        const cols = controls.length >= 2 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)'
+        grid.style.cssText = `display:grid;grid-template-columns:${cols};gap:12px 20px;margin:10px 0 14px;break-inside:avoid;page-break-inside:avoid;`
+        for (const ctrl of controls) {
+          const accent = ctrl.color || '#2563eb'
+          const item = parsed.createElement('div')
+          item.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:0;'
+          const head = parsed.createElement('div')
+          head.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:12.5px;line-height:1.3;min-width:0;'
+          if (ctrl.hasDot !== false) {
+            const dot = parsed.createElement('span')
+            dot.style.cssText = `width:8px;height:8px;border-radius:9999px;background:${accent};flex-shrink:0;display:inline-block;`
+            head.append(dot)
+          }
+          const titleSpan = parsed.createElement('span')
+          titleSpan.style.cssText = 'font-weight:500;color:#111827;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+          titleSpan.textContent = ctrl.label
+          head.append(titleSpan)
+          if (ctrl.varName) {
+            const varSpan = parsed.createElement('span')
+            varSpan.style.cssText = 'font-weight:500;color:#6b7280;flex-shrink:0;'
+            varSpan.textContent = ctrl.varName
+            head.append(varSpan)
+          }
+          const valBadge = parsed.createElement('span')
+          valBadge.style.cssText = `display:inline-flex;align-items:center;padding:1px 7px;border-radius:6px;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;color:#111827;background:color-mix(in srgb, ${accent} 14%, #ffffff);border:1px solid color-mix(in srgb, ${accent} 42%, transparent);flex-shrink:0;`
+          valBadge.textContent = ctrl.valueText
+          head.append(valBadge)
+
+          const track = parsed.createElement('div')
+          track.style.cssText = 'position:relative;height:5px;border-radius:9999px;background:#e5e7eb;margin:4px 0;'
+          const fill = parsed.createElement('div')
+          fill.style.cssText = `height:100%;border-radius:9999px;width:${ctrl.pct.toFixed(1)}%;background:${accent};`
+          const thumb = parsed.createElement('div')
+          thumb.style.cssText = `position:absolute;top:50%;left:${ctrl.pct.toFixed(1)}%;transform:translate(-50%,-50%);width:13px;height:13px;border-radius:9999px;background:${accent};border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,0.22);`
+          track.append(fill, thumb)
+          item.append(head, track)
+          grid.append(item)
+        }
+        return grid
+      }
 
       if (snap.isControlsOnly) {
         if (snap.controls && snap.controls.length > 0) {
-          const card = parsed.createElement('div')
-          card.className = 'incantly-export-controls'
-          card.style.cssText = 'border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;background:#f9fafb;margin:12px 0;'
-          if (matchedMeta?.title) {
-            const heading = parsed.createElement('div')
-            heading.style.cssText = 'font-weight:600;font-size:13px;color:#111827;margin-bottom:8px;'
-            heading.textContent = matchedMeta.title
-            card.append(heading)
-          }
-          for (const ctrl of snap.controls) {
-            const row = parsed.createElement('div')
-            row.style.cssText = 'margin-top:8px;'
-            const head = parsed.createElement('div')
-            head.style.cssText = 'display:flex;justify-content:space-between;font-size:12px;color:#374151;margin-bottom:4px;'
-            const nameSpan = parsed.createElement('span')
-            nameSpan.textContent = ctrl.label
-            const valSpan = parsed.createElement('span')
-            valSpan.style.cssText = 'font-variant-numeric:tabular-nums;font-weight:600;'
-            valSpan.textContent = ctrl.valueText
-            head.append(nameSpan, valSpan)
-            const track = parsed.createElement('div')
-            track.style.cssText = 'position:relative;height:6px;border-radius:9999px;background:#e5e7eb;'
-            const fill = parsed.createElement('div')
-            fill.style.cssText = `height:100%;border-radius:9999px;width:${ctrl.pct.toFixed(1)}%;background:${ctrl.color || '#2563eb'};`
-            const thumb = parsed.createElement('div')
-            thumb.style.cssText = `position:absolute;top:50%;left:${ctrl.pct.toFixed(1)}%;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:9999px;background:${ctrl.color || '#2563eb'};border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,0.2);`
-            track.append(fill, thumb)
-            row.append(head, track)
-            card.append(row)
-          }
-          aside.replaceWith(card)
+          aside.replaceWith(buildControlsGrid(snap.controls))
         } else {
           aside.remove()
         }
@@ -265,6 +308,11 @@ export function printableHtml(documentValue: IncantlyDocument, options: WebExpor
         fig.append(holder)
       } else {
         continue
+      }
+      if (snap.controls && snap.controls.length > 0) {
+        const inlineControls = buildControlsGrid(snap.controls)
+        inlineControls.style.margin = '12px 0 0'
+        fig.append(inlineControls)
       }
       aside.replaceWith(fig)
     }
@@ -288,11 +336,50 @@ export function printableHtml(documentValue: IncantlyDocument, options: WebExpor
     }
   }
 
-  const css = Array.from(parsed.querySelectorAll('style')).map((style) => style.textContent ?? '').join('\n')
+  const baseCss = Array.from(parsed.querySelectorAll('style')).map((style) => style.textContent ?? '').join('\n')
     .replace(/@page\{[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, '')
     .replace(/h1\{string-set:[^}]*\}/g, '')
     .replace(/\bbody\{[^}]*\}/g, '')
-  return { css, body: parsed.body.innerHTML }
+  const layoutFixCss = `
+    .incantly-print-page .incantly-document,
+    .incantly-document {
+      max-width: none !important;
+      width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      color: #111827;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+    .incantly-export-figure {
+      margin: 14px 0 !important;
+      padding: 12px 14px;
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      background: #ffffff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      overflow: hidden;
+    }
+    .incantly-export-figure img {
+      display: block;
+      width: 100%;
+      max-height: 360px;
+      height: auto;
+      object-fit: contain;
+      margin: 0 auto;
+    }
+    .incantly-export-figure__svg {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+    .incantly-export-figure__svg svg {
+      max-width: 100%;
+      max-height: 360px;
+      height: auto;
+    }
+  `
+  return { css: `${baseCss}\n${layoutFixCss}`, body: parsed.body.innerHTML }
 }
 
 function chromeBox(lines: HeaderFooterLine[], edge: 'top' | 'bottom', metrics: PageMetrics): HTMLElement {

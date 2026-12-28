@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from 'react'
 
-export type IconName = 'alert' | 'archive' | 'arrowUp' | 'audio' | 'bell' | 'board' | 'card' | 'check' | 'checkCircle' | 'chevron' | 'clipboard' | 'clock' | 'close' | 'code' | 'comment' | 'copy' | 'document' | 'edit' | 'file' | 'globe' | 'history' | 'home' | 'import' | 'inbox' | 'journal' | 'keyboard' | 'library' | 'link' | 'math' | 'menu' | 'minus' | 'more' | 'panel' | 'paper' | 'pause' | 'pdf' | 'pin' | 'play' | 'plus' | 'quote' | 'restore' | 'search' | 'settings' | 'share' | 'space' | 'sparkles' | 'stop' | 'table' | 'trash' | 'unlink' | 'upload' | 'user' | 'video'
+export type IconName = 'alert' | 'archive' | 'arrowUp' | 'audio' | 'bell' | 'board' | 'card' | 'check' | 'checkCircle' | 'chevron' | 'clipboard' | 'clock' | 'close' | 'code' | 'comment' | 'copy' | 'document' | 'edit' | 'file' | 'globe' | 'history' | 'home' | 'import' | 'inbox' | 'journal' | 'keyboard' | 'library' | 'link' | 'math' | 'menu' | 'mic' | 'minus' | 'more' | 'panel' | 'paper' | 'pause' | 'pdf' | 'pin' | 'play' | 'plus' | 'quote' | 'restore' | 'search' | 'settings' | 'share' | 'space' | 'sparkles' | 'stop' | 'table' | 'trash' | 'unlink' | 'upload' | 'user' | 'video'
 
 const paths: Record<IconName, ReactNode> = {
   alert: <><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></>,
@@ -45,6 +45,7 @@ const paths: Record<IconName, ReactNode> = {
   journal: <><path d="M5 4h13v17H5zM8 4v17"/><path d="M11 8h4M11 12h4"/></>,
   math: <><path d="M5 6h14M7 6v2a5 5 0 0 0 10 0V6M9 20l1-8M15 20l-1-8"/></>,
   menu: <path d="M4 7h16M4 12h16M4 17h16"/>,
+  mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></>,
   minus: <path d="M5 12h14"/>,
   panel: <><path d="M6 4h3v16H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z" fill="currentColor" stroke="none"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></>,
   paper: <><path d="M6 4h12v16H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></>,

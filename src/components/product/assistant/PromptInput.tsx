@@ -70,21 +70,102 @@ type PromptInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
 
 const LINE = 24
 
+interface BrowserSpeechRecognitionAlternative {
+  transcript: string
+}
+
+interface BrowserSpeechRecognitionResult {
+  isFinal: boolean
+  length: number
+  [index: number]: BrowserSpeechRecognitionAlternative
+}
+
+interface BrowserSpeechRecognitionEvent {
+  resultIndex: number
+  results: {
+    length: number
+    [index: number]: BrowserSpeechRecognitionResult
+  }
+}
+
+interface BrowserSpeechRecognitionErrorEvent {
+  error: string
+}
+
+interface BrowserSpeechRecognition {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null
+  onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null
+  onend: (() => void) | null
+  start: () => void
+  stop: () => void
+  abort: () => void
+}
+
+type SpeechRecognitionCtor = new () => BrowserSpeechRecognition
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === 'undefined') return null
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor
+    webkitSpeechRecognition?: SpeechRecognitionCtor
+  }
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null
+}
+
 export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, ...textareaProps }: PromptInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null)
+  const speechBaseRef = useRef('')
   const menuId = useId()
   const mentionId = useId()
   const hintId = useId()
   const [internal, setInternal] = useState(defaultValue)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [speechSupported, setSpeechSupported] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [speechError, setSpeechError] = useState<string | null>(null)
   /** The open @-menu: the trigger's index in the text, the highlighted option, and its anchor. */
   const [mention, setMention] = useState<{ trigger: number; index: number; left: number; bottom: number | '100%' } | null>(null)
   const pendingCaret = useRef<number | null>(null)
   const current = value ?? internal
   const canSubmit = (allowEmpty || Boolean(current.trim())) && allowed && !disabled && !loading
+
+  useEffect(() => {
+    setSpeechSupported(Boolean(getSpeechRecognitionCtor()))
+    return () => {
+      try {
+        recognitionRef.current?.abort()
+      } catch {
+        // Ignore teardown errors
+      }
+      recognitionRef.current = null
+    }
+  }, [])
+
+  const stopDictation = useCallback(() => {
+    const rec = recognitionRef.current
+    recognitionRef.current = null
+    setListening(false)
+    if (rec) {
+      try {
+        rec.stop()
+      } catch {
+        // Ignore already-stopped errors
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if ((disabled || loading) && listening) {
+      stopDictation()
+    }
+  }, [disabled, loading, listening, stopDictation])
 
   // The caret to restore after the @-menu rewrites the text (it always consumes its trigger @).
   // Every strip verifies the @ is still at the trigger, so a stale menu can never eat typed text.
@@ -123,8 +204,61 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
 
   function setValue(next: string) { if (value === undefined) setInternal(next); onValueChange?.(next) }
 
+  function toggleDictation() {
+    if (listening) {
+      stopDictation()
+      return
+    }
+    const Ctor = getSpeechRecognitionCtor()
+    if (!Ctor) {
+      setSpeechError('Voice input is not supported in this browser.')
+      return
+    }
+    setSpeechError(null)
+    const base = current.trimEnd()
+    speechBaseRef.current = base
+    const rec = new Ctor()
+    rec.continuous = true
+    rec.interimResults = true
+    rec.lang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US'
+    rec.onresult = (event) => {
+      let transcript = ''
+      for (let i = 0; i < event.results.length; i += 1) {
+        const piece = event.results[i]?.[0]?.transcript ?? ''
+        if (piece) transcript += piece
+      }
+      const clean = transcript.trimStart()
+      const prefix = speechBaseRef.current
+      const combined = prefix && clean ? `${prefix} ${clean}` : (prefix || clean)
+      setValue(combined)
+    }
+    rec.onerror = (event) => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        setSpeechError('Microphone permission denied. Allow mic access to dictate.')
+      } else if (event.error !== 'aborted' && event.error !== 'no-speech') {
+        setSpeechError('Voice input paused. Click the mic to try again.')
+      }
+      setListening(false)
+      recognitionRef.current = null
+    }
+    rec.onend = () => {
+      setListening(false)
+      recognitionRef.current = null
+    }
+    recognitionRef.current = rec
+    setListening(true)
+    try {
+      rec.start()
+    } catch {
+      setListening(false)
+      recognitionRef.current = null
+      setSpeechError('Could not start voice input.')
+    }
+  }
+
   function submit(event?: FormEvent) {
     event?.preventDefault()
+    if (listening) stopDictation()
     setMention(null)
     const prompt = current.trim()
     if (!canSubmit) return
@@ -239,7 +373,11 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
         </button>)}
       </div> : null}
     </div>
-    {hint ? <p id={hintId} className="px-2 pb-1 text-xs text-muted">{hint}</p> : null}
+    {hint || speechError ? (
+      <p id={hintId} className={`px-2 pb-1 text-xs ${speechError ? 'text-danger' : 'text-muted'}`}>
+        {speechError ?? hint}
+      </p>
+    ) : null}
     <div className="mt-1 flex min-w-0 items-center gap-1">
       {actions.length ? <div ref={menuRef} className="relative shrink-0">
         <button type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={menuId} aria-label="More options" disabled={disabled || loading} onClick={() => setMenuOpen((open) => !open)}
@@ -256,6 +394,24 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
         </div> : null}
       </div> : null}
       <div className="flex min-w-0 flex-1 items-center gap-1">{leadingAction}</div>
+      {speechSupported ? (
+        <button
+          type="button"
+          data-speech-dictation-btn="true"
+          disabled={disabled || loading}
+          aria-pressed={listening}
+          aria-label={listening ? 'Stop voice input' : 'Speak to type'}
+          title={listening ? 'Stop listening' : 'Voice input'}
+          onClick={toggleDictation}
+          className={`grid size-11 shrink-0 place-items-center rounded-xl transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            listening
+              ? 'bg-danger/15 text-danger animate-pulse'
+              : 'text-muted hover:bg-surface hover:text-foreground'
+          }`}
+        >
+          <AppIcon name="mic" className="size-5" />
+        </button>
+      ) : null}
       <button type={loading ? 'button' : 'submit'} disabled={loading ? !onStop : !canSubmit} aria-label={loading ? 'Stop' : 'Send'} onClick={loading ? onStop : undefined}
         className={`grid size-11 shrink-0 place-items-center rounded-xl text-inverse transition-[background-color,opacity,scale] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none ${
           loading ? 'bg-danger hover:bg-danger/90' : 'bg-button hover:bg-button-hover'

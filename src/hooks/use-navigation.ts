@@ -103,8 +103,7 @@ export function useNavigationState(): NavigationValue {
   const clearStudy = useCallback(() => setStudySpaceId(null), [])
   const openSource = useCallback((sourceId: string | null) => {
     setOpenSourceId(sourceId)
-    if (sourceId && view !== 'library') navigate('library')
-  }, [navigate, view])
+  }, [])
   const openThread = useCallback((noteId: string, threadId: string, spaceId?: string) => {
     if (spaceId) setNoteContext({ noteId, spaceId })
     navigate(`note:${noteId}`)

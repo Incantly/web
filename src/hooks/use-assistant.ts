@@ -39,16 +39,35 @@ export type AssistantValue = {
   available: boolean
   /** The chat panel is showing: opened, and on a note. */
   open: boolean
-  /** Text attached from the open note, if any. */
+  /** First attached text selection from the open note (backwards-compatible accessor). */
   selection: ChatSelection | null
-  /** Attach text from the note and open the chat. */
+  /** All text selections attached from the open note (supports stacking multiple highlights). */
+  selections: ChatSelection[]
+  /** Attach text from the note (stacks with existing selections and block attachments) and open the chat. */
   attachSelection: (selection: ChatSelection) => void
+  /** Remove a single attached text selection by index. */
+  removeSelection: (index: number) => void
   clearSelection: () => void
-  /** Figure or Mermaid diagram attached from the open note, if any. */
+  /** First attached Figure or Mermaid diagram (backwards-compatible accessor). */
   blockAttachment: ChatBlockAttachment | null
-  /** Attach a specific figure or Mermaid diagram to the chat input and open the chat. */
+  /** All attached Figures / Mermaid diagrams from the open note (supports stacking multiple). */
+  blockAttachments: ChatBlockAttachment[]
+  /** Attach a specific figure or Mermaid diagram (stacks without replacing others) and open the chat. */
   attachBlock: (attachment: ChatBlockAttachment) => void
+  /** Remove a single attached figure or Mermaid diagram by targetId. */
+  removeBlockAttachment: (targetId: string) => void
   clearBlockAttachment: () => void
+}
+
+/** Merge multiple text selections from the same note into one API selection payload. */
+export function mergeChatSelections(selections: ChatSelection[]): ChatSelection | undefined {
+  if (!selections.length) return undefined
+  if (selections.length === 1) return selections[0]
+  const noteId = selections[0].noteId
+  const revisionNumber = Math.max(...selections.map((s) => s.revisionNumber))
+  const ranges = selections.flatMap((s) => s.ranges)
+  const quote = selections.map((s) => s.quote).join('\n• ')
+  return { noteId, revisionNumber, ranges, quote }
 }
 
 export const AssistantStateContext = createFeatureContext<AssistantValue>('Assistant')
@@ -60,8 +79,8 @@ export function useAssistantState(): AssistantValue {
   const user = useCurrentUser()
   const client = useQueryClient()
   const { assistantOpen, settingsOpen, openAssistant } = useWorkspaceUI()
-  const [attached, setAttached] = useState<ChatSelection | null>(null)
-  const [attachedBlock, setAttachedBlock] = useState<ChatBlockAttachment | null>(null)
+  const [attachedSelections, setAttachedSelections] = useState<ChatSelection[]>([])
+  const [attachedBlocks, setAttachedBlocks] = useState<ChatBlockAttachment[]>([])
   const { activeNoteId } = useNavigation()
   const { activeNote } = useNotes()
   const { activeSpace, noteSpace } = useSpaces()
@@ -74,17 +93,100 @@ export function useAssistantState(): AssistantValue {
     space: activeSpace ?? noteSpace,
   }), [activeNoteId, noteTitle, activeSpace, noteSpace])
 
-  // Belongs to one note: moving to another note hides it.
-  const selection = attached && attached.noteId === activeNoteId ? attached : null
-  const blockAttachment = attachedBlock && attachedBlock.noteId === activeNoteId ? attachedBlock : null
-  const attachSelection = useCallback((next: ChatSelection) => { setAttached(next); setAttachedBlock(null); openAssistant() }, [openAssistant])
-  const clearSelection = useCallback(() => setAttached(null), [])
-  const attachBlock = useCallback((next: ChatBlockAttachment) => { setAttachedBlock(next); setAttached(null); openAssistant() }, [openAssistant])
-  const clearBlockAttachment = useCallback(() => setAttachedBlock(null), [])
+  // Belongs to one note: moving to another note hides attachments from other notes.
+  const selections = useMemo(
+    () => attachedSelections.filter((item) => item.noteId === activeNoteId),
+    [attachedSelections, activeNoteId],
+  )
+  const blockAttachments = useMemo(
+    () => attachedBlocks.filter((item) => item.noteId === activeNoteId),
+    [attachedBlocks, activeNoteId],
+  )
+  const selection = selections[0] ?? null
+  const blockAttachment = blockAttachments[0] ?? null
+
+  const attachSelection = useCallback((next: ChatSelection) => {
+    setAttachedSelections((prev) => {
+      const sameNote = prev.filter((item) => item.noteId === next.noteId)
+      const dup = sameNote.some(
+        (item) =>
+          item.quote === next.quote &&
+          item.ranges.length === next.ranges.length &&
+          item.ranges[0]?.nodeId === next.ranges[0]?.nodeId &&
+          item.ranges[0]?.from === next.ranges[0]?.from,
+      )
+      return dup ? sameNote : [...sameNote, next]
+    })
+    openAssistant()
+  }, [openAssistant])
+
+  const removeSelection = useCallback((index: number) => {
+    setAttachedSelections((prev) => {
+      const sameNote = prev.filter((item) => item.noteId === activeNoteId)
+      return sameNote.filter((_, i) => i !== index)
+    })
+  }, [activeNoteId])
+
+  const clearSelection = useCallback(() => setAttachedSelections([]), [])
+
+  const attachBlock = useCallback((next: ChatBlockAttachment) => {
+    setAttachedBlocks((prev) => {
+      const sameNote = prev.filter((item) => item.noteId === next.noteId)
+      const idx = sameNote.findIndex((item) => item.targetId === next.targetId)
+      if (idx >= 0) {
+        const updated = [...sameNote]
+        updated[idx] = next
+        return updated
+      }
+      return [...sameNote, next]
+    })
+    openAssistant()
+  }, [openAssistant])
+
+  const removeBlockAttachment = useCallback((targetId: string) => {
+    setAttachedBlocks((prev) => prev.filter((item) => item.targetId !== targetId))
+  }, [])
+
+  const clearBlockAttachment = useCallback(() => setAttachedBlocks([]), [])
 
   const available = Boolean(activeNoteId)
   const open = assistantOpen && available
-  return useMemo<AssistantValue>(() => ({ allowance, refreshAllowance, context, available, open, selection, attachSelection, clearSelection, blockAttachment, attachBlock, clearBlockAttachment }), [allowance, refreshAllowance, context, available, open, selection, attachSelection, clearSelection, blockAttachment, attachBlock, clearBlockAttachment])
+  return useMemo<AssistantValue>(
+    () => ({
+      allowance,
+      refreshAllowance,
+      context,
+      available,
+      open,
+      selection,
+      selections,
+      attachSelection,
+      removeSelection,
+      clearSelection,
+      blockAttachment,
+      blockAttachments,
+      attachBlock,
+      removeBlockAttachment,
+      clearBlockAttachment,
+    }),
+    [
+      allowance,
+      refreshAllowance,
+      context,
+      available,
+      open,
+      selection,
+      selections,
+      attachSelection,
+      removeSelection,
+      clearSelection,
+      blockAttachment,
+      blockAttachments,
+      attachBlock,
+      removeBlockAttachment,
+      clearBlockAttachment,
+    ],
+  )
 }
 
 /** Safe optional reader for editor node views that may also render outside WorkspaceProviders (e.g. export previews). */
