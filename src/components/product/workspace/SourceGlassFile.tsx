@@ -66,7 +66,12 @@ async function extractDocxPreviewLines(buffer: ArrayBuffer): Promise<string[]> {
 }
 
 function isPdfSource(source: SourceRecord): boolean {
-  return source.kind === 'FILE' && /\.pdf$/i.test(source.title)
+  if (source.kind !== 'FILE') return false
+  if (/\.pdf($|\?)/i.test(source.title)) return true
+  if (source.pageCount != null && !/\.(docx?|pptx?|xlsx?|txt|md|mp3|wav|m4a|ogg|webm|flac|aac)($|\?)/i.test(source.title)) {
+    return true
+  }
+  return false
 }
 
 function isDocxSource(source: SourceRecord): boolean {
