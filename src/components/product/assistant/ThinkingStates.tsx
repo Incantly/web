@@ -1,183 +1,34 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Incantly, createIncantly, defineFeeling, type FeelingName } from 'incantly-mascot'
-import { hasLiveWebGLContext } from '../workspace/AssistantMascotButton'
-import {
-  buildMascotColours,
-  getMascotStops,
-  mascotColourKey,
-  mascotLookProp,
-  useMascotCustomization,
-} from '@/hooks/use-mascot-customization'
-
-const REPLY_MASCOT_COLOURS = {
-  feelings: {
-    warm: ['#56A8FF', '#8CD0FF', '#D6EEFF'],
-    curious: ['#38C6F8', '#7ADFFF', '#CCF2FF'],
-    focused: ['#469BFF', '#7CC6FF', '#D4EDFF'],
-    delighted: ['#68ADFF', '#9CD0FF', '#E4F3FF'],
-    sad: ['#EF4444', '#F87171', '#FECACA'],
-  },
-} as const
-
-let errorSadReady = false
-let ERROR_SAD_FEELING: FeelingName = 'sad'
-
-function ensureErrorSadFeeling() {
-  if (errorSadReady) return
-  errorSadReady = true
-  ERROR_SAD_FEELING = defineFeeling(
-    'reply-error-sad',
-    {
-      head: ['#EF4444', '#F87171', '#FECACA'],
-      body: ['#FECACA', '#F87171', '#EF4444'],
-      eyeWide: 0.94,
-      eyeTall: 0.82,
-      eyeTilt: 18,
-      eyeSize: 0.96,
-      lidTop: 0.28,
-      lidTopLean: 0.22,
-      nod: 0.14,
-      roll: -0.06,
-      bounce: 0.05,
-      glow: 0.35,
-    },
-    { pleasure: -0.78, arousal: -0.35, dominance: -0.55 },
-    'sad',
-  )
-}
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useMascotCustomization } from '@/hooks/use-mascot-customization'
+import { MascotSvg, type MascotSvgMood } from '../workspace/MascotSvg'
 
 export type ReplyMascotMood = 'working' | 'searching' | 'happy' | 'error'
 
 /**
- * Compact mascot head displayed alongside each assistant reply:
- * - Pops in from tiny -> enlarged -> settled small the instant a turn starts.
- * - Shows a working/searching emotion while the agent is thinking.
- * - Switches to a happy delighted expression when the response arrives.
- * - Turns red and sad if the request fails (network/server error) or stops.
+ * Lightweight 2.5D animated SVG mascot beside each AI reply:
+ * - Instant 0ms render, zero WebGL contexts (scales cleanly to 100+ chat turns)
+ * - Expressive working, searching, happy, and error moods matching user customization
  */
 export function AssistantReplyMascot({ mood }: { mood: ReplyMascotMood }) {
   const { config } = useMascotCustomization()
-  const colourKey = mascotColourKey(config)
-  const stops = getMascotStops(config)
-  const store = useMemo(() => {
-    ensureErrorSadFeeling()
-    return createIncantly({
-      head: config.head,
-      body: config.body,
-      restingMood: 'warm',
-      spikiness: config.spikiness,
-      followPointer: false,
-      colours: buildMascotColours(config, true),
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial config only; live updates happen via effects below
-  }, [])
-
-  useEffect(() => {
-    store.setColours(buildMascotColours(config, true))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- colourKey tracks palette + customColor
-  }, [store, colourKey])
-
-  useEffect(() => {
-    store.character({ head: config.head, body: config.body })
-  }, [store, config.head, config.body])
-
-  useEffect(() => {
-    store.setSpikiness(config.spikiness)
-  }, [store, config.spikiness])
-  const [canvasReady, setCanvasReady] = useState(false)
-  const wrapperRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    let raf2 = 0
-    let boundCanvas: HTMLCanvasElement | null = null
-    const onContextLost = () => setCanvasReady(false)
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        if (cancelled) return
-        if (hasLiveWebGLContext(wrapperRef.current)) {
-          setCanvasReady(true)
-          boundCanvas = wrapperRef.current?.querySelector('canvas') ?? null
-          boundCanvas?.addEventListener('webglcontextlost', onContextLost)
-        }
-      })
-    })
-    return () => {
-      cancelled = true
-      cancelAnimationFrame(raf1)
-      cancelAnimationFrame(raf2)
-      boundCanvas?.removeEventListener('webglcontextlost', onContextLost)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (mood === 'searching') {
-      store.search()
-      store.feel('curious', { over: 0.25 })
-    } else if (mood === 'working') {
-      store.think()
-      store.feel('focused', { over: 0.25 })
-    } else if (mood === 'happy') {
-      store.idle()
-      store.feel('delighted', { over: 0.25, hold: 2.6 })
-    } else {
-      store.idle()
-      store.feel(ERROR_SAD_FEELING, { over: 0.22 })
-    }
-  }, [mood, store])
-
-  const isError = mood === 'error'
-  const gradId = isError ? 'reply-mascot-err-grad' : 'reply-mascot-ok-grad'
+  const svgMood: MascotSvgMood =
+    mood === 'searching' ? 'curious' : mood === 'working' ? 'working' : mood === 'happy' ? 'happy' : 'error'
+  const effectiveConfig =
+    mood === 'error' ? { ...config, customColor: '#EF4444' } : config
 
   return (
     <div
-      ref={wrapperRef}
       aria-hidden="true"
       className="relative size-7 shrink-0 animate-[mascot-pop-in_360ms_cubic-bezier(0.22,1,0.36,1)_both] motion-reduce:animate-none"
     >
-      <svg
-        viewBox="0 0 160 160"
-        className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 ${
-          canvasReady ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
-        <defs>
-          <linearGradient id={gradId} x1="25%" y1="10%" x2="75%" y2="95%">
-            {isError ? (
-              <>
-                <stop offset="0%" stopColor="#EF4444" />
-                <stop offset="55%" stopColor="#F87171" />
-                <stop offset="100%" stopColor="#FECACA" />
-              </>
-            ) : (
-              <>
-                <stop offset="0%" stopColor={stops[0]} />
-                <stop offset="52%" stopColor={stops[1]} />
-                <stop offset="100%" stopColor={stops[2]} />
-              </>
-            )}
-          </linearGradient>
-        </defs>
-        <rect x="20" y="24" width="120" height="112" rx="56" fill={`url(#${gradId})`} />
-        <rect x="49" y="70" width="16" height="8" rx="4" fill="#FFFFFF" />
-        <rect x="95" y="70" width="16" height="8" rx="4" fill="#FFFFFF" />
-        {isError ? (
-          <path d="M 60 105 Q 80 91 100 105" fill="none" stroke="#FFFFFF" strokeWidth="7.5" strokeLinecap="round" />
-        ) : (
-          <path d="M 60 95 Q 80 110 100 95" fill="none" stroke="#FFFFFF" strokeWidth="7.5" strokeLinecap="round" />
-        )}
-      </svg>
-      <Incantly
-        incantly={store}
+      <MascotSvg
+        config={effectiveConfig}
         framing="face"
-        look={mascotLookProp(config.style)}
-        lookAmount={config.lookAmount}
-        lookSize={config.lookSize}
-        className={`relative z-10 h-full w-full transition-opacity duration-200 ${
-          canvasReady ? 'opacity-100' : 'opacity-0'
-        }`}
+        mood={svgMood}
+        followPointer={false}
+        className="h-full w-full"
       />
     </div>
   )
