@@ -186,9 +186,10 @@ export function stepsSummary(steps: readonly ActivityStep[]) {
 export type WebMention = 'web' | 'papers' | 'both' | 'off'
 
 /** The @-menu's options: Quiz · Flashcards · Search the web · Research papers · Both. */
-export const mentionMenu: { value: 'web' | 'papers' | 'both' | 'quiz' | 'flashcards'; label: string; description: string; icon: 'globe' | 'paper' | 'checkCircle' | 'card' }[] = [
+export const mentionMenu: { value: 'web' | 'papers' | 'both' | 'quiz' | 'flashcards' | 'roadmap'; label: string; description: string; icon: 'globe' | 'paper' | 'checkCircle' | 'card' | 'board' }[] = [
   { value: 'quiz', label: 'Quiz', description: 'Create a multiple-choice or mixed quiz from this note.', icon: 'checkCircle' },
   { value: 'flashcards', label: 'Flashcards', description: 'Create a flashcard deck from this note.', icon: 'card' },
+  { value: 'roadmap', label: 'Roadmap', description: 'Build a step-by-step learning roadmap from this note.', icon: 'board' },
   { value: 'web', label: 'Search the web', description: 'Answers from your material, plus the public web when it helps.', icon: 'globe' },
   { value: 'papers', label: 'Research papers', description: 'Answers with research papers: authors, venue and open PDFs.', icon: 'paper' },
   { value: 'both', label: 'Both', description: 'Answers from your material, plus the web and research papers.', icon: 'globe' },

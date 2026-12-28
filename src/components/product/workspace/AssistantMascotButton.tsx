@@ -267,9 +267,9 @@ export function AssistantMascotButton({
       aria-pressed={open}
       aria-label={label ?? 'Chat with AI'}
       title={label ?? 'Chat with AI (⌘J)'}
-      className={`group grid h-11 shrink-0 origin-center place-items-center overflow-hidden rounded-lg bg-transparent transition-[width,transform,opacity] ease-[cubic-bezier(0.32,0.72,0,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 motion-reduce:transition-none ${
+      className={`group grid h-11 min-w-0 shrink-0 origin-center place-items-center overflow-hidden rounded-lg bg-transparent transition-[width,margin,transform,opacity] ease-[cubic-bezier(0.32,0.72,0,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B62D9]/60 motion-reduce:transition-none ${
         open
-          ? 'pointer-events-none w-0 scale-0 opacity-0 duration-250'
+          ? 'pointer-events-none -mx-0.5 w-0 scale-0 opacity-0 duration-250'
           : 'w-11 cursor-pointer scale-100 opacity-100 duration-350'
       }`}
     >

@@ -233,15 +233,19 @@ export function ThinkingStatus({
     const release = window.setTimeout(() => {
       setState((prev) => (prev.entering ? { ...prev, entering: false } : prev))
     }, 50)
-    const done = window.setTimeout(() => {
-      setState((prev) => (prev.leaving !== null ? { ...prev, leaving: null, exiting: false } : prev))
-    }, 230)
     return () => {
       cancelAnimationFrame(exitFrame)
       window.clearTimeout(release)
-      window.clearTimeout(done)
     }
   }, [state.entering, state.current])
+
+  useEffect(() => {
+    if (state.leaving === null) return
+    const done = window.setTimeout(() => {
+      setState((prev) => (prev.leaving !== null ? { ...prev, leaving: null, exiting: false } : prev))
+    }, 230)
+    return () => window.clearTimeout(done)
+  }, [state.leaving])
 
   const sizerText = state.leaving && state.leaving.length > state.current.length ? state.leaving : state.current
 
