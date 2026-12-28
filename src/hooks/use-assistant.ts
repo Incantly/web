@@ -25,6 +25,7 @@ export type ChatBlockAttachment = {
   title: string
   is3D?: boolean
   source?: string
+  thumbnailDataUrl?: string
 }
 
 export type AssistantValue = {

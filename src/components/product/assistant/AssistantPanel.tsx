@@ -26,6 +26,7 @@ import { iconButton } from '../workspace/ui'
 import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotStored, type ActivityStep, mentionChip, mentionMenu, mentionRequest, modeRequest, resolveMode, isGroundedAnswer, isNoteAssist, isPracticeQuestions, locatorLabel, MAX_PROMPT, mergeWebSources, MIN_PROMPT, paperByline, paperIds, resolveCitations, revealSegments, segmentAnswer, textLength, answerBlocks, WEB_BUSY_MESSAGE, webSearchBusy, type AnswerSegment, type AssistantTurn, type InlineNode, type ResolvedCitation, type ScopeChoice, type ScopeKind, type Turn, type WebMention } from './aiModel'
 import { Citation, Citations, citationTargetId, type CitationItem } from './Citations'
 import { PromptInput, type PromptAction } from './PromptInput'
+import { parseBlockAttachmentPrompt, rememberBlockSnapshot } from './blockAttachmentPreview'
 import { StreamingResponse } from './StreamingResponse'
 import { SharedNoteChat } from './SharedNoteChat'
 import { noteChatApi, type NoteChatAccess } from '@/lib/api/noteChat'
@@ -671,6 +672,7 @@ function ChatBody({
       chat.send(text, scope, 'note.assist', selection, at)
       clearSelection()
     } else if (blockAttachment && scope.kind === 'NOTE') {
+      rememberBlockSnapshot(blockAttachment.targetId, blockAttachment.thumbnailDataUrl)
       const trimmedSource = blockAttachment.source ? blockAttachment.source.slice(0, 2400) : ''
       const blockContext = blockAttachment.kind === 'figure'
         ? `[Attached Figure — id: "${blockAttachment.targetId}", title: "${blockAttachment.title}"${blockAttachment.is3D ? ', mode: 3D' : ''}]${trimmedSource ? `\nCurrent figure script:\n\`\`\`\n${trimmedSource}\n\`\`\`` : ''}\n\n${text}`
@@ -771,8 +773,16 @@ function ChatBody({
         }}
         hint={draft || limited || !scope ? hint : undefined}
         header={chip || webChip || selection || blockAttachment ? <div className="flex flex-col items-start gap-1 px-1">
-          {blockAttachment ? <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
-            <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0 text-muted" />
+          {blockAttachment ? <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-2 pr-0.5">
+            {blockAttachment.thumbnailDataUrl ? (
+              <img
+                src={blockAttachment.thumbnailDataUrl}
+                alt={blockAttachment.title}
+                className="h-9 w-12 shrink-0 rounded-lg border border-default bg-canvas object-contain"
+              />
+            ) : (
+              <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="ml-1 size-3.5 shrink-0 text-muted" />
+            )}
             <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
               <span className="font-medium text-foreground">
                 {blockAttachment.kind === 'figure' ? (blockAttachment.is3D ? '3D Figure' : 'Figure') : 'Mermaid diagram'}
@@ -904,11 +914,29 @@ function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; di
 }
 
 function UserBubble({ text, quote, label, tool }: { text: string; quote?: string; label: string | null; tool?: StudyTool }) {
-  return <div className="flex flex-col items-end gap-1">
+  const attached = parseBlockAttachmentPrompt(text)
+  const visibleText = attached ? attached.userText : text
+  return <div className="flex flex-col items-end gap-1.5">
     {tool ? <span className="inline-flex min-h-6 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium text-foreground"><AppIcon name={studyChips.find((chip) => chip.tool === tool)?.icon ?? 'card'} className="size-3.5 text-muted" />{studyChipLabel(tool)}</span> : null}
     {label ? <span className="inline-flex items-center gap-1 text-xs text-muted"><AppIcon name="edit" className="size-3" />{label}</span> : null}
     {quote ? <p className="line-clamp-3 max-w-[85%] break-words border-r-2 border-strong pr-3 text-right text-sm leading-6 text-muted">{quote}</p> : null}
-    <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface px-4 py-2.5 text-[0.9375rem] leading-6 text-foreground">{text}</p>
+    {attached ? (
+      <div className="max-w-[85%] overflow-hidden rounded-2xl border border-default bg-surface p-1.5">
+        {attached.thumbnailDataUrl ? (
+          <img
+            src={attached.thumbnailDataUrl}
+            alt={attached.title}
+            className="max-h-40 w-full rounded-xl bg-canvas object-contain"
+          />
+        ) : (
+          <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted">
+            <AppIcon name={attached.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0" />
+            <span className="truncate font-medium text-foreground">{attached.title}</span>
+          </div>
+        )}
+      </div>
+    ) : null}
+    {visibleText ? <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface px-4 py-2.5 text-[0.9375rem] leading-6 text-foreground">{visibleText}</p> : null}
   </div>
 }
 
