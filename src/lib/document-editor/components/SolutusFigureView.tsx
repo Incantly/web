@@ -10,6 +10,7 @@ import {
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
 import { useAssistantOptional } from '@/hooks/use-assistant'
 import { MascotHeadGlyph } from '@/components/product/workspace/AssistantMascotButton'
+import { captureElementSnapshot, rememberBlockSnapshot } from '@/components/product/assistant/blockAttachmentPreview'
 import { Select } from '@/components/product/workspace/Select'
 import { Camera3DViewStrip } from '@/components/product/workspace/Camera3DViewStrip'
 import { FigureGenerationOverlay } from './FigureGenerationOverlay'
@@ -143,14 +144,20 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           className="incantly-figure-view__corner-btn inline-flex items-center gap-1"
           aria-label="Add figure to chat"
           title="Add to chat"
-          onClick={() => {
+          onClick={(event) => {
+            const targetId = figureId ?? nodeId ?? 'figure'
+            const thumbnailDataUrl = captureElementSnapshot(
+              event.currentTarget.closest('.incantly-figure-view'),
+            )
+            rememberBlockSnapshot(targetId, thumbnailDataUrl)
             assistant?.attachBlock({
               noteId: activeNoteId,
               kind: 'figure',
-              targetId: figureId ?? nodeId ?? 'figure',
+              targetId,
               title: title || (fig.is3D ? '3D Figure' : 'Figure'),
               is3D: fig.is3D,
               source: fig.draftScript.trim() || undefined,
+              thumbnailDataUrl,
             })
           }}
         >

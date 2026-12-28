@@ -35,6 +35,7 @@ import { deriveThreadTitle, type ChatThreadMeta } from './chatThreads'
 import { PromptInput, type PromptAction } from './PromptInput'
 import { ScopeMenu, WebOffToggle, scopeChoices } from './AssistantPanel'
 import { StudyMentionPopup, type StudyMentionKind } from './StudyMentionPopup'
+import { parseBlockAttachmentPrompt, rememberBlockSnapshot } from './blockAttachmentPreview'
 import { StreamingResponse } from './StreamingResponse'
 import { canSendWithChip, studyChipLabel, studyChips, studyToolText, type StudyTool } from './studyCardModel'
 import { AssistantReplyMascot, ThinkingStatus } from './ThinkingStates'
@@ -695,6 +696,7 @@ export function SharedNoteChat({
 
     let finalPrompt = trimmed
     if (blockAttachment && blockAttachment.noteId === noteId) {
+      rememberBlockSnapshot(blockAttachment.targetId, blockAttachment.thumbnailDataUrl)
       const src = blockAttachment.source ? blockAttachment.source.slice(0, 2400) : ''
       finalPrompt =
         blockAttachment.kind === 'figure'
@@ -1001,17 +1003,37 @@ export function SharedNoteChat({
             const isRunning = turn.status === 'QUEUED' || turn.status === 'RUNNING' || turn.status === 'ACCEPTED'
             const progress = liveProgress[turn.jobId] ?? 'Thinking…'
             const isMe = turn.sender?.id === user.id
+            const attached = parseBlockAttachmentPrompt(turn.prompt)
+            const visiblePrompt = attached ? attached.userText : turn.prompt
             return (
               <div key={turn.jobId} className="space-y-3" data-shared-chat-turn={turn.jobId}>
                 <div className="flex items-start justify-end gap-2">
-                  <div className="min-w-0 max-w-[85%] space-y-1">
+                  <div className="min-w-0 max-w-[85%] space-y-1.5">
                     <p className="text-right text-[0.68rem] font-medium text-muted">
                       {isMe ? 'You' : (turn.sender?.name ?? 'Collaborator')}
                       {turn.hostSpendSharePct > 0 ? ` · ${turn.hostSpendSharePct}% host spend` : ''}
                     </p>
-                    <div className="rounded-2xl bg-surface px-3.5 py-2.5 text-sm leading-6 text-foreground">
-                      {turn.prompt}
-                    </div>
+                    {attached ? (
+                      <div className="overflow-hidden rounded-2xl border border-default bg-surface p-1.5">
+                        {attached.thumbnailDataUrl ? (
+                          <img
+                            src={attached.thumbnailDataUrl}
+                            alt={attached.title}
+                            className="max-h-40 w-full rounded-xl bg-canvas object-contain"
+                          />
+                        ) : (
+                          <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted">
+                            <AppIcon name={attached.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0" />
+                            <span className="truncate font-medium text-foreground">{attached.title}</span>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                    {visiblePrompt ? (
+                      <div className="rounded-2xl bg-surface px-3.5 py-2.5 text-sm leading-6 text-foreground">
+                        {visiblePrompt}
+                      </div>
+                    ) : null}
                   </div>
                   <SenderAvatar sender={turn.sender} />
                 </div>
@@ -1235,8 +1257,16 @@ export function SharedNoteChat({
                           </div>
                         ) : null}
                         {blockAttachment && blockAttachment.noteId === noteId ? (
-                          <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-3 pr-0.5">
-                            <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="size-3.5 shrink-0 text-muted" />
+                          <div data-block-attachment-chip="true" className="flex w-full min-w-0 items-center gap-2 rounded-xl bg-surface py-1.5 pl-2 pr-0.5">
+                            {blockAttachment.thumbnailDataUrl ? (
+                              <img
+                                src={blockAttachment.thumbnailDataUrl}
+                                alt={blockAttachment.title}
+                                className="h-9 w-12 shrink-0 rounded-lg border border-default bg-canvas object-contain"
+                              />
+                            ) : (
+                              <AppIcon name={blockAttachment.kind === 'figure' ? 'sparkles' : 'code'} className="ml-1 size-3.5 shrink-0 text-muted" />
+                            )}
                             <p className="min-w-0 flex-1 truncate py-0.5 text-xs leading-5 text-muted">
                               <span className="font-medium text-foreground">
                                 {blockAttachment.kind === 'figure' ? (blockAttachment.is3D ? '3D Figure' : 'Figure') : 'Mermaid diagram'}
