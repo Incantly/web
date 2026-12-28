@@ -7,7 +7,7 @@ const dev = process.env.NODE_ENV !== 'production'
 nextEnv.loadEnvConfig(process.cwd(), dev)
 const stamp = createClientIdentity(process.env.AUTH_PROXY_SECRET, process.env.AUTH_TRUSTED_PROXY_CIDRS)
 const port = Number(process.env.PORT || 3000)
-const app = next({ dev, port })
+const app = next({ dev, port, turbopack: dev })
 await app.prepare()
 const handle = app.getRequestHandler()
 const server = createServer((request, response) => {
