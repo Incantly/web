@@ -7,7 +7,7 @@ import { AppIcon } from '../AppIcon'
 import { apiErrorMessage } from '../../../lib/api/errors'
 import { uploadErrorMessage } from '../../../lib/assets/upload'
 import type { NoteRecord, SpaceRecord, SourceKind } from './model'
-import { sensitivities, sourceKinds } from './model'
+import { sourceKinds } from './model'
 import { type AddSourceFields, type AddSourceInput, toInput, validateSource } from './sourceInput'
 import type { AddProgress } from './useLibrary'
 import { Dialog, SpaceGlyph, Tabs, buttonPrimary, buttonSecondary, inputClass, labelClass } from './ui'
@@ -76,7 +76,7 @@ function SpaceForm({ initial, onCancel, onSubmit }: { initial?: SpaceRecord; onC
   </form>
 }
 
-const emptyFields = (kind: SourceKind, spaceIds: string[]): AddSourceFields => ({ kind, title: '', sensitivity: 'PRIVATE', spaceIds, file: null, captions: null, url: '', youtubeUrl: '', text: '', noteId: '', consent: false })
+const emptyFields = (kind: SourceKind, spaceIds: string[]): AddSourceFields => ({ kind, title: '', sensitivity: 'PUBLIC', spaceIds, file: null, captions: null, url: '', youtubeUrl: '', text: '', noteId: '', consent: false })
 
 type SubmitSource = (input: AddSourceInput, options: { signal: AbortSignal; onProgress: (progress: AddProgress) => void }) => Promise<void>
 
@@ -186,12 +186,6 @@ function AddSourceForm({ spaces, notes, defaultSpaceId, onCancel, onSubmit, busy
       <input value={fields.title} onChange={(event) => set('title', event.target.value)} maxLength={300} placeholder="Leave blank to use the file or page name" {...invalid('title')} className={inputClass} />
     </label>
     {error('title')}
-    <label className={labelClass}>Sensitivity
-      <Select value={fields.sensitivity} onChange={(event) => set('sensitivity', event.target.value as AddSourceFields['sensitivity'])} className={inputClass}>
-        {sensitivities.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </Select>
-      <span className="mt-1.5 block text-xs font-normal leading-5 text-muted">{sensitivities.find((item) => item.value === fields.sensitivity)?.help}</span>
-    </label>
     {activeSpaces.length ? <fieldset className="min-w-0">
       <legend className={labelClass}>Also add to Spaces <span className="font-normal text-muted">(optional)</span></legend>
       <div className="mt-2 grid max-h-40 gap-1 overflow-y-auto rounded-xl border border-default p-1">

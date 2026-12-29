@@ -637,7 +637,7 @@ function ChatBody({
         kind: 'WEB_PAGE',
         title: cleanTitle,
         url,
-        sensitivity: 'PRIVATE',
+        sensitivity: 'PUBLIC',
         ...(activeSpace ? { spaceIds: [activeSpace.id] } : {}),
       },
       newIdempotencyKey(),

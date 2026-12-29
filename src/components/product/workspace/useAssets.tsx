@@ -47,7 +47,7 @@ function AddToLibraryOffer({ record, file, dismiss }: { record: AssetRecord; fil
   const add = async () => {
     setState('saving')
     try {
-      await libraryApi.createSource({ kind, assetId: record.id, title: titleFor(record, file), sensitivity: 'PRIVATE', ...(kind === 'AUDIO_TRANSCRIPT' ? { transcriptionConsent: true } : {}) }, key.current)
+      await libraryApi.createSource({ kind, assetId: record.id, title: titleFor(record, file), sensitivity: 'PUBLIC', ...(kind === 'AUDIO_TRANSCRIPT' ? { transcriptionConsent: true } : {}) }, key.current)
       void client.invalidateQueries({ queryKey: ['library'] })
       setState('done')
     } catch (cause) {
