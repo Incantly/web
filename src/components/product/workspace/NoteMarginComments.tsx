@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import type { ThreadData } from '@liveblocks/client'
+import type { ThreadData } from './commentsModel'
 import { AppIcon } from '../AppIcon'
 import { UserAvatar } from './UserAvatar'
 import { useComments } from '@/hooks/use-comments'

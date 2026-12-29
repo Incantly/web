@@ -21,22 +21,11 @@ const id = (value: string) => encodeURIComponent(value)
 /** Thin wrappers over the live-collaboration routes (frontend-live.md "Join flow" + "Users and mentions"). */
 export const liveApi = {
   /**
-   * Mints a short-lived room token for a note (`POST /v1/liveblocks/authorize`).
-   * Always re-read `roomId`: after a revocation rotation it changes and the old connection drops.
-   * The token is memory-only: return it to the Liveblocks SDK and never store or log it.
-   */
-  async authorize(noteId: string, signal?: AbortSignal) {
-    // Single attempt: a 429/5xx degrades to saved-sync with the recheck loop owning
-    // recovery via live-status. Retrying here would multiply the SDK's own retries
-    // into an authorize storm and ignore Retry-After/resetsAt.
-    return (await apiFetch<AuthorizeLiveblocksResultDto>('/v1/liveblocks/authorize', { method: 'POST', body: { noteId }, signal, maxAttempts: 1 })).data
-  },
-  /**
-   * Resolves Liveblocks user IDs to display profiles (`POST /v1/liveblocks/users`).
+   * Resolves collaborator user IDs to display profiles (`POST /v1/collab/users`).
    * Strangers are silently omitted, so the result can be shorter than the request.
    */
   async resolveUsers(userIds: string[], signal?: AbortSignal) {
-    return (await apiFetch<LiveblocksUserDto[]>('/v1/liveblocks/users', { method: 'POST', body: { userIds }, signal })).data
+    return (await apiFetch<LiveblocksUserDto[]>('/v1/collab/users', { method: 'POST', body: { userIds }, signal })).data
   },
   /** Decides whether to connect live or stay on saved sync. Call this before connecting. */
   async liveStatus(noteId: string, signal?: AbortSignal) {

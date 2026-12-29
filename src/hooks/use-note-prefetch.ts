@@ -3,7 +3,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type FocusEvent, type PointerEvent } from 'react'
 import { useCurrentUser } from '@/components/product/SessionGate'
-import { commitLiveAuthPrefetch, prefetchLiveAuth } from '@/components/product/workspace/liveblocksClient'
 import { createNoteIntent, preloadCandidates, shouldPreload, type ConnectionHint } from '@/components/product/workspace/noteOpenModel'
 import { collabModeOf, type CollabMode } from '@/lib/api/live'
 import { freshLiveStatus, prefetchNoteForOpen, readLiveStatusForIntent } from '@/lib/notes/noteOpenCache'
@@ -32,11 +31,10 @@ export function useNoteIntent(): (noteId: string) => NoteIntentProps {
   const intent = useMemo(() => createNoteIntent({
     prefetchNote: (noteId) => { void prefetchNoteForOpen(client, user.id, noteId).catch(() => undefined) },
     prefetchLive: async (noteId, signal) => {
-      const status = await readLiveStatusForIntent(client, user.id, noteId).catch(() => null)
-      if (!status || signal.aborted || status.mode !== 'live') return
-      await prefetchLiveAuth(noteId, signal)
+      await readLiveStatusForIntent(client, user.id, noteId).catch(() => null)
+      void signal
     },
-    commitLive: commitLiveAuthPrefetch,
+    commitLive: () => {},
   }), [client, user.id])
   useEffect(() => () => intent.cancelAll(), [intent])
   return useCallback((noteId: string): NoteIntentProps => ({

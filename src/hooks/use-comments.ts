@@ -2,7 +2,6 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import type { ThreadData } from '@liveblocks/client'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import {
@@ -18,6 +17,7 @@ import {
   myCommentAccess,
   type CommentRole,
   type RecordedMention,
+  type ThreadData,
 } from '@/components/product/workspace/commentsModel'
 import { collabApi, type PostgresCommentThread } from '@/lib/api/collab'
 import { commentsApi } from '@/lib/api/comments'
@@ -166,12 +166,11 @@ export function useCommentsState(): CommentsValue {
   const user = useCurrentUser()
   const { activeNoteId } = useNavigation()
   const { activeNote } = useNotes()
-  const { noteId: liveNoteId, room, roomNoteId } = useLiveCollab()
+  const { noteId: liveNoteId, cfProvider, roomNoteId } = useLiveCollab()
   const online = useOnlineStatus()
   const shared = activeNoteId != null && ((activeNote?.shared ?? false) || liveNoteId === activeNoteId)
   const noteId = shared && activeNoteId != null ? activeNoteId : null
-  // The room briefly belongs to the previous note on a switch; only the matching pair lists threads.
-  const liveRoom = room != null && roomNoteId === noteId ? room : null
+  const liveRoom = cfProvider != null && roomNoteId === noteId
 
   const [store, setStore] = useState<{ noteId: string; threads: ThreadData[]; loading: boolean; error: unknown } | null>(null)
   const [authors, setAuthors] = useState<ReadonlyMap<string, string>>(new Map())

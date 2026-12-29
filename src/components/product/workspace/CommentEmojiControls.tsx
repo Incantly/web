@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { EmojiPicker } from 'frimousse'
-import type { CommentData } from '@liveblocks/client'
+import type { CommentData } from './commentsModel'
 
 const QUICK_EMOJIS = ['👍', '❤️', '🔥', '🎉', '😂', '👀', '🚀', '👏'] as const
 

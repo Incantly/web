@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type Ref } from 'react'
-import type { CommentData, ThreadData } from '@liveblocks/client'
+import type { CommentData, ThreadData } from './commentsModel'
 import { AppIcon } from '../AppIcon'
 import { UserAvatar } from './UserAvatar'
 import { useLiveCollab } from '@/hooks/use-live-collab'
