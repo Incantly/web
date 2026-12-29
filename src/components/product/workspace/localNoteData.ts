@@ -3,7 +3,6 @@ import { clearNoteQueryCaches } from '@/lib/notes/noteOpenCache'
 import { NOTE_SYNC_DB_NAME } from '@/lib/notes/syncStore'
 import { noteIdFromRoomId } from './liveCollabModel'
 import { olderGenerationRoomIds } from './noteOpenModel'
-import { hasUnsyncedLiveChanges, logoutLiveblocks, whenSynchronized } from './liveblocksClient'
 import { closeNoteSyncStore, flushNoteWork, hasUnsentNoteWork } from './useNoteSession'
 
 /** The account whose live notes' offline copies are on this device (room databases carry no owner). */
@@ -136,15 +135,13 @@ export function prepareLiveOfflineData(userId: string): Promise<void> {
  */
 export async function unsavedNoteWorkBeforeSignOut(userId: string): Promise<boolean> {
   await bounded(flushNoteWork(userId))
-  await whenSynchronized(SIGN_OUT_DRAIN_MS)
-  return hasUnsyncedLiveChanges() || await hasUnsentNoteWork(userId).catch(() => false)
+  return await hasUnsentNoteWork(userId).catch(() => false)
 }
 
 /**
  * Sign-out: removes note bodies kept on this device — the `incantly-notes` queue and cache,
- * Liveblocks' offline Yjs copies (one IndexedDB database per room ID, `note:{id}:{gen}`), the
+ * offline Yjs copies (one IndexedDB database per room ID, `note:{id}:{gen}`), the
  * rooms' synced times, and the note queries held in memory by React Query.
- * Open live notes delete their own copy through the provider first. Best effort, bounded.
  */
 export async function clearLocalNoteData(): Promise<void> {
   // Every sign-out path (button, auth screen) drops the note bodies held in memory too.
@@ -152,7 +149,6 @@ export async function clearLocalNoteData(): Promise<void> {
   if (typeof indexedDB === 'undefined') return
   const work = (async () => {
     await clearOpenYjsBindings()
-    logoutLiveblocks()
     closeNoteSyncStore()
     const names = new Set<string>([NOTE_SYNC_DB_NAME, ...await roomDatabaseNames()])
     await Promise.all([...names].map(deleteDatabase))

@@ -2,7 +2,6 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Room, Status } from '@liveblocks/client'
 import * as Y from 'yjs'
 import { CloudflareYjsProvider } from '@/lib/collab/cloudflare-yjs-provider'
 import { notifyApiError } from '@/components/product/ApiErrorToaster'
@@ -11,21 +10,15 @@ import {
   LIVE_REJOIN_ATTEMPTS,
   LIVE_STATUS_RECHECK_MS,
   LIVE_VISIBLE_IDLE_MS,
-  ROOM_FULL_NOTICE,
   SAVED_SYNC_POLL_MS,
   authorizeDegradedNotice,
   canPollSavedSync,
   createSingleDisposer,
-  isLiveRateLimit,
   liveBackoffMs,
   livePausedNotice,
-  liveRateLimitDelayMs,
-  liveblocksUserId,
   liveReadOnlyNotice,
   mapCollaborators,
   mapMentionSuggestions,
-  parseRoomEvent,
-  restoredNotice,
   savedSyncBackoffMs,
   shouldClearLiveNoticeOnRecovery,
   shouldFastForwardSavedSync,
@@ -33,7 +26,6 @@ import {
   type LiveNoticeFamily,
   type MentionSuggestion,
 } from '@/components/product/workspace/liveCollabModel'
-import { liveblocksClient, pendingLiveAuthPrefetch, registerLiveAuth, takePrefetchedLiveAuth, unregisterLiveAuth, whenSynchronized } from '@/components/product/workspace/liveblocksClient'
 import { noteSyncStore, type NoteSession } from '@/components/product/workspace/useNoteSession'
 import { useCurrentUser } from '@/components/product/SessionGate'
 import { ApiError, isApiError } from '@/lib/api/errors'
@@ -60,9 +52,7 @@ export type LiveCollabVerdict = { noteId: string; mode: CollabMode | null }
 export type LiveCollabValue = {
   /** The open note, once live-status confirms it is shared. Null hides presence. */
   noteId: string | null
-  /** The entered room, or null when saved-sync-only, idle-left, or hidden. Threads and resolve run through it. */
-  room: Room | null
-  /** The note the entered room belongs to. Null with the room; always read the pair together. */
+  /** The note the entered room belongs to. */
   roomNoteId: string | null
   /** Active Cloudflare Durable Object Yjs provider for the open shared note. */
   cfProvider: CloudflareYjsProvider | null
@@ -96,18 +86,6 @@ export type LiveCollabValue = {
 
 export const LiveCollabContext = createFeatureContext<LiveCollabValue>('LiveCollab')
 
-function statusToConnection(status: Status): LiveConnectionState {
-  switch (status) {
-    case 'connected': return 'live'
-    case 'reconnecting': return 'reconnecting'
-    case 'disconnected': return 'reconnecting'
-    default: return 'connecting'
-  }
-}
-
-/** How long a note switch keeps the old room for unacknowledged live edits. */
-const LIVE_LEAVE_DRAIN_MS = 10_000
-
 function isGone(error: unknown): boolean {
   return error instanceof ApiError && (error.code === 'NOTE_ACCESS_DENIED' || error.code === 'NOTE_NOT_FOUND' || error.status === 404)
 }
@@ -129,7 +107,6 @@ export function useLiveCollabState(): LiveCollabValue {
   const { activeNoteId, navigate } = useNavigation()
   const { activeNote } = useNotes()
   const [noteId, setNoteId] = useState<string | null>(null)
-  const [room, setRoom] = useState<Room | null>(null)
   const [roomNoteId, setRoomNoteId] = useState<string | null>(null)
   const [cfProvider, setCfProvider] = useState<CloudflareYjsProvider | null>(null)
   const [cfDoc, setCfDoc] = useState<Y.Doc | null>(null)
@@ -163,7 +140,7 @@ export function useLiveCollabState(): LiveCollabValue {
   useEffect(() => {
     if (activeNoteId == null) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reset room state when no note is open
-      setNoteId(null); setRoom(null); setRoomNoteId(null); setCfProvider(null); setCfDoc(null); setCfSynced(false); setConnection('unavailable'); setCollaborators([]); setMode(null); setCollab(null); setNotice(null); setStatusRoom(null)
+      setNoteId(null); setRoomNoteId(null); setCfProvider(null); setCfDoc(null); setCfSynced(false); setConnection('unavailable'); setCollaborators([]); setMode(null); setCollab(null); setNotice(null); setStatusRoom(null)
       return
     }
     const note = activeNoteId
@@ -214,9 +191,8 @@ export function useLiveCollabState(): LiveCollabValue {
     const leave = () => {
       leaveRoom?.()
       leaveRoom = null
-      if (roomId) unregisterLiveAuth(roomId)
       roomId = null
-      if (!disposed) { setRoom(null); setRoomNoteId(null); setCfProvider(null); setCfDoc(null); setCfSynced(false); setCollaborators([]) }
+      if (!disposed) { setRoomNoteId(null); setCfProvider(null); setCfDoc(null); setCfSynced(false); setCollaborators([]) }
     }
 
     /** Visible-tab idle: leave after 10 quiet minutes; the next interaction rejoins. */
@@ -259,90 +235,6 @@ export function useLiveCollabState(): LiveCollabValue {
       recheckSlot.replace(() => { clearInterval(interval); window.removeEventListener('focus', onFocus) })
     }
 
-    const enter = (at: number, nextRoomId: string) => {
-      if (!isCurrent(at)) return
-      leave()
-      idleLeft = false
-      roomId = nextRoomId
-      trackRoomId(nextRoomId)
-      const entered = liveblocksClient().enterRoom(nextRoomId, { initialPresence: { selection: null } })
-      leaveRoom = entered.leave
-      const room = entered.room
-      setRoom(room)
-      setRoomNoteId(note)
-      setConnection(statusToConnection(room.getStatus()))
-      setCollaborators(mapCollaborators(room.getOthers().map((other) => ({ id: other.id ?? other.connectionId, name: other.info?.name ?? null }))))
-      room.subscribe('status', (status) => {
-        if (!isCurrent(at)) return
-        // Only a real connection resets the consecutive-failure count: resetting on
-        // authorize success lets authorize-200 → enter-rejected loop past the cap.
-        if (status === 'connected') rejoinCount = 0
-        setConnection(statusToConnection(status))
-      })
-      room.subscribe('others', (others) => {
-        if (!isCurrent(at)) return
-        // Someone watching others type stays live: remote activity resets the idle clock.
-        armIdle(at)
-        setCollaborators(mapCollaborators(others.map((other) => ({ id: other.id ?? other.connectionId, name: other.info?.name ?? null }))))
-      })
-      room.subscribe('error', (error) => {
-        if (!isCurrent(at)) return
-        const code = error.context.type === 'ROOM_CONNECTION_ERROR' ? error.context.code : -1
-        if (code === 4005) {
-          // The note is full: saved sync, no pre-counting, one notice.
-          leave()
-          setConnection('unavailable')
-          sayOnce(ROOM_FULL_NOTICE, 'full')
-        } else if (code === 4006 || code === 4001 || code === 4100) {
-          // Rotation (re-read the room ID), kick, or refused connection: re-authorize and rejoin.
-          void rejoin(at, code === 4001)
-        } else {
-          // Unknown room failure: degrade to saved-sync with a notice instead of
-          // stranding the UI on 'connecting' forever. The recheck loop rejoins if live reopens.
-          leave()
-          setConnection('unavailable')
-          sayOnce(authorizeDegradedNotice(null), 'paused')
-          armRecheck(at)
-        }
-      })
-      room.subscribe('event', ({ event }) => {
-        if (!isCurrent(at)) return
-        const parsed = parseRoomEvent(event)
-        if (!parsed || parsed.noteId !== note) return
-        if (parsed.type === 'ACCESS_CHANGED') {
-          void rejoin(at, true)
-        } else if (parsed.type === 'CONTENT_CHANGED') {
-          // A checkpoint landed: re-read it now instead of waiting out the poll interval.
-          notifyNoteChanged(parsed.noteId)
-        } else {
-          // RESTORED: live notes already hold the restored content in the room, so this only
-          // shows a notice (legacy pollers re-read the head as for any change). The notice
-          // waits for a confirming checkpoint read: anyone in the room can broadcast, so an
-          // unverified claim never names a user.
-          notifyNoteChanged(parsed.noteId)
-          void (async () => {
-            try {
-              const head = await notesApi.checkpoint(note, controller.signal)
-              if (!isCurrent(at)) return
-              // Only a restore-kind head carrying the broadcast's revision ID confirms it; a
-              // forged claim (or a head that already moved past the restore) stays silent.
-              if (head.revision.kind !== 'restore' || head.revision.id !== parsed.revisionId) return
-              // Only IDs and times cross the room: resolve the actor for the "who restored" copy.
-              const users = await liveApi.resolveUsers([liveblocksUserId(parsed.actorUserId)]).catch(() => [])
-              if (!isCurrent(at)) return
-              noticeFamily = 'restored'
-              setNotice(restoredNotice(users[0]?.name ?? null, head.revision.createdAt))
-            } catch {
-              // Unconfirmed claims stay silent; the poller still fast-forwards real restores.
-            }
-          })()
-        }
-      })
-      armIdle(at)
-    }
-
-    /** The first join of an open may use the token a hover or focus already minted (one use). */
-    let firstJoin = true
     /** The room ID this open's own live-status read reported. */
     let liveStatusRoomId: string | null = null
     /** Access lost: no room ID stays known, and the room's offline data on this device goes. */
@@ -533,20 +425,15 @@ export function useLiveCollabState(): LiveCollabValue {
       disposers.forEach((dispose) => dispose())
       activityEvents.forEach((name) => window.removeEventListener(name, onActivity))
       document.removeEventListener('visibilitychange', onVisible)
-      // Switching notes with live edits still unacknowledged: keep the room (and so its
-      // provider) until they reach the server, bounded, then leave.
-      const leaving = leaveRoom
-      leaveRoom = null
       leave()
-      if (leaving) void whenSynchronized(LIVE_LEAVE_DRAIN_MS).then(leaving)
     }
     // The join pipeline intentionally restarts only on note-switch, shared-flag change, or manual retry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNoteId, listShared, attempt])
 
   return useMemo<LiveCollabValue>(() => ({
-    noteId, room, roomNoteId, cfProvider, cfDoc, cfSynced, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry,
-  }), [noteId, room, roomNoteId, cfProvider, cfDoc, cfSynced, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry])
+    noteId, roomNoteId, cfProvider, cfDoc, cfSynced, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry,
+  }), [noteId, roomNoteId, cfProvider, cfDoc, cfSynced, connection, collaborators, mode, collab, statusRoom, notice, dismissNotice, retry])
 }
 
 /** Live collaboration for the open note: room state, collaborators, and the saved-sync poller. Must be used inside `WorkspaceProviders`. */

@@ -2,6 +2,44 @@ import type { CommentInline } from '../../../lib/api/comments'
 import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import type { CollaboratorsDto, GrantRole } from '../../../lib/api/sharing'
 
+/** Structured comment body types (formerly from `@liveblocks/client`). */
+export type CommentBodyText = { text: string; bold?: boolean; italic?: boolean; strikethrough?: boolean; code?: boolean }
+export type CommentBodyMention = { type: 'mention'; id: string }
+export type CommentBodyLink = { type: 'link'; url: string; text?: string }
+export type CommentBodyInlineElement = CommentBodyText | CommentBodyMention | CommentBodyLink
+export type CommentBodyParagraph = { type: 'paragraph'; children: CommentBodyInlineElement[] }
+export type CommentBody = { version: 1; content: CommentBodyParagraph[] }
+
+export type CommentReaction = {
+  emoji: string
+  createdAt: Date
+  users: Array<{ id: string }>
+}
+
+export type CommentData = {
+  type: 'comment'
+  id: string
+  threadId: string
+  roomId: string
+  userId: string
+  createdAt: Date
+  editedAt?: Date
+  deletedAt?: Date
+  body?: CommentBody
+  reactions: CommentReaction[]
+}
+
+export type ThreadData = {
+  type: 'thread'
+  id: string
+  roomId: string
+  createdAt: Date
+  updatedAt: Date
+  resolved: boolean
+  metadata: Record<string, string | number | boolean | undefined>
+  comments: CommentData[]
+}
+
 /** Server comment limits the composer enforces before posting (the backend re-checks). */
 export const COMMENT_BODY_MAX_CHARS = 4000
 export const COMMENT_MAX_MENTIONS = 20

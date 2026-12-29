@@ -14,7 +14,6 @@ import { IndexedDbNoteSyncStore, getClientId, getTabSessionId, hasPendingWork, s
 import type { CarryOverEdit } from '../../../lib/document-editor/yjsBinding'
 import { notifyApiError } from '../ApiErrorToaster'
 import { setLeaveGuard } from './leaveGuard'
-import { liveblocksClient } from './liveblocksClient'
 import { chooseInstantSource, type InstantSource } from './noteOpenModel'
 
 let sharedStore: IndexedDbNoteSyncStore | null = null
@@ -347,15 +346,8 @@ export function useNoteSession(userId: string, noteId: string, options: {
   )
   const flush = useCallback(async (): Promise<SyncState | null> => {
     if (live) {
-      // The room is the write path: when Liveblocks is active, wait (bounded) for it to
-      // acknowledge local updates; on Cloudflare Collab, Yjs updates stream over the room
-      // WebSocket directly so we go straight to checkpointing the room (`POST …/checkpoints`).
-      const client = liveblocksClient()
-      if (client.getSyncStatus() === 'synchronizing') {
-        const deadline = Date.now() + LIVE_FLUSH_WAIT_MS
-        while (client.getSyncStatus() === 'synchronizing' && Date.now() < deadline) await sleep(100)
-        if (client.getSyncStatus() === 'synchronizing') return { status: 'saving', pending: 1, revisionNumber: lastRevision.current }
-      }
+      // On Cloudflare Collab, Yjs updates stream over the room WebSocket directly,
+      // so we go straight to checkpointing the room (`POST …/checkpoints`).
       try {
         if (canEditRef.current) {
           try {

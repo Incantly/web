@@ -49,7 +49,6 @@ import { LIVE_SAVE_COPY, noteWriteMode, type NoteWriteMode } from './liveCollabM
 import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
 import { useNotifications } from '@/hooks/use-notifications'
-import { useSelectionPresence } from '@/hooks/use-selection-presence'
 import { useNoteSuggestions } from '@/hooks/use-note-suggestions'
 import { useHeaderFooter } from '@/hooks/use-header-footer'
 import { usePageSetup } from '@/hooks/use-page-setup'
@@ -337,7 +336,7 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   const flashcards = useMakeFlashcards()
   const { noteSpace: space } = useSpaces()
   const { openShareDialog } = useSharing()
-  const { noteId: liveNoteId, room } = useLiveCollab()
+  const { noteId: liveNoteId } = useLiveCollab()
   const { noteMuted, toggleNoteMute, muting, prefsLoading } = useNotifications()
   // Shared when the list says so, or live-status confirmed it (the list can lag a fresh share).
   const shared = (activeNote?.shared ?? false) || liveNoteId === noteId
@@ -368,8 +367,6 @@ export function NoteScreen({ noteId, session, pending = false }: { noteId: strin
   const [editor, setEditor] = useState<Editor | null>(null)
   const review = useNoteSuggestions(noteId, session, editor)
   const selectionToChat = useAddSelectionToChat(noteId, session)
-  // Remote carets and selections render once both the editor and the room exist.
-  useSelectionPresence(editor, room)
   const [missingBlock, setMissingBlock] = useState(false)
   // Jump to a cited passage once the editor (re)loads; the nonce repeats a jump to the same block.
   useEffect(() => {
