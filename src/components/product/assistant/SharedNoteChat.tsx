@@ -28,13 +28,14 @@ import {
   mentionMenu,
   mentionRequest,
   resolveMode,
+  segmentAnswer,
   type ScopeKind,
   type WebMention,
 } from './aiModel'
 import { deriveThreadTitle, type ChatThreadMeta } from './chatThreads'
 import { PromptInput, type PromptAction } from './PromptInput'
 import { AttachmentStack } from './AttachmentStack'
-import { ScopeMenu, WebOffToggle, scopeChoices } from './AssistantPanel'
+import { AnswerText, ScopeMenu, WebOffToggle, scopeChoices } from './AssistantPanel'
 import { StudyMentionPopup, type StudyMentionKind } from './StudyMentionPopup'
 import { formatBlockAttachmentsPrompt, parseBlockAttachmentsPrompt } from './blockAttachmentPreview'
 import { StreamingResponse } from './StreamingResponse'
@@ -755,6 +756,7 @@ export function SharedNoteChat({
   }
 
   const activeTypers = Object.values(typingPeers)
+  const visibleQueue = queue.filter((item) => item.sender?.id !== user.id)
   const splitStatus = access.splitStatus ?? (access.aiChatHostSharePct > 0 ? 'ACCEPTED' : 'NONE')
   const proposedPct = access.proposedHostSharePct ?? access.aiChatHostSharePct
   const sharedTooltip = access.isOwner
@@ -1064,9 +1066,11 @@ export function SharedNoteChat({
                         copyText={answer}
                         sourceIdPrefix={`shared-${turn.jobId}`}
                       >
-                        <div className="whitespace-pre-wrap text-[0.9375rem] leading-7 text-foreground">
-                          {answer || 'Done.'}
-                        </div>
+                        <AnswerText
+                          segments={segmentAnswer(answer || 'Done.', new Set()).segments}
+                          idPrefix={`shared-${turn.jobId}`}
+                          onCite={() => {}}
+                        />
                       </StreamingResponse>
                     )}
                   </div>
@@ -1129,8 +1133,8 @@ export function SharedNoteChat({
                 }}
               />
             ) : null}
-            {/* Single expanding rounded-top pill: only shown when a study tool is active (e.g. @flashcards / @quiz) or collaborators are queued/typing */}
-            {studyTool !== null || queue.length > 0 || activeTypers.length > 0 ? (
+            {/* Single expanding rounded-top pill: only shown when a study tool is active (e.g. @flashcards / @quiz) or other collaborators are queued/typing */}
+            {studyTool !== null || visibleQueue.length > 0 || activeTypers.length > 0 ? (
               <div className="relative z-10 -mb-px flex items-end pl-4 pr-2">
                 <div
                   role="group"
@@ -1150,17 +1154,17 @@ export function SharedNoteChat({
                     </button>
                   ) : null}
 
-                  {studyTool && (queue.length > 0 || activeTypers.length > 0) ? (
+                  {studyTool && (visibleQueue.length > 0 || activeTypers.length > 0) ? (
                     <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-default" />
                   ) : null}
 
-                  {queue.length > 0 || activeTypers.length > 0 ? (
+                  {visibleQueue.length > 0 || activeTypers.length > 0 ? (
                     <div
                       data-shared-chat-typing="true"
                       aria-live="polite"
                       className="flex items-center gap-2 pr-0.5"
                     >
-                      {queue.map((item, idx) => (
+                      {visibleQueue.map((item, idx) => (
                         <QueuedItemAvatar
                           key={item.id}
                           item={item}
@@ -1176,7 +1180,7 @@ export function SharedNoteChat({
                         />
                       ))}
                       {activeTypers
-                        .filter((p) => !queue.some((q) => q.sender?.id === p.userId))
+                        .filter((p) => !visibleQueue.some((q) => q.sender?.id === p.userId))
                         .map((peer) => (
                           <TypingPeerAvatar key={peer.userId} peer={peer} />
                         ))}
