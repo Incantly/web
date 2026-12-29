@@ -47,13 +47,6 @@ export interface UpdateDocumentFigureInput {
   caption?: string | null
 }
 
-export interface DrawDocumentFigureInput {
-  prompt: string
-  mode?: string
-  before?: string
-  after?: string
-}
-
 /**
  * What the editor needs from a Solutus figure backend: create, load, and update
  * figure payloads (`mode`, `script`, `height`). Canonical documents store only the
@@ -64,7 +57,6 @@ export interface DocumentFigureHost {
   load(figureId: string, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   update(figureId: string, patch: UpdateDocumentFigureInput, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   remove?(figureId: string, options?: { signal?: AbortSignal }): Promise<void>
-  draw?(figureId: string, input: DrawDocumentFigureInput, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   describeError?(error: unknown): string
 }
 

@@ -242,7 +242,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
             />
           )}
           <FigureGenerationOverlay
-            visible={fig.drawing || fig.aiBusy}
+            visible={fig.aiBusy}
             label={fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
           />
         </div>
@@ -315,27 +315,6 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           onMouseDown={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          {fig.canAskAi && !fig.isControlsOnly ? (
-            <form className="incantly-figure-view__ai" onSubmit={fig.submitAskAi}>
-              <input
-                type="text"
-                value={fig.aiPrompt}
-                onChange={(event) => fig.setAiPrompt(event.target.value)}
-                disabled={fig.drawing}
-                aria-label="Ask AI to edit this figure"
-                placeholder="Ask AI to change this figure…"
-                className="incantly-figure-view__ai-input"
-              />
-              <button
-                type="submit"
-                disabled={fig.drawing || !fig.aiPrompt.trim()}
-                className="gloss-btn gloss-btn--fill incantly-figure-view__btn incantly-figure-view__btn--primary"
-              >
-                {fig.drawing ? 'Drawing…' : 'Apply'}
-              </button>
-            </form>
-          ) : null}
-
           {!fig.isControlsOnly && fig.rawMode !== 'graphing3d' ? (
             <div className="incantly-figure-view__axes-row" role="group" aria-label="Axis number types and labels">
               {([

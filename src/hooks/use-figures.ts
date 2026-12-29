@@ -10,7 +10,6 @@ import type {
   CreateDocumentFigureInput,
   DocumentFigureHost,
   DocumentFigureRecord,
-  DrawDocumentFigureInput,
   UpdateDocumentFigureInput,
 } from '@/lib/document-editor/figureHost'
 
@@ -22,7 +21,6 @@ export type FiguresValue = {
   createFigure: (input: CreateDocumentFigureInput, signal?: AbortSignal) => Promise<DocumentFigureRecord>
   loadFigure: (figureId: string, signal?: AbortSignal) => Promise<DocumentFigureRecord>
   updateFigure: (figureId: string, patch: UpdateDocumentFigureInput, signal?: AbortSignal) => Promise<DocumentFigureRecord>
-  drawFigure: (figureId: string, input: DrawDocumentFigureInput, signal?: AbortSignal) => Promise<DocumentFigureRecord>
 }
 
 export const FiguresContext = createFeatureContext<FiguresValue>('Figures')
@@ -68,16 +66,6 @@ export function useFiguresState(): FiguresValue {
       return record
     }
 
-    const drawFigure = async (
-      figureId: string,
-      input: DrawDocumentFigureInput,
-      signal?: AbortSignal,
-    ): Promise<DocumentFigureRecord> => {
-      const record = await figuresApi.draw(figureId, input, signal)
-      client.setQueryData<FigureDto>(figureQueryKey(record.id), record)
-      return record
-    }
-
   const host: DocumentFigureHost = {
       create: (input, options) => createFigure(input, options?.signal),
       load: (figureId) => loadFigure(figureId),
@@ -86,11 +74,10 @@ export function useFiguresState(): FiguresValue {
         await figuresApi.remove(figureId, options?.signal)
         client.removeQueries({ queryKey: figureQueryKey(figureId) })
       },
-      draw: (figureId, input, options) => drawFigure(figureId, input, options?.signal),
       describeError: (error) => apiErrorMessage(error),
     }
 
-    return { host, createFigure, loadFigure, updateFigure, drawFigure }
+    return { host, createFigure, loadFigure, updateFigure }
   }, [client, activeNoteId])
 }
 

@@ -347,13 +347,15 @@ export function useNoteSession(userId: string, noteId: string, options: {
   )
   const flush = useCallback(async (): Promise<SyncState | null> => {
     if (live) {
-      // The room is the write path: wait (bounded) for Liveblocks to acknowledge local updates,
-      // then checkpoint the room now (`POST …/checkpoints`), so selection-based requests name a
-      // revision that holds the text on screen. Viewers cannot checkpoint: they get the head.
+      // The room is the write path: when Liveblocks is active, wait (bounded) for it to
+      // acknowledge local updates; on Cloudflare Collab, Yjs updates stream over the room
+      // WebSocket directly so we go straight to checkpointing the room (`POST …/checkpoints`).
       const client = liveblocksClient()
-      const deadline = Date.now() + LIVE_FLUSH_WAIT_MS
-      while (client.getSyncStatus() !== 'synchronized' && Date.now() < deadline) await sleep(100)
-      if (client.getSyncStatus() !== 'synchronized') return { status: 'saving', pending: 1, revisionNumber: lastRevision.current }
+      if (client.getSyncStatus() === 'synchronizing') {
+        const deadline = Date.now() + LIVE_FLUSH_WAIT_MS
+        while (client.getSyncStatus() === 'synchronizing' && Date.now() < deadline) await sleep(100)
+        if (client.getSyncStatus() === 'synchronizing') return { status: 'saving', pending: 1, revisionNumber: lastRevision.current }
+      }
       try {
         if (canEditRef.current) {
           try {

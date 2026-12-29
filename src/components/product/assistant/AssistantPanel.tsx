@@ -13,6 +13,7 @@ import { useLibrary } from '@/hooks/use-library'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
 import { useNoteProposalsQuery } from '@/hooks/use-note-suggestions'
+import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { AppIcon, type IconName } from '../AppIcon'
 import { MermaidDiagram } from '../MermaidDiagram'
@@ -43,6 +44,7 @@ type Lookup = {
   sources: SourceRecord[]
   target: EvidenceTarget
   space?: SpaceRecord
+  canEditNote?: (noteId: string) => boolean
   onSaveWebSource?: (url: string, title: string) => Promise<void>
 }
 
@@ -626,6 +628,7 @@ function ChatBody({
   const limited = allowance.data ? allowance.data.remainingUsd <= 0 : false
   const limitReset = allowance.data ? resetTime(allowance.data.resetsAt) : null
   const client = useQueryClient()
+  const { shared: sharedNotes } = useSharedNotes()
   const activeSpace = context.space?.status === 'ACTIVE' ? context.space : undefined
   const onSaveWebSource = async (url: string, title: string) => {
     const cleanTitle = title.trim().slice(0, 180) || url.slice(0, 120)
@@ -643,7 +646,17 @@ function ChatBody({
     void client.invalidateQueries({ queryKey: ['sources'] })
     void client.invalidateQueries({ queryKey: ['spaces'] })
   }
-  const lookup: Lookup = { notes, sources, target, space: activeSpace, onSaveWebSource }
+  const lookup: Lookup = {
+    notes,
+    sources,
+    target,
+    space: activeSpace,
+    canEditNote: (targetNoteId) => {
+      const grant = sharedNotes.find((item) => item.note.id === targetNoteId)
+      return grant ? grant.role !== 'VIEWER' : true
+    },
+    onSaveWebSource,
+  }
 
   const tooShort = draft.trim().length > 0 && draft.trim().length < MIN_PROMPT
   const hint = limited ? `You’ve used today’s AI allowance${limitReset ? `. It resets at ${limitReset}` : ''}.`
@@ -1275,7 +1288,9 @@ function ClarifyCard({ turn, onAnswer }: { turn: AssistantTurn; onAnswer: (optio
 
 /** "2 suggested changes in the note", with a way to jump to the first one still open. */
 function SuggestionsLink({ noteId, proposalIds, lookup }: { noteId: string; proposalIds: string[]; lookup: Lookup }) {
-  const proposals = useNoteProposalsQuery(noteId)
+  const canEdit = lookup.canEditNote ? lookup.canEditNote(noteId) : true
+  const proposals = useNoteProposalsQuery(noteId, canEdit)
+  if (!canEdit) return null
   const open = (proposals.data ?? []).filter((proposal) => proposalIds.includes(proposal.id)).flatMap((proposal) => proposal.changes.filter((change) => change.state === null))
   const first = open.map(suggestionBlockId).find(Boolean)
   return <div className="flex items-center gap-3 rounded-xl border border-default bg-surface p-2 pl-3">
@@ -1337,7 +1352,8 @@ function GroundedReply({ turn, result, lookup, onRetry, onRevealed }: { turn: As
   const plain = segments.map((segment) => (segment.kind === 'text' ? segment.text : '')).join('').trim()
   const noteId = turn.request.scope.scope.noteId ?? null
   const alreadyProposed = isNoteAssist(turn.job) && turn.job.result.proposalIds.length > 0
-  const canAddToNote = Boolean(noteId) && !alreadyProposed && plain.length > 0
+  const canEditTarget = noteId ? (lookup.canEditNote ? lookup.canEditNote(noteId) : true) : false
+  const canAddToNote = Boolean(noteId) && canEditTarget && !alreadyProposed && plain.length > 0
   return <div className="space-y-2">
     {result.sufficiency === 'PARTIAL' ? <p className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-xs text-muted"><AppIcon name="alert" className="size-3.5" />Only partly covered by your material</p> : null}
     {webSearchBusy(turn.steps) ? <Notice>{WEB_BUSY_MESSAGE}</Notice> : null}

@@ -44,7 +44,7 @@ const EMPTY: NoteProposal[] = []
 export function useNoteSuggestions(noteId: string, session: NoteSession, editor: Editor | null) {
   const user = useCurrentUser()
   const client = useQueryClient()
-  const query = useNoteProposalsQuery(noteId, session.phase === 'ready')
+  const query = useNoteProposalsQuery(noteId, session.phase === 'ready' && session.canEdit)
   const proposals = query.data ?? EMPTY
   // Suggested blocks are untrusted JSON: only what passes the note's own load gate is previewed;
   // the rest falls back to plain text. The server validates again when a change is accepted.
@@ -98,7 +98,16 @@ export function useNoteSuggestions(noteId: string, session: NoteSession, editor:
         messages.push(outcome)
       }
       // Load the revision the server wrote; never reapply the change here.
-      if (accepted.length) await session.applyServerHead()
+      // On live shared notes, the server already wrote directly into the live room
+      // (which broadcasts the Yjs update to the open editor), so refresh the cached
+      // checkpoint in the background without letting a stale/offline read fail the accept.
+      if (accepted.length) {
+        if (session.live) {
+          void session.applyServerHead().catch(() => {})
+        } else {
+          await session.applyServerHead()
+        }
+      }
       setUndoable((stack) => [...stack, ...accepted])
       setNotice({ tone: messages.some((message) => message.tone === 'warning') ? 'warning' : 'done', text: messages.map((message) => message.text).join(' ') })
     } catch (error) {
