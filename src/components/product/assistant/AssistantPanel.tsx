@@ -1141,7 +1141,7 @@ const headingClass = { 1: 'font-display text-lg leading-snug', 2: 'font-display 
 const tableAlignClass = { left: 'text-left', center: 'text-center', right: 'text-right' } as const
 
 /** Renders an answer's Markdown as React elements (never HTML): model text stays untrusted text. */
-function AnswerText({ segments, idPrefix, onCite, streaming = false }: { segments: AnswerSegment[]; idPrefix: string; onCite: (ref: string) => void; streaming?: boolean }) {
+export function AnswerText({ segments, idPrefix, onCite, streaming = false }: { segments: AnswerSegment[]; idPrefix: string; onCite: (ref: string) => void; streaming?: boolean }) {
   const blocks = useMemo(() => answerBlocks(segments), [segments])
   return <div className="space-y-3">{blocks.map((block, index) => {
     if (block.kind === 'heading') { const Heading = block.level === 1 ? 'h4' : 'h5'; return <Heading key={index} className={`text-foreground ${headingClass[block.level]} ${index ? 'pt-1' : ''}`}><Inline nodes={block.content} idPrefix={idPrefix} onCite={onCite} /></Heading> }
