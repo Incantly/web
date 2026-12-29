@@ -14,6 +14,7 @@ import { useNavigation } from '@/hooks/use-navigation'
 import { useNotes } from '@/hooks/use-notes'
 import { useNoteProposalsQuery } from '@/hooks/use-note-suggestions'
 import { useSharedNotes } from '@/hooks/use-shared-notes'
+import { formatPastedFilesNote, usePastedTextAttachments } from '@/hooks/use-pasted-text-attachments'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { AppIcon, type IconName } from '../AppIcon'
 import { MermaidDiagram } from '../MermaidDiagram'
@@ -28,6 +29,7 @@ import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotS
 import { Citation, Citations, citationTargetId, type CitationItem } from './Citations'
 import { PromptInput, type PromptAction } from './PromptInput'
 import { AttachmentStack } from './AttachmentStack'
+import { PastedTextChips } from './PastedTextChips'
 import { formatBlockAttachmentsPrompt, parseBlockAttachmentsPrompt } from './blockAttachmentPreview'
 import { StreamingResponse } from './StreamingResponse'
 import { SharedNoteChat } from './SharedNoteChat'
@@ -630,6 +632,14 @@ function ChatBody({
   const client = useQueryClient()
   const { shared: sharedNotes } = useSharedNotes()
   const activeSpace = context.space?.status === 'ACTIVE' ? context.space : undefined
+  const {
+    pastedFiles,
+    attachPastedText,
+    removePastedFile,
+    clearPastedFiles,
+    hasAttaching: hasAttachingPaste,
+    hasReady: hasReadyPaste,
+  } = usePastedTextAttachments({ noteId: context.note?.id ?? null, spaceId: activeSpace?.id ?? null })
   const onSaveWebSource = async (url: string, title: string) => {
     const cleanTitle = title.trim().slice(0, 180) || url.slice(0, 120)
     await libraryApi.createSource(
@@ -669,8 +679,12 @@ function ChatBody({
    * overridden for this submission by the @-menu's pick (or the web-off toggle); a welcome
    * suggestion sends its own plain command instead.
    */
-  function send(text: string, command?: AiCommand) {
-    if (!scope || limited) return
+  function send(rawText: string, command?: AiCommand) {
+    if (!scope || limited || hasAttachingPaste) return
+    const pastedNote = formatPastedFilesNote(pastedFiles)
+    const baseText = rawText.trim() || (pastedNote ? 'Summarize and explain the attached text file.' : '')
+    const text = pastedNote ? `${pastedNote}\n\n${baseText}` : baseText
+    if (pastedFiles.length > 0) clearPastedFiles()
     if (activeTool && !command) {
       const promptText = studyToolText(activeTool, text)
       onMessageSent(threadId, promptText)
@@ -680,7 +694,7 @@ function ChatBody({
       return
     }
     const at = mentionRequest(webPick)
-    onMessageSent(threadId, text)
+    onMessageSent(threadId, baseText)
     // Attached figures/diagrams and/or selected text ranges all target the note assistant.
     if ((selections.length > 0 || blockAttachments.length > 0) && scope.kind === 'NOTE') {
       const mergedSelection = mergeChatSelections(selections)
@@ -772,10 +786,11 @@ function ChatBody({
         </div>
       ) : null}
       <PromptInput id={promptId} value={draft} onValueChange={setDraft} onSubmit={(text) => send(text)} maxLength={MAX_PROMPT}
-        allowEmpty={Boolean(activeTool)}
-        canSubmit={Boolean(scope) && !limited && canSendWithChip(activeTool, draft, MIN_PROMPT)}
+        onLongPaste={(text) => void attachPastedText(text)}
+        allowEmpty={Boolean(activeTool) || hasReadyPaste}
+        canSubmit={Boolean(scope) && !limited && !hasAttachingPaste && (hasReadyPaste || canSendWithChip(activeTool, draft, MIN_PROMPT))}
         loading={Boolean(chat.active)} onStop={chat.active ? () => chat.stop(chat.active!) : undefined}
-        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : blockAttachments.length > 1 ? `Ask about these ${blockAttachments.length} visuals, or ask for changes…` : blockAttachments.length === 1 ? (blockAttachments[0].kind === 'figure' ? `Ask about "${blockAttachments[0].title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selections.length > 1 ? `Ask about these ${selections.length} passages, or ask for changes…` : selections.length === 1 ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
+        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : pastedFiles.length > 0 ? 'Ask about the attached text file, or press Enter…' : blockAttachments.length > 1 ? `Ask about these ${blockAttachments.length} visuals, or ask for changes…` : blockAttachments.length === 1 ? (blockAttachments[0].kind === 'figure' ? `Ask about "${blockAttachments[0].title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selections.length > 1 ? `Ask about these ${selections.length} passages, or ask for changes…` : selections.length === 1 ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
         actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => {
           if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
           if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
@@ -783,7 +798,8 @@ function ChatBody({
           setWebPick(value as WebMention)
         }}
         hint={draft || limited || !scope ? hint : undefined}
-        header={chip || webChip || selections.length > 0 || blockAttachments.length > 0 ? <div className="flex flex-col items-start gap-1.5 px-1">
+        header={chip || webChip || selections.length > 0 || blockAttachments.length > 0 || pastedFiles.length > 0 ? <div className="flex flex-col items-start gap-1.5 px-1">
+          <PastedTextChips files={pastedFiles} onRemove={removePastedFile} />
           <AttachmentStack
             blockAttachments={blockAttachments}
             selections={selections}

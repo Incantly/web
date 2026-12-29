@@ -15,6 +15,7 @@ import {
   type NoteChatTurn,
 } from '@/lib/api/noteChat'
 import { mergeChatSelections, useAssistant, type ChatSelection } from '@/hooks/use-assistant'
+import { formatPastedFilesNote, usePastedTextAttachments } from '@/hooks/use-pasted-text-attachments'
 import { useCurrentUser } from '../SessionGate'
 import { AppIcon } from '../AppIcon'
 import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
@@ -35,6 +36,7 @@ import {
 import { deriveThreadTitle, type ChatThreadMeta } from './chatThreads'
 import { PromptInput, type PromptAction } from './PromptInput'
 import { AttachmentStack } from './AttachmentStack'
+import { PastedTextChips } from './PastedTextChips'
 import { AnswerText, ScopeMenu, WebOffToggle, scopeChoices } from './AssistantPanel'
 import { StudyMentionPopup, type StudyMentionKind } from './StudyMentionPopup'
 import { formatBlockAttachmentsPrompt, parseBlockAttachmentsPrompt } from './blockAttachmentPreview'
@@ -692,21 +694,23 @@ export function SharedNoteChat({
   }, [noteId, executePromptInThread])
 
   async function handleSend(rawText: string) {
-    if (!access.canEdit) return
+    if (!access.canEdit || hasAttachingPaste) return
     const activeTool = studyTool
+    const pastedNote = formatPastedFilesNote(pastedFiles)
     const text = activeTool ? studyToolText(activeTool, rawText) : rawText
-    const trimmed = text.trim()
-    if (!activeTool && trimmed.length < MIN_PROMPT) return
+    const trimmed = text.trim() || (pastedNote ? 'Summarize and explain the attached text file.' : '')
+    if (!activeTool && !pastedNote && trimmed.length < MIN_PROMPT) return
 
     setError(null)
     emitTyping(false)
     setDraft('')
     setStudyTool(null)
+    if (pastedFiles.length > 0) clearPastedFiles()
 
     const noteBlocks = blockAttachments.filter((b) => b.noteId === noteId)
-    let finalPrompt = trimmed
+    let finalPrompt = pastedNote ? `${pastedNote}\n\n${trimmed}` : trimmed
     if (noteBlocks.length > 0) {
-      finalPrompt = formatBlockAttachmentsPrompt(noteBlocks, trimmed)
+      finalPrompt = formatBlockAttachmentsPrompt(noteBlocks, finalPrompt)
       clearBlockAttachment()
     }
     const noteSelections = selections.filter((s) => s.noteId === noteId)
@@ -757,6 +761,14 @@ export function SharedNoteChat({
 
   const activeTypers = Object.values(typingPeers)
   const visibleQueue = queue.filter((item) => item.sender?.id !== user.id)
+  const {
+    pastedFiles,
+    attachPastedText,
+    removePastedFile,
+    clearPastedFiles,
+    hasAttaching: hasAttachingPaste,
+    hasReady: hasReadyPaste,
+  } = usePastedTextAttachments({ noteId, spaceId: space?.id ?? null })
   const splitStatus = access.splitStatus ?? (access.aiChatHostSharePct > 0 ? 'ACCEPTED' : 'NONE')
   const proposedPct = access.proposedHostSharePct ?? access.aiChatHostSharePct
   const sharedTooltip = access.isOwner
@@ -1202,10 +1214,11 @@ export function SharedNoteChat({
                   id={promptId}
                   value={draft}
                   onValueChange={handleDraftChange}
+                  onLongPaste={(text) => void attachPastedText(text)}
                   onSubmit={(text) => void handleSend(text)}
                   maxLength={MAX_PROMPT}
-                  allowEmpty={Boolean(studyTool)}
-                  canSubmit={canSendWithChip(studyTool, draft, MIN_PROMPT)}
+                  allowEmpty={Boolean(studyTool) || hasReadyPaste}
+                  canSubmit={!hasAttachingPaste && (hasReadyPaste || canSendWithChip(studyTool, draft, MIN_PROMPT))}
                   loading={canStopRunning && draft.trim().length === 0}
                   onStop={
                     canStopRunning && runningTurn && activeThreadId
@@ -1251,6 +1264,7 @@ export function SharedNoteChat({
                       : undefined
                   }
                   header={
+                    pastedFiles.length > 0 ||
                     blockAttachments.some((b) => b.noteId === noteId) ||
                     selections.some((s) => s.noteId === noteId) ||
                     studyTool ||
@@ -1258,6 +1272,7 @@ export function SharedNoteChat({
                     webChip ||
                     (runningTurn && draft.trim().length >= 3) ? (
                       <div className="flex flex-col items-start gap-1.5 px-1">
+                        <PastedTextChips files={pastedFiles} onRemove={removePastedFile} />
                         {runningTurn && activeThreadId && draft.trim().length >= 3 ? (
                           <div className="flex w-full items-center justify-between gap-2 rounded-lg bg-surface px-2.5 py-1 text-xs">
                             <span className="truncate text-muted">Agent is replying — Enter queues next</span>

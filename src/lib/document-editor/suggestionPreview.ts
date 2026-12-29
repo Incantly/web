@@ -3,7 +3,7 @@ import { DOMSerializer, type Schema } from '@tiptap/pm/model'
 import type { JSONContent } from '@tiptap/core'
 import katex from 'katex'
 import { createApp } from '@incantly/sdk'
-import { resolveFigureMode } from '@/components/product/workspace/figureModel'
+import { parseSlidersFromScript, resolveFigureMode } from '@/components/product/workspace/figureModel'
 import { incantlyBlocksToProseMirror } from './conversion'
 
 /**
@@ -68,6 +68,65 @@ function hydrateFigurePreview(figureEl: HTMLElement, figureId: string, title: st
     .then((r) => (r.ok ? r.json() : null))
     .then((record) => {
       if (!record || !stage.isConnected) return
+      if (record.mode === 'controls') {
+        figureEl.dataset.mode = 'controls'
+        frame.remove()
+        const sliders = typeof record.script === 'string' ? parseSlidersFromScript(record.script) : []
+        const list = document.createElement('div')
+        list.className = 'incantly-figure-view__sliders'
+        for (const slider of sliders) {
+          const label = document.createElement('label')
+          label.className = 'incantly-figure-view__slider'
+          if (slider.color) label.style.setProperty('--incantly-slider-color', slider.color)
+
+          const head = document.createElement('span')
+          head.className = 'incantly-figure-view__slider-head'
+
+          const nameWrap = document.createElement('span')
+          nameWrap.className = 'incantly-figure-view__slider-label'
+          if (slider.color) {
+            const dot = document.createElement('span')
+            dot.className = 'incantly-figure-view__slider-dot'
+            dot.setAttribute('aria-hidden', 'true')
+            nameWrap.append(dot)
+          }
+          if (slider.label) {
+            const titleSpan = document.createElement('span')
+            titleSpan.className = 'incantly-figure-view__slider-title'
+            titleSpan.textContent = slider.label
+            const varSpan = document.createElement('span')
+            varSpan.className = 'incantly-figure-view__slider-name'
+            varSpan.textContent = `(${slider.name})`
+            nameWrap.append(titleSpan, varSpan)
+          } else {
+            const varSpan = document.createElement('span')
+            varSpan.className = 'incantly-figure-view__slider-name'
+            varSpan.textContent = slider.name
+            nameWrap.append(varSpan)
+          }
+
+          const valSpan = document.createElement('span')
+          valSpan.className = 'incantly-figure-view__slider-value'
+          if (slider.color) valSpan.dataset.colored = 'true'
+          valSpan.textContent = String(Number(slider.value.toFixed(3)))
+
+          head.append(nameWrap, valSpan)
+
+          const range = document.createElement('input')
+          range.type = 'range'
+          range.min = String(slider.min)
+          range.max = String(slider.max)
+          range.step = String(slider.step)
+          range.value = String(slider.value)
+          range.disabled = true
+          range.className = 'incantly-figure-view__range'
+
+          label.append(head, range)
+          list.append(label)
+        }
+        figureEl.append(list)
+        return
+      }
       const height = typeof record.height === 'number' ? Math.max(180, Math.min(480, record.height)) : 240
       frame.style.minHeight = `${height}px`
       stage.style.minHeight = `${height}px`

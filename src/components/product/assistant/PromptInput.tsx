@@ -5,7 +5,7 @@
 // button that becomes stop while a request runs. The model picker is replaced by `leadingAction`
 // (the scope pill), since the server picks the model.
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { aiApi } from '@/lib/api/ai'
 import { AppIcon, type IconName } from '../AppIcon'
 
@@ -52,6 +52,10 @@ type PromptInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
   /** @-menu options: typing @ offers them at the caret, and a pick reports its value. */
   mentions?: PromptAction[]
   onMention?: (value: string) => void
+  /** Called instead of inserting text when a paste exceeds `longPasteThreshold` characters. */
+  onLongPaste?: (text: string) => void
+  /** Character threshold above which pasted text is intercepted by `onLongPaste` (default 1,500). */
+  longPasteThreshold?: number
   onSubmit?: (value: string) => void
   /** Send becomes stop. */
   loading?: boolean
@@ -166,7 +170,7 @@ function SpeakingWaveGlyph({ levels, transcribing }: { levels: readonly [number,
   )
 }
 
-export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, ...textareaProps }: PromptInputProps) {
+export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onLongPaste, longPasteThreshold = 1_500, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, onPaste, ...textareaProps }: PromptInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -586,6 +590,16 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
     textarea.current?.focus({ preventScroll: true })
   }
 
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    onPaste?.(event)
+    if (event.defaultPrevented || !onLongPaste) return
+    const pasted = event.clipboardData?.getData('text/plain') ?? ''
+    if (pasted.length >= longPasteThreshold) {
+      event.preventDefault()
+      onLongPaste(pasted)
+    }
+  }
+
   function handleBlur() {
     if (!mention) return
     setMention(null)
@@ -634,7 +648,7 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
       {/* Mirror of the text used to measure the wrapped height. */}
       <div ref={measure} aria-hidden="true" className="pointer-events-none invisible absolute inset-x-0 top-0 whitespace-pre-wrap break-words px-2 py-1.5 text-base leading-6 sm:text-[0.9375rem]">{`${current}​`}</div>
       <textarea ref={textarea} value={current} disabled={disabled} placeholder={placeholder} aria-label={ariaLabel} aria-describedby={hint ? hintId : undefined} role={mention ? 'combobox' : undefined} aria-expanded={mention ? true : undefined} aria-controls={mention ? mentionId : undefined} aria-activedescendant={mention ? `${mentionId}-${mention.index}` : undefined} rows={minRows} {...textareaProps}
-        onChange={handleChange} onKeyDown={handleKeyDown} onBlur={handleBlur}
+        onChange={handleChange} onKeyDown={handleKeyDown} onBlur={handleBlur} onPaste={handlePaste}
         // The form draws the focus ring, so the field drops its own outline.
         className="block w-full resize-none overflow-y-auto bg-transparent px-2 py-1.5 text-base leading-6 text-foreground outline-none placeholder:text-subtle focus-visible:outline-none sm:text-[0.9375rem]" />
       {mention && mentions.length ? <div id={mentionId} role="listbox" aria-label="Search scope" style={{ left: mention.left, bottom: mention.bottom }}
