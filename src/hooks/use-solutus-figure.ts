@@ -1,12 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createApp, hasClock, type AppModeId, type MountedApp } from '@incantly/sdk'
 import {
   applyAxisToScript,
   clampFigureHeight,
   FIGURE_HEIGHT_DEFAULT,
-  normalizeFigurePrompt,
   parseAxisFromScript,
   parseFigureSlider,
   parseSlidersFromScript,
@@ -64,7 +63,6 @@ export function useSolutusFigure({
   const host = useFigureHostOrLocal()
   const noteParams = useNoteParams()
   const instanceId = useId()
-  const canAskAi = editable && typeof host.draw === 'function'
   const localRevRef = useRef<number | undefined>(displayRev)
 
   const [loadState, setLoadState] = useState<FigureLoadState>({ status: 'loading', figureId })
@@ -79,9 +77,7 @@ export function useSolutusFigure({
   const [layout, setLayoutState] = useState<'full' | 'half'>('full')
   const [sliderOverrides, setSliderOverrides] = useState<Record<string, number>>({})
   const [renderError, setRenderError] = useState<string | null>(null)
-  const [aiPrompt, setAiPrompt] = useState('')
   const [saving, setSaving] = useState(false)
-  const [drawing, setDrawing] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
   const [runVersion, setRunVersion] = useState(0)
 
@@ -475,40 +471,6 @@ export function useSolutusFigure({
     void persistPatch({ script: nextScript })
   }, [editable, isControlsOnly, script, persistPatch])
 
-  const submitAskAi = useCallback(async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!canAskAi || !figureId || drawing || !host.draw) return
-    const prompt = normalizeFigurePrompt(aiPrompt)
-    if (!prompt) return
-
-    setDrawing(true)
-    setRenderError(null)
-    try {
-      const updated = await host.draw(figureId, { prompt, mode })
-      setRawMode(updated.mode)
-      setMode(resolveFigureMode(updated.mode))
-      setScript(updated.script)
-      setDraftScript(updated.script)
-      setHeightState(clampFigureHeight(updated.height))
-      if (updated.axes !== undefined) setAxes(updated.axes)
-      if (updated.grid !== undefined) setGrid(updated.grid)
-      if (updated.lockViewport !== undefined) setLockViewport(updated.lockViewport)
-      setRunVersion((v) => v + 1)
-      setAiPrompt('')
-      const nextRev = Date.now()
-      localRevRef.current = nextRev
-      updateAttributes({
-        ...(updated.title ? { concept: updated.title } : {}),
-        ...(updated.caption ? { description: updated.caption } : {}),
-        display: { rev: nextRev },
-      })
-    } catch (error: unknown) {
-      setRenderError(host.describeError?.(error) ?? 'Could not update this figure with AI.')
-    } finally {
-      setDrawing(false)
-    }
-  }, [canAskAi, figureId, drawing, host, aiPrompt, mode, title, caption, updateAttributes])
-
   const removeFigure = useCallback(() => {
     if (!editable) return
     // Remove only the document node so Undo (Cmd/Ctrl+Z) can restore the figure
@@ -540,7 +502,6 @@ export function useSolutusFigure({
     rawMode,
     is3D,
     isControlsOnly,
-    canAskAi,
     height,
     layout,
     graphStyle,
@@ -550,10 +511,7 @@ export function useSolutusFigure({
     renderError,
     draftScript,
     setDraftScript,
-    aiPrompt,
-    setAiPrompt,
     saving,
-    drawing,
     aiBusy,
     updateSlider,
     runScript,
@@ -565,7 +523,6 @@ export function useSolutusFigure({
     setGraphStyle,
     setAxisFormat,
     set3DCameraView,
-    submitAskAi,
     removeFigure,
     retryLoad,
   }

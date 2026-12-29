@@ -7,7 +7,7 @@ import { apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { assetsApi } from '../../../lib/api/assets'
 import type { SourceVersionDto } from '../../../lib/api/library'
 import type { Navigate, SourceKind, SourceRecord, SourceStatus, SpaceRecord } from './model'
-import { sensitivities, sourceKindMeta, sourceKinds } from './model'
+import { sourceKindMeta, sourceKinds } from './model'
 import { updatedLabel } from './SpaceViews'
 import { BulkActionBar, SelectToggleButton, SelectionCheckbox, runBatched, useBulkSelection } from './bulkSelection'
 import { processingSummary, stageLabel } from './sourceStatus'
@@ -23,7 +23,6 @@ import { WavyAudioPlayer } from './WavyAudioPlayer'
 import { IndexStatusView } from './ContextSearch'
 import { useSourceIndexStatus } from '@/hooks/use-context-search'
 import { ConfirmDialog, EmptyState, ErrorState, ListSkeleton, PageFrame, PageHeading, SpaceGlyph, StatusChip, ViewModeToggle, buttonPrimary, buttonQuiet, buttonSecondary, inputClass, labelClass } from './ui'
-import { Select } from '@/components/product/workspace/Select'
 
 const statusFilters: { value: SourceStatus | 'ALL'; label: string }[] = [
   { value: 'ALL', label: 'All' },
@@ -490,12 +489,6 @@ export function SourceDrawer({ userId, sourceId, listed, spaces, navigate, onClo
             <input key={`${source.id}:${source.title}`} defaultValue={source.title} maxLength={300} disabled={archived}
               onBlur={(event) => { const next = event.target.value.trim(); if (next && next !== source.title) actions.update.mutate({ sourceId: source.id, body: { title: next } }); else event.target.value = source.title }}
               onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} className={inputClass} />
-          </label>
-          <label className={labelClass}>Sensitivity
-            <Select value={source.sensitivity} disabled={archived || actions.update.isPending} onChange={(event) => actions.update.mutate({ sourceId: source.id, body: { sensitivity: event.target.value as SourceRecord['sensitivity'] } })} className={inputClass}>
-              {sensitivities.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-            </Select>
-            <span className="mt-1.5 block text-xs font-normal leading-5 text-muted">{sensitivities.find((item) => item.value === source.sensitivity)?.help} Restricted material is never sent to external AI.</span>
           </label>
         </> : <ListSkeleton rows={2} label="Loading source" />}
 
