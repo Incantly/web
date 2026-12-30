@@ -57,7 +57,7 @@ function CornerIconButton({
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+        className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
       >
         {label}
       </span>
@@ -272,7 +272,8 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
     <div
       role="toolbar"
       aria-label="Figure actions"
-      className="incantly-figure-view__corner-actions gloss-panel flex items-center gap-0.5 rounded-xl p-1"
+      aria-orientation="vertical"
+      className="incantly-figure-view__corner-actions gloss-panel flex flex-col items-center gap-0.5 rounded-2xl p-1"
       onMouseDown={(event) => event.stopPropagation()}
     >
       {sheetData && fig.loadState.status === 'ready' ? (
@@ -321,7 +322,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           </button>
           <span
             role="tooltip"
-            className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+            className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
           >
             Animation speed
           </span>
@@ -415,7 +416,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           {fig.is3D && fig.loadState.status === 'ready' ? (
             <Camera3DViewStrip
               onSelect={fig.set3DCameraView}
-              className={`absolute right-2 z-20 ${editable ? 'top-12' : 'top-2'}`}
+              className="absolute left-2 top-2 z-20"
             />
           ) : null}
           {fig.loadState.status === 'loading' ? (
@@ -578,7 +579,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           {fig.is3D && fig.loadState.status === 'ready' ? (
             <Camera3DViewStrip
               onSelect={fig.set3DCameraView}
-              className={`absolute right-2 z-20 ${editable ? 'top-12' : 'top-2'}`}
+              className="absolute left-2 top-2 z-20"
             />
           ) : null}
           {fig.loadState.status === 'loading' ? (
