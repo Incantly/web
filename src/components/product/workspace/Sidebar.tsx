@@ -169,7 +169,7 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       </Section>
     </div>
 
-    <div className="shrink-0 border-t border-default/60 pt-2">
+    <div className="shrink-0 pt-2">
       {plan?.onUpgrade ? <button type="button" onClick={plan.onUpgrade} title={collapsed ? 'Upgrade' : undefined} aria-label={collapsed ? 'Upgrade your plan' : undefined}
         className={`mb-1.5 flex min-h-11 items-center gap-2 overflow-hidden whitespace-nowrap rounded-[0.625rem] bg-button px-[0.6875rem] text-sm font-semibold text-inverse transition-[width,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-button-hover focus-visible:bg-button-hover motion-reduce:transition-none ${collapsed ? 'w-10' : 'w-full justify-center'}`}>
         <AppIcon name="sparkles" className="size-[1.125rem] shrink-0" /><span className={`${fade} ${collapsed ? 'sr-only' : ''}`}>Upgrade</span>
