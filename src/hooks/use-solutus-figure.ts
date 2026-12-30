@@ -15,6 +15,7 @@ import {
   type FigureSlider,
 } from '@/components/product/workspace/figureModel'
 import { useFigureHostOrLocal, type DocumentFigureRecord } from '@/lib/document-editor/figureHost'
+import { getFigureScheduler } from '@/lib/document-editor/figureScheduler'
 import { useNoteParams } from '@/lib/document-editor/noteParams'
 import { apply3DCameraToScript, is3DFigureMode, type Camera3DViewId } from '@/lib/board-3d-camera'
 
@@ -134,6 +135,10 @@ export function useSolutusFigure({
 
   const mountRef = useRef<HTMLDivElement | null>(null)
   const appRef = useRef<MountedApp | null>(null)
+  const [schedulerMounted, setSchedulerMounted] = useState(false)
+  const schedulerMountedRef = useRef(false)
+  const [frozenSnapshot, setFrozenSnapshot] = useState<string | null>(null)
+  const pausedBySchedulerRef = useRef(false)
   const isControlsOnly = rawMode === 'controls'
 
   const applyRecord = useCallback((id: string, record: DocumentFigureRecord) => {
@@ -235,9 +240,53 @@ export function useSolutusFigure({
     }
   }, [effectiveLoadState.status, isControlsOnly, baseControlSliders, noteParams, instanceId])
 
-  // Live Solutus canvas mode: mounts `@incantly/sdk` (no sliders inside graph) and syncs bidirectionally with NoteParamsStore.
+  // Register with page-level virtualization & LRU scheduler (handles 5,000+ figures on 4GB RAM devices).
   useEffect(() => {
     if (effectiveLoadState.status !== 'ready' || isControlsOnly) return
+    const container = mountRef.current
+    if (!container) return
+    const scheduler = getFigureScheduler()
+    return scheduler.register({
+      id: instanceId,
+      element: container,
+      isMounted: () => schedulerMountedRef.current,
+      mount: () => {
+        schedulerMountedRef.current = true
+        setSchedulerMounted(true)
+      },
+      evict: () => {
+        const canvas = container.querySelector('canvas')
+        if (canvas) {
+          try {
+            const url = canvas.toDataURL('image/webp', 0.8)
+            if (url && url.length > 64) setFrozenSnapshot(url)
+          } catch {
+            // Ignore tainted/unreadable canvas
+          }
+        }
+        appRef.current?.destroy()
+        appRef.current = null
+        container.replaceChildren()
+        schedulerMountedRef.current = false
+        setSchedulerMounted(false)
+      },
+      setVisible: (visible) => {
+        const app = appRef.current
+        if (!app) return
+        if (!visible && app.clock.playing) {
+          pausedBySchedulerRef.current = true
+          app.clock.pause()
+        } else if (visible && pausedBySchedulerRef.current) {
+          pausedBySchedulerRef.current = false
+          app.clock.play()
+        }
+      },
+    })
+  }, [effectiveLoadState.status, isControlsOnly, instanceId])
+
+  // Live Solutus canvas mode: mounts `@incantly/sdk` ONLY while admitted by the scheduler.
+  useEffect(() => {
+    if (effectiveLoadState.status !== 'ready' || isControlsOnly || !schedulerMounted) return
     const container = mountRef.current
     if (!container) return
 
@@ -283,24 +332,6 @@ export function useSolutusFigure({
           setRenderError(firstError && !firstError.ok ? firstError.message : null)
           if (/^\s*@clock\b/m.test(script)) {
             app.clock.setSpeed(playbackSpeedRef.current)
-            if (typeof IntersectionObserver !== 'undefined') {
-              let pausedByObserver = false
-              const io = new IntersectionObserver(
-                (entries) => {
-                  const visible = entries.some((e) => e.isIntersecting)
-                  if (!visible && app.clock.playing) {
-                    pausedByObserver = true
-                    app.clock.pause()
-                  } else if (visible && pausedByObserver) {
-                    pausedByObserver = false
-                    app.clock.play()
-                  }
-                },
-                { rootMargin: '120px 0px', threshold: 0.01 },
-              )
-              io.observe(container)
-              cleanups.push(() => io.disconnect())
-            }
           }
         } else {
           setRenderError(null)
@@ -416,7 +447,7 @@ export function useSolutusFigure({
       mounted?.destroy()
       if (mounted && appRef.current === mounted) appRef.current = null
     }
-  }, [effectiveLoadState.status, isControlsOnly, mode, script, height, axes, grid, lockViewport, noteParams, instanceId, runVersion])
+  }, [effectiveLoadState.status, isControlsOnly, schedulerMounted, mode, script, height, axes, grid, lockViewport, noteParams, instanceId, runVersion])
 
   useEffect(() => {
     if (!figureId || displayRev === undefined || displayRev === localRevRef.current) return
@@ -647,6 +678,8 @@ export function useSolutusFigure({
     hasClockAnimation,
     playbackSpeed,
     cyclePlaybackSpeed,
+    schedulerMounted,
+    frozenSnapshot,
     updateSlider,
     runScript,
     saveScript,

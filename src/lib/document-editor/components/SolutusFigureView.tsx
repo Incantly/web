@@ -271,12 +271,21 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
               ) : null}
             </div>
           ) : (
-            <div
-              ref={fig.mountRef}
-              className="incantly-figure-view__stage"
-              style={{ minHeight: fig.height }}
-              onMouseDown={(event) => event.stopPropagation()}
-            />
+            <div className="relative" style={{ minHeight: fig.height }}>
+              <div
+                ref={fig.mountRef}
+                className="incantly-figure-view__stage"
+                style={{ minHeight: fig.height }}
+                onMouseDown={(event) => event.stopPropagation()}
+              />
+              {!fig.schedulerMounted && fig.frozenSnapshot ? (
+                <img
+                  src={fig.frozenSnapshot}
+                  alt={title ?? 'Figure preview'}
+                  className="pointer-events-none absolute inset-0 size-full object-contain"
+                />
+              ) : null}
+            </div>
           )}
           <FigureGenerationOverlay
             visible={fig.aiBusyMode === 'edit' || fig.aiBusyMode === 'both'}
