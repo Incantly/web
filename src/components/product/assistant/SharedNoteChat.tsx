@@ -642,12 +642,8 @@ export function SharedNoteChat({
               const mode = overlayModeFromTool(ev.data?.figureMode)
               const figId = typeof ev.data?.figureId === 'string' ? ev.data.figureId : undefined
               const targets = figId ? [figId] : getAttachedFigures(noteId)
-              if (targets.length > 0) {
-                for (const id of targets) {
-                  window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId, figureId: id, busy: true, mode } }))
-                }
-              } else {
-                window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId, busy: true, mode } }))
+              for (const id of targets) {
+                window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId, figureId: id, busy: true, mode } }))
               }
             } else if (
               (ev.type === 'TOOL_FINISHED' && (tool === 'propose_note_edits' || tool === 'draw_figure' || tool.includes('figure'))) ||

@@ -361,7 +361,9 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
                         {slider.label ? (
                           <>
                             <span className="incantly-figure-view__slider-title">{slider.label}</span>
-                            <span className="incantly-figure-view__slider-name">({slider.name})</span>
+                            {!slider.label.toLowerCase().includes(`(${slider.name.toLowerCase()})`) ? (
+                              <span className="incantly-figure-view__slider-name">({slider.name})</span>
+                            ) : null}
                           </>
                         ) : (
                           <span className="incantly-figure-view__slider-name">{slider.name}</span>

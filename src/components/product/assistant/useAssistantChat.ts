@@ -109,12 +109,10 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
           if (ev.type === 'TOOL_STARTED' && (tool === 'draw_figure' || tool.includes('figure'))) {
             const mode = overlayModeFromTool(ev.data?.figureMode)
             const targets = figId ? [figId] : getAttachedFigures(scopeNoteId)
-            if (targets.length > 0) {
-              for (const id of targets) {
-                window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: id, busy: true, mode } }))
-              }
-            } else {
-              window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, busy: true, mode } }))
+            // Only show the updating overlay on figures explicitly targeted for edit;
+            // creating a brand-new figure must never light up unrelated figures in the note.
+            for (const id of targets) {
+              window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: id, busy: true, mode } }))
             }
           } else if (ev.type === 'TOOL_FINISHED' && (tool === 'draw_figure' || tool.includes('figure'))) {
             if (scopeNoteId) void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })

@@ -114,10 +114,14 @@ function hydrateFigurePreview(
             const titleSpan = document.createElement('span')
             titleSpan.className = 'incantly-figure-view__slider-title'
             titleSpan.textContent = slider.label
-            const varSpan = document.createElement('span')
-            varSpan.className = 'incantly-figure-view__slider-name'
-            varSpan.textContent = `(${slider.name})`
-            nameWrap.append(titleSpan, varSpan)
+            if (!slider.label.toLowerCase().includes(`(${slider.name.toLowerCase()})`)) {
+              const varSpan = document.createElement('span')
+              varSpan.className = 'incantly-figure-view__slider-name'
+              varSpan.textContent = `(${slider.name})`
+              nameWrap.append(titleSpan, varSpan)
+            } else {
+              nameWrap.append(titleSpan)
+            }
           } else {
             const varSpan = document.createElement('span')
             varSpan.className = 'incantly-figure-view__slider-name'

@@ -2144,6 +2144,8 @@ a.incantly-asset__button {
 .incantly-document-editor .incantly-figure-view__slider-name {
   font-weight: 500;
   color: var(--ui-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .incantly-document-editor .incantly-figure-view__slider-value {
@@ -2155,6 +2157,8 @@ a.incantly-asset__button {
   color: var(--ui-text);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .incantly-document-editor .incantly-figure-view__range {

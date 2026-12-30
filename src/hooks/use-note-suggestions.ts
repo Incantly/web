@@ -109,7 +109,13 @@ export function useNoteSuggestions(noteId: string, session: NoteSession, editor:
         }
       }
       setUndoable((stack) => [...stack, ...accepted])
-      setNotice({ tone: messages.some((message) => message.tone === 'warning') ? 'warning' : 'done', text: messages.map((message) => message.text).join(' ') })
+      const hasWarning = messages.some((message) => message.tone === 'warning')
+      const uniqueTexts = [...new Set(messages.map((message) => message.text.trim()).filter(Boolean))]
+      const summaryText =
+        !hasWarning && accepted.length > 1 && uniqueTexts.every((t) => t === 'Change applied.')
+          ? `${accepted.length} changes applied.`
+          : uniqueTexts.join(' ')
+      setNotice({ tone: hasWarning ? 'warning' : 'done', text: summaryText })
     } catch (error) {
       if (isApiError(error, 'NOTE_ACCESS_DENIED')) {
         setUndoable([])
