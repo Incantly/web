@@ -19,6 +19,7 @@ import { formatPastedFilesNote, usePastedTextAttachments } from '@/hooks/use-pas
 import { useCurrentUser } from '../SessionGate'
 import { AppIcon } from '../AppIcon'
 import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
+import { clearAttachedFigures, getAttachedFigures, overlayModeFromTool, rememberAttachedFigures } from './figurePromptMode'
 import type { NoteRecord, SpaceRecord } from '../workspace/model'
 import {
   MAX_PROMPT,
@@ -578,6 +579,7 @@ export function SharedNoteChat({
       finalPrompt: string,
       activeTool: StudyTool | null,
       sel?: ChatSelection,
+      optimisticJobId?: string,
     ) => {
       setSending(true)
       setError(null)
@@ -605,6 +607,9 @@ export function SharedNoteChat({
         )
         setWebPick(null)
         if (outcome.outcome !== 'JOB') {
+          if (optimisticJobId) {
+            setTurns((prev) => prev.filter((t) => t.jobId !== optimisticJobId))
+          }
           setError('Please rephrase with a bit more detail.')
           setSending(false)
           return
@@ -612,7 +617,7 @@ export function SharedNoteChat({
         const jobId = outcome.job.id
         const attached = await noteChatApi.attachTurn(noteId, targetThreadId, {
           jobId,
-          prompt: displayPrompt,
+          prompt: finalPrompt,
         })
         setThreads((prev) =>
           prev.map((t) =>
@@ -621,7 +626,10 @@ export function SharedNoteChat({
               : t,
           ),
         )
-        setTurns((prev) => (prev.some((t) => t.jobId === attached.jobId) ? prev : [...prev, attached]))
+        setTurns((prev) => {
+          const withoutOpt = optimisticJobId ? prev.filter((t) => t.jobId !== optimisticJobId) : prev
+          return withoutOpt.some((t) => t.jobId === attached.jobId) ? withoutOpt : [...withoutOpt, attached]
+        })
 
         let lastBroadcast = 0
         const controller = new AbortController()
@@ -630,10 +638,25 @@ export function SharedNoteChat({
           -1,
           (ev) => {
             const tool = typeof ev.data?.tool === 'string' ? ev.data.tool : ''
-            if (
+            if (ev.type === 'TOOL_STARTED' && (tool === 'draw_figure' || tool.includes('figure')) && typeof window !== 'undefined') {
+              const mode = overlayModeFromTool(ev.data?.figureMode)
+              const figId = typeof ev.data?.figureId === 'string' ? ev.data.figureId : undefined
+              const targets = figId ? [figId] : getAttachedFigures(noteId)
+              if (targets.length > 0) {
+                for (const id of targets) {
+                  window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId, figureId: id, busy: true, mode } }))
+                }
+              } else {
+                window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId, busy: true, mode } }))
+              }
+            } else if (
               (ev.type === 'TOOL_FINISHED' && (tool === 'propose_note_edits' || tool === 'draw_figure' || tool.includes('figure'))) ||
               ev.type === 'COMPLETED'
             ) {
+              if (ev.type === 'COMPLETED' && typeof window !== 'undefined') {
+                clearAttachedFigures(noteId)
+                window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId, busy: false } }))
+              }
               refreshProposals()
             }
             const label = eventLabel(ev)
@@ -710,12 +733,39 @@ export function SharedNoteChat({
     const noteBlocks = blockAttachments.filter((b) => b.noteId === noteId)
     let finalPrompt = pastedNote ? `${pastedNote}\n\n${trimmed}` : trimmed
     if (noteBlocks.length > 0) {
+      const figureAtts = noteBlocks.filter((b) => b.kind === 'figure' && b.targetId)
+      if (figureAtts.length > 0) {
+        rememberAttachedFigures(
+          noteId,
+          figureAtts.map((b) => b.targetId),
+        )
+      }
       finalPrompt = formatBlockAttachmentsPrompt(noteBlocks, finalPrompt)
       clearBlockAttachment()
     }
     const noteSelections = selections.filter((s) => s.noteId === noteId)
     const sel = mergeChatSelections(noteSelections)
     if (noteSelections.length > 0) clearSelection()
+
+    // Optimistically render the user's message + attached figure thumbnail immediately (0ms)
+    const optimisticJobId = `optimistic-${Date.now()}`
+    const optimisticTurn: NoteChatTurn = {
+      jobId: optimisticJobId,
+      threadId: activeThreadId ?? 'optimistic-thread',
+      prompt: finalPrompt,
+      status: 'RUNNING',
+      result: null,
+      failureCode: null,
+      sender: {
+        id: user.id,
+        name: user.name ?? 'You',
+        avatarUrl: null,
+      },
+      hostSpendSharePct: 0,
+      createdAt: new Date().toISOString(),
+      completedAt: null,
+    }
+    setTurns((prev) => [...prev, optimisticTurn])
 
     try {
       let targetThreadId = activeThreadId
@@ -731,15 +781,17 @@ export function SharedNoteChat({
 
       // Atomic race-free check: either run immediately or append to FIFO queue
       const queued = await noteChatApi.enqueueMessage(noteId, targetThreadId, {
-        prompt: trimmed,
+        prompt: finalPrompt,
         studyTool: activeTool,
       })
       setQueue(queued.queue)
       if (queued.mode === 'QUEUED') {
+        setTurns((prev) => prev.filter((t) => t.jobId !== optimisticJobId))
         return
       }
-      await executePromptInThread(targetThreadId, trimmed, finalPrompt, activeTool, sel)
+      await executePromptInThread(targetThreadId, trimmed, finalPrompt, activeTool, sel, optimisticJobId)
     } catch (err) {
+      setTurns((prev) => prev.filter((t) => t.jobId !== optimisticJobId))
       setError(apiErrorMessage(err))
     }
   }

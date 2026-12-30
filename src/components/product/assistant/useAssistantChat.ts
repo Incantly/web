@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { noteProposalsKey } from '@/hooks/use-note-suggestions'
+import { clearAttachedFigures, getAttachedFigures, overlayModeFromTool } from './figurePromptMode'
 import { aiApi, streamJobEvents, type AiCommand, type AiJobEvent, type AiStudyTool, type ApprovalDecision, type ClarificationOption, type NoteSelection, type RunClarifyOption } from '../../../lib/api/ai'
 import { ApiError, apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
@@ -106,13 +107,22 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
           const tool = typeof ev.data?.tool === 'string' ? ev.data.tool : ''
           const figId = typeof ev.data?.figureId === 'string' ? ev.data.figureId : undefined
           if (ev.type === 'TOOL_STARTED' && (tool === 'draw_figure' || tool.includes('figure'))) {
-            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: true } }))
+            const mode = overlayModeFromTool(ev.data?.figureMode)
+            const targets = figId ? [figId] : getAttachedFigures(scopeNoteId)
+            if (targets.length > 0) {
+              for (const id of targets) {
+                window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: id, busy: true, mode } }))
+              }
+            } else {
+              window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, busy: true, mode } }))
+            }
           } else if (ev.type === 'TOOL_FINISHED' && (tool === 'draw_figure' || tool.includes('figure'))) {
-            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: false } }))
             if (scopeNoteId) void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           } else if (ev.type === 'TOOL_FINISHED' && tool === 'propose_note_edits' && scopeNoteId) {
             void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           } else if (ev.type === 'COMPLETED' && scopeNoteId) {
+            clearAttachedFigures(scopeNoteId)
+            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, busy: false } }))
             void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           }
         }
@@ -147,6 +157,11 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
       if (signal.aborted) return
       update(turnId, { state: 'failed', error: errorCopy(error), progress: undefined, clarification: undefined, clarifying: undefined })
     } finally {
+      const scopeNoteId = requestNoteId()
+      if (scopeNoteId && typeof window !== 'undefined') {
+        clearAttachedFigures(scopeNoteId)
+        window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, busy: false } }))
+      }
       if (controllers.current.get(turnId) === controller) controllers.current.delete(turnId)
     }
   }, [update, client, userId])

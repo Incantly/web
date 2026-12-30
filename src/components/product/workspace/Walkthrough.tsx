@@ -121,6 +121,7 @@ export function Walkthrough() {
 
       driverRef.current = tour
       started = true
+      if (auto) markTourDone(window.localStorage, user.id, kind)
       await prepare(steps[0])
       tour.drive()
     } finally {

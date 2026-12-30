@@ -68,10 +68,15 @@ function hydrateFigurePreview(figureEl: HTMLElement, figureId: string, title: st
     .then((r) => (r.ok ? r.json() : null))
     .then((record) => {
       if (!record || !stage.isConnected) return
-      if (record.mode === 'controls') {
+      const parsedSliders = typeof record.script === 'string' ? parseSlidersFromScript(record.script) : []
+      const nonEmptyLines = typeof record.script === 'string'
+        ? record.script.split('\n').map((l: string) => l.trim()).filter((l: string) => l && !l.startsWith('#'))
+        : []
+      const isSliderOnlyScript = parsedSliders.length > 0 && nonEmptyLines.length === parsedSliders.length
+      if (record.mode === 'controls' || isSliderOnlyScript) {
         figureEl.dataset.mode = 'controls'
         frame.remove()
-        const sliders = typeof record.script === 'string' ? parseSlidersFromScript(record.script) : []
+        const sliders = parsedSliders
         const list = document.createElement('div')
         list.className = 'incantly-figure-view__sliders'
         for (const slider of sliders) {

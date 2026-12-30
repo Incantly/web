@@ -106,11 +106,14 @@ export function parseFigureSlider(
 /** Parses standalone slider definitions from a `controls`-mode Solutus script. */
 export function parseSlidersFromScript(script: string): FigureSlider[] {
   const sliders: FigureSlider[] = []
+  const seenNames = new Set<string>()
   let paletteIndex = 0
   for (const line of script.split('\n')) {
     const match = SLIDER_LINE_RE.exec(line)
     if (!match) continue
     const name = match[1]
+    if (seenNames.has(name)) continue
+    seenNames.add(name)
     const value = Number(match[2])
     const min = Number(match[3])
     const max = Number(match[4])

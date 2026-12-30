@@ -244,43 +244,12 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
         : ''
   const onKeyDown: KeyboardEventHandler<HTMLDivElement> = (event) => { if (event.key === 'Escape' && popover.anchor) return; dock.onToolbarKeyDown(event) }
 
-  const isShrinking = dock.motion === 'shrink'
   // Keep a single BoardToolbar element across `top` and `at` so collapsing never remounts or glitches.
-  // While shrinking, anchor by the bar's midpoint so both opposite sides compress symmetrically into the centre box.
   const barStyle: CSSProperties | undefined =
     place.kind === 'at'
       ? {
-          ...(isShrinking && !vertical && place.width
-            ? {
-                left: place.left + place.width / 2,
-                transform: 'translateX(-50%)',
-              }
-            : { left: place.left }),
-          ...(isShrinking && vertical && place.height
-            ? {
-                top: place.top + place.height / 2,
-                transform: 'translateY(-50%)',
-              }
-            : { top: place.top }),
-          ...(vertical
-            ? place.width
-              ? { width: place.width }
-              : {}
-            : place.height
-              ? { height: place.height }
-              : {}),
-          ...(isShrinking && !vertical && place.width
-            ? ({
-                '--dock-w': `${place.width}px`,
-                '--dock-mid': `${Math.round(48 + (place.width - 48) * 0.58)}px`,
-              } as CSSProperties)
-            : {}),
-          ...(isShrinking && vertical && place.height
-            ? ({
-                '--dock-h': `${place.height}px`,
-                '--dock-mid-h': `${Math.round(48 + (place.height - 48) * 0.58)}px`,
-              } as CSSProperties)
-            : {}),
+          left: place.left,
+          top: place.top,
           transformOrigin: `${place.origin.x}px ${place.origin.y}px`,
         }
       : undefined
@@ -288,12 +257,8 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
     place.kind === 'top'
       ? 'left-2 top-2 max-w-[calc(100%-1rem)] sm:left-1/2 sm:-translate-x-1/2'
       : vertical
-        ? isShrinking
-          ? 'justify-center max-h-[calc(100%-1rem)]'
-          : 'max-h-[calc(100%-1rem)]'
-        : isShrinking
-          ? 'justify-center max-w-[calc(100%-1rem)]'
-          : 'max-w-[calc(100%-1rem)]'
+        ? 'max-h-[calc(100%-1rem)]'
+        : 'max-w-[calc(100%-1rem)]'
 
   // Over the board's layers and bottom-left pages rail (z-10), under the top bar (z-20).
   return <>
@@ -311,9 +276,16 @@ export function BoardToolbarDock({ kind, board, controls, style }: { kind: strin
         />
       )}
       {dock.box ? <button ref={boxButton} type="button" aria-label={`Open board tools (${toolName})`} title="Open the toolbar. Drag, or use the arrow keys, to move it"
-        style={{ left: dock.box.x, top: dock.box.y, color: style.color ?? undefined }} {...dock.boxHandlers}
-        className={`gloss-panel dock-box dock-land pointer-events-auto absolute grid size-12 touch-none select-none place-items-center rounded-2xl ${style.color ? '' : 'text-foreground'} ${dock.dragging ? 'cursor-grabbing' : 'cursor-grab transition-[left,top] duration-200 ease-out motion-reduce:transition-none'}`}>
+        style={{ left: dock.box.x, top: dock.box.y }} {...dock.boxHandlers}
+        className={`gloss-panel dock-box dock-land pointer-events-auto absolute grid size-12 touch-none select-none place-items-center rounded-2xl text-foreground ${dock.dragging ? 'cursor-grabbing' : 'cursor-grab transition-[left,top] duration-200 ease-out motion-reduce:transition-none'}`}>
         <BoardToolIcon id={controls.tool} className="size-6" />
+        {style.color ? (
+          <span
+            aria-hidden="true"
+            style={{ backgroundColor: style.color }}
+            className="absolute bottom-1.5 right-1.5 size-2.5 rounded-full ring-1 ring-white/50 shadow-xs"
+          />
+        ) : null}
       </button> : null}
     </div>
     <StylePopover style={style} popover={popover} />

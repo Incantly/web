@@ -77,8 +77,15 @@ export function useSolutusFigure({
   const [layout, setLayoutState] = useState<'full' | 'half'>('full')
   const [sliderOverrides, setSliderOverrides] = useState<Record<string, number>>({})
   const [renderError, setRenderError] = useState<string | null>(null)
+const CLOCK_SPEEDS = [0.125, 0.25, 0.5, 1] as const
+const DEFAULT_CLOCK_SPEED = 0.5
+
   const [saving, setSaving] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
+  const [aiBusyMode, setAiBusyMode] = useState<'none' | 'edit' | 'sliders' | 'both'>('none')
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(DEFAULT_CLOCK_SPEED)
+  const playbackSpeedRef = useRef<number>(DEFAULT_CLOCK_SPEED)
+  playbackSpeedRef.current = playbackSpeed
   const [runVersion, setRunVersion] = useState(0)
 
   const mountRef = useRef<HTMLDivElement | null>(null)
@@ -209,6 +216,9 @@ export function useSolutusFigure({
           const results = app.run(script)
           const firstError = results.find((item) => !item.ok)
           setRenderError(firstError && !firstError.ok ? firstError.message : null)
+          if (/^\s*@clock\b/m.test(script)) {
+            app.clock.setSpeed(playbackSpeedRef.current)
+          }
         } else {
           setRenderError(null)
         }
@@ -334,12 +344,25 @@ export function useSolutusFigure({
   useEffect(() => {
     if (!figureId || typeof window === 'undefined') return
     const onAiBusy = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ figureId?: string; busy?: boolean }>).detail
+      const detail = (ev as CustomEvent<{ figureId?: string; busy?: boolean; mode?: 'edit' | 'sliders' | 'both' }>).detail
       if (!detail) return
       if (!detail.figureId || detail.figureId === figureId) {
-        setAiBusy(Boolean(detail.busy))
-        if (!detail.busy) {
+        const nextBusy = Boolean(detail.busy)
+        setAiBusy(nextBusy)
+        if (!nextBusy) {
+          setAiBusyMode('none')
           startLoad(figureId)
+        } else if (detail.mode) {
+          const incoming = detail.mode
+          setAiBusyMode((current) => {
+            if (incoming === 'both') return 'both'
+            if (current === 'none') return incoming
+            if (current !== incoming) return 'both'
+            return current
+          })
+        } else {
+          // Generic TOOL_STARTED without explicit mode: only default to 'edit' if not already active
+          setAiBusyMode((current) => (current === 'none' ? 'edit' : current))
         }
       }
     }
@@ -479,6 +502,16 @@ export function useSolutusFigure({
   }, [editable, deleteNode])
 
   const is3D = !isControlsOnly && (is3DFigureMode(rawMode) || is3DFigureMode(mode))
+  const hasClockAnimation = !isControlsOnly && /^\s*@clock\b/m.test(script)
+
+  const cyclePlaybackSpeed = useCallback(() => {
+    setPlaybackSpeed((current) => {
+      const idx = CLOCK_SPEEDS.indexOf(current as (typeof CLOCK_SPEEDS)[number])
+      const next = CLOCK_SPEEDS[(idx + 1) % CLOCK_SPEEDS.length] ?? DEFAULT_CLOCK_SPEED
+      appRef.current?.clock.setSpeed(next)
+      return next
+    })
+  }, [])
 
   const set3DCameraView = useCallback((view: Camera3DViewId) => {
     if (isControlsOnly) return
@@ -513,6 +546,10 @@ export function useSolutusFigure({
     setDraftScript,
     saving,
     aiBusy,
+    aiBusyMode,
+    hasClockAnimation,
+    playbackSpeed,
+    cyclePlaybackSpeed,
     updateSlider,
     runScript,
     saveScript,

@@ -112,40 +112,27 @@ dialog.gloss-panel::backdrop {
 }
 .gloss-caret[data-side="above"] { background: color-mix(in srgb, var(--ui-folder-menu) 97%, transparent); box-shadow: 0.5px 0.5px 0 color-mix(in srgb, var(--ui-folder-key-low) 16%, transparent); }
 
-/* The board toolbar folding into its box and opening from it (origin set inline at the box). */
-.dock-grow { animation: dock-grow .2s cubic-bezier(.23, 1, .32, 1) both; }
+/* The board toolbar folding smoothly into its box and opening from it (origin set inline at the box). */
+.dock-grow { animation: dock-grow .2s cubic-bezier(.22, 1, .36, 1) both; will-change: transform, opacity; }
 @keyframes dock-grow { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
 
-/* The fold: compresses the glass pill width (horizontal) or height (vertical) down to 48px on frame 1. */
-.dock-fold {
-  pointer-events: none;
-  overflow: hidden;
-  will-change: width;
-  animation: dock-fold .75s linear both;
-}
-@keyframes dock-fold {
-  0% { width: var(--dock-w); animation-timing-function: linear; }
-  62% { width: var(--dock-mid); animation-timing-function: cubic-bezier(.55, .05, .85, .25); }
-  100% { width: 48px; }
-}
+/* Smooth cohesive collapse toward the dock box (no layout width/height crush or icon stacking). */
+.dock-fold,
 .dock-fold-v {
   pointer-events: none;
-  overflow: hidden;
-  will-change: height;
-  animation: dock-fold-v .75s linear both;
+  will-change: transform, opacity;
+  animation: dock-fold .22s cubic-bezier(.22, 1, .36, 1) both;
 }
-@keyframes dock-fold-v {
-  0% { height: var(--dock-h); animation-timing-function: linear; }
-  62% { height: var(--dock-mid-h); animation-timing-function: cubic-bezier(.55, .05, .85, .25); }
-  100% { height: 48px; }
+@keyframes dock-fold {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(.65); }
 }
 
-/* The box hits at full opacity (brief impact squeeze), then rotates cleanly into place. */
-.dock-land { animation: dock-land .62s cubic-bezier(.23, 1, .32, 1) both; will-change: transform; }
+/* Crisp settle when the floating dock box appears. */
+.dock-land { animation: dock-land .22s cubic-bezier(.22, 1, .36, 1) both; will-change: transform, opacity; }
 @keyframes dock-land {
-  0% { transform: scale(.92, 1.05) rotate(0deg); }
-  16% { transform: scale(1.06, .96) rotate(24deg); }
-  100% { transform: scale(1, 1) rotate(360deg); }
+  from { opacity: 0; transform: scale(.86); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 /* The box is bold so it is easy to find: a bright colour ring and a soft glow. */

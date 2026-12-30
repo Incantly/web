@@ -2190,10 +2190,10 @@ a.incantly-asset__button {
   padding-inline: 0;
 }
 
-/* Side-by-side 2-column figure pairs on >= 640px, stacked cleanly on mobile */
+/* Side-by-side 2-column figure pairs on >= 640px ONLY when actually paired with an adjacent half figure */
 @media (min-width: 640px) {
-  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']),
-  .incantly-document-editor .ProseMirror [data-node-view-wrapper]:has(> .incantly-figure-view[data-layout='half']) {
+  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']):has(+ .react-renderer.node-incantlyFigure .incantly-figure-view[data-layout='half']),
+  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) + .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) {
     display: inline-block;
     width: calc(50% - 0.375rem);
     vertical-align: top;

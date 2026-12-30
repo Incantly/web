@@ -1,7 +1,7 @@
 'use client'
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import {
   AXIS_NUMBER_TYPE_OPTIONS,
   FIGURE_HEIGHT_PRESETS,
@@ -120,6 +120,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
       : undefined
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [slidersStripMounted, setSlidersStripMounted] = useState(false)
   const assistant = useAssistantOptional()
   const activeNoteId = assistant?.context.note?.id ?? null
 
@@ -133,12 +134,37 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
     updateAttributes,
   })
 
-  const cornerActions = editable ? (
+  const slidersStripVisible = !fig.isControlsOnly && (fig.aiBusyMode === 'sliders' || fig.aiBusyMode === 'both')
+
+  useEffect(() => {
+    if (slidersStripVisible) {
+      setSlidersStripMounted(true)
+      return
+    }
+    if (!slidersStripMounted) return
+    const timer = window.setTimeout(() => {
+      setSlidersStripMounted(false)
+    }, 1800)
+    return () => window.clearTimeout(timer)
+  }, [slidersStripVisible, slidersStripMounted])
+
+  const cornerActions = editable || fig.hasClockAnimation ? (
     <div
       className="incantly-figure-view__corner-actions"
       onMouseDown={(event) => event.stopPropagation()}
     >
-      {activeNoteId ? (
+      {fig.hasClockAnimation && fig.loadState.status === 'ready' ? (
+        <button
+          type="button"
+          className="incantly-figure-view__corner-btn tabular-nums"
+          aria-label={`Animation speed ${fig.playbackSpeed}x`}
+          title="Animation speed (click to cycle 0.125× / 0.25× / 0.5× / 1×)"
+          onClick={fig.cyclePlaybackSpeed}
+        >
+          {fig.playbackSpeed}×
+        </button>
+      ) : null}
+      {editable && activeNoteId ? (
         <button
           type="button"
           className="incantly-figure-view__corner-btn inline-flex items-center gap-1"
@@ -165,18 +191,20 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           <span>Add to chat</span>
         </button>
       ) : null}
-      <button
-        type="button"
-        className="incantly-figure-view__corner-btn"
-        aria-expanded={editingOpen}
-        aria-label={editingOpen ? 'Close figure editor' : 'Edit figure'}
-        onClick={() => {
-          setEditingOpen((open) => !open)
-          setConfirmDelete(false)
-        }}
-      >
-        {editingOpen ? 'Done' : 'Edit'}
-      </button>
+      {editable ? (
+        <button
+          type="button"
+          className="incantly-figure-view__corner-btn"
+          aria-expanded={editingOpen}
+          aria-label={editingOpen ? 'Close figure editor' : 'Edit figure'}
+          onClick={() => {
+            setEditingOpen((open) => !open)
+            setConfirmDelete(false)
+          }}
+        >
+          {editingOpen ? 'Done' : 'Edit'}
+        </button>
+      ) : null}
     </div>
   ) : null
 
@@ -242,7 +270,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
             />
           )}
           <FigureGenerationOverlay
-            visible={fig.aiBusy}
+            visible={fig.aiBusyMode === 'edit' || fig.aiBusyMode === 'both'}
             label={fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
           />
         </div>
@@ -267,7 +295,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
               ) : null}
             </div>
           ) : (
-            <div className="incantly-figure-view__sliders" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="incantly-figure-view__sliders relative" onMouseDown={(event) => event.stopPropagation()}>
               {fig.sliders.map((slider) => {
                 const sliderStyle = slider.color
                   ? ({ '--incantly-slider-color': slider.color } as CSSProperties)
@@ -304,10 +332,23 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
                   </label>
                 )
               })}
+              <FigureGenerationOverlay
+                visible={fig.aiBusyMode !== 'none'}
+                label="Updating sliders…"
+              />
             </div>
           )}
         </>
       )}
+
+      {slidersStripMounted ? (
+        <div
+          data-sliders-gen-strip="true"
+          className="relative mt-2 h-16 overflow-hidden rounded-xl"
+        >
+          <FigureGenerationOverlay visible={slidersStripVisible} label="Updating sliders…" />
+        </div>
+      ) : null}
 
       {editingOpen && editable && fig.loadState.status === 'ready' ? (
         <div

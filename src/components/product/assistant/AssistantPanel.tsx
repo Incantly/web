@@ -23,6 +23,7 @@ import type { EvidenceTarget } from '../workspace/ContextSearch'
 import { suggestionBlockId, suggestionCountLabel } from '../workspace/suggestionModel'
 import { sourceKindMeta, type NoteRecord, type SourceRecord, type SpaceRecord } from '../workspace/model'
 import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
+import { rememberAttachedFigures } from './figurePromptMode'
 import { SidePanel, useMediaQuery } from '../workspace/sidePanel'
 import { iconButton } from '../workspace/ui'
 import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotStored, type ActivityStep, mentionChip, mentionMenu, mentionRequest, modeRequest, resolveMode, isGroundedAnswer, isNoteAssist, isPracticeQuestions, locatorLabel, MAX_PROMPT, mergeWebSources, MIN_PROMPT, paperByline, paperIds, resolveCitations, revealSegments, segmentAnswer, textLength, answerBlocks, WEB_BUSY_MESSAGE, webSearchBusy, type AnswerSegment, type AssistantTurn, type InlineNode, type ResolvedCitation, type ScopeChoice, type ScopeKind, type Turn, type WebMention } from './aiModel'
@@ -701,6 +702,13 @@ function ChatBody({
       const finalPrompt = blockAttachments.length > 0
         ? formatBlockAttachmentsPrompt(blockAttachments, text)
         : text
+      const figureAtts = blockAttachments.filter((a) => a.kind === 'figure' && a.targetId)
+      if (figureAtts.length > 0 && figureAtts[0]?.noteId) {
+        rememberAttachedFigures(
+          figureAtts[0].noteId,
+          figureAtts.map((a) => a.targetId),
+        )
+      }
       chat.send(finalPrompt, scope, 'note.assist', mergedSelection, at)
       if (selections.length > 0) clearSelection()
       if (blockAttachments.length > 0) clearBlockAttachment()

@@ -18,6 +18,7 @@ import { useNoteIntent } from '@/hooks/use-note-prefetch'
 import { useSharedNotes } from '@/hooks/use-shared-notes'
 import { useSharing } from '@/hooks/use-sharing'
 import { useSpaces } from '@/hooks/use-spaces'
+import { useViewMode } from '@/hooks/use-view-mode'
 import { useHome } from '@/hooks/use-home'
 import { CONTINUE_LIMIT, KIND_ICON, KIND_LABEL, showSeeAll } from './homeModel'
 import { GlassFile } from './GlassFile'
@@ -303,7 +304,7 @@ export function NotesView() {
   const { navigate, openBoard } = useNavigation()
   const { openShareDialog } = useSharing()
   const noteIntent = useNoteIntent()
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
+  const [viewMode, setViewMode] = useViewMode('incantly:view:notes', 'list')
   const [query, setQuery] = useState('')
   const [movingNote, setMovingNote] = useState<NoteRecord | null>(null)
   const [movingNoteId, setMovingNoteId] = useState<string | null>(null)
