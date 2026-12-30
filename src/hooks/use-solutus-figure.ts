@@ -134,11 +134,6 @@ export function useSolutusFigure({
 
   const mountRef = useRef<HTMLDivElement | null>(null)
   const appRef = useRef<MountedApp | null>(null)
-  const updateAttributesRef = useRef(updateAttributes)
-  useEffect(() => {
-    updateAttributesRef.current = updateAttributes
-  }, [updateAttributes])
-  const hydratedRef = useRef(false)
   const isControlsOnly = rawMode === 'controls'
 
   const applyRecord = useCallback((id: string, record: DocumentFigureRecord) => {
@@ -162,24 +157,6 @@ export function useSolutusFigure({
       (record) => {
         if (cancelled) return
         applyRecord(id, record)
-        // Lazily hydrate legacy figureId-only nodes into inline note JSON once per mount.
-        if (editable && !hydratedRef.current) {
-          hydratedRef.current = true
-          const nextRev = (localRevRef.current ?? 0) + 1
-          localRevRef.current = nextRev
-          updateAttributesRef.current({
-            spec: {
-              rev: nextRev,
-              mode: record.mode,
-              script: record.script,
-              height: clampFigureHeight(record.height),
-              axes: record.axes ?? true,
-              grid: record.grid ?? true,
-              lockViewport: record.lockViewport ?? false,
-              layout: record.layout === 'half' ? 'half' : 'full',
-            },
-          })
-        }
       },
       (error: unknown) => {
         if (cancelled) return
@@ -192,7 +169,7 @@ export function useSolutusFigure({
       },
     )
     return () => { cancelled = true }
-  }, [host, applyRecord, editable])
+  }, [host, applyRecord])
 
   const appliedInlineKeyRef = useRef<string | null>(
     inlineRecord && figureId ? `${figureId}:${displayRev ?? 0}:${inlineRecord.script}` : null,
@@ -201,7 +178,6 @@ export function useSolutusFigure({
   useEffect(() => {
     if (!figureId) return
     if (inlineRecord) {
-      hydratedRef.current = true
       const key = `${figureId}:${displayRev ?? 0}:${inlineRecord.script}`
       if (appliedInlineKeyRef.current !== key) {
         appliedInlineKeyRef.current = key
@@ -209,7 +185,12 @@ export function useSolutusFigure({
       }
       return
     }
+    // If already hydrated synchronously via host.peek() on initial mount, skip redundant load.
+    if (loadState.status === 'ready' && loadState.figureId === figureId) {
+      return
+    }
     return startLoad(figureId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [figureId, displayRev, inlineRecord, applyRecord, startLoad])
 
   const effectiveLoadState: FigureLoadState = !figureId
@@ -302,6 +283,24 @@ export function useSolutusFigure({
           setRenderError(firstError && !firstError.ok ? firstError.message : null)
           if (/^\s*@clock\b/m.test(script)) {
             app.clock.setSpeed(playbackSpeedRef.current)
+            if (typeof IntersectionObserver !== 'undefined') {
+              let pausedByObserver = false
+              const io = new IntersectionObserver(
+                (entries) => {
+                  const visible = entries.some((e) => e.isIntersecting)
+                  if (!visible && app.clock.playing) {
+                    pausedByObserver = true
+                    app.clock.pause()
+                  } else if (visible && pausedByObserver) {
+                    pausedByObserver = false
+                    app.clock.play()
+                  }
+                },
+                { rootMargin: '120px 0px', threshold: 0.01 },
+              )
+              io.observe(container)
+              cleanups.push(() => io.disconnect())
+            }
           }
         } else {
           setRenderError(null)

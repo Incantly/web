@@ -2190,23 +2190,20 @@ a.incantly-asset__button {
   padding-inline: 0;
 }
 
-/* Side-by-side 2-column figure pairs on >= 640px ONLY when actually paired with an adjacent half figure */
+/* Side-by-side 2-column figure pairs on >= 640px (only when paired; avoid heavy nested :has()) */
+.incantly-document-editor .incantly-figure-view__frame {
+  contain: layout style;
+}
+
 @media (min-width: 640px) {
-  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']):has(+ .react-renderer.node-incantlyFigure .incantly-figure-view[data-layout='half']),
-  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) + .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) {
+  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure[data-half-pair='true'] {
     display: inline-block;
     width: calc(50% - 0.375rem);
     vertical-align: top;
   }
 
-  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) + .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) {
+  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure[data-half-pair='true'] + .react-renderer.node-incantlyFigure[data-half-pair='true'] {
     margin-inline-start: 0.75rem;
-  }
-
-  .incantly-document-editor .ProseMirror .react-renderer.node-incantlyFigure:has(.incantly-figure-view[data-layout='half']) .incantly-figure-view[data-layout='half'] {
-    display: block;
-    width: 100%;
-    margin-inline-end: 0;
   }
 }
 
