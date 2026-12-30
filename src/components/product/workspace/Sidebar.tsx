@@ -136,36 +136,40 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
   const librarySources = sources.filter((source) => source.status !== 'ARCHIVED' && source.status !== 'DELETED')
   const LIST_LIMIT = 8
 
-  return <aside className="flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3" aria-label="Workspace navigation">
-    <div className="flex min-h-11 items-center justify-between gap-2">
-      <button type="button" onClick={() => navigate('home')} className="flex min-h-11 min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap rounded-lg px-3 text-foreground hover:bg-raised" aria-label="Incantly home">
-        {/* The mark sits in the same 18px column as every icon below it, and the wordmark on the label line. */}
-        <span className="grid w-[1.125rem] shrink-0 place-items-center"><Image src="/incantly-logo.svg" alt="" width={17} height={24} priority /></span>
-        <span className={`font-display text-[1.45rem] leading-none tracking-[-0.05em] ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>incantly</span>
-      </button>
-      {onClose ? <button type="button" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-lg text-foreground hover:bg-raised" aria-label="Close sidebar"><AppIcon name="panel" className="size-5" /></button> : null}
+  return <aside className="flex h-full min-h-0 flex-col overflow-hidden bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3" aria-label="Workspace navigation">
+    <div className="shrink-0">
+      <div className="flex min-h-11 items-center justify-between gap-2">
+        <button type="button" onClick={() => navigate('home')} className="flex min-h-11 min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap rounded-lg px-3 text-foreground hover:bg-raised" aria-label="Incantly home">
+          {/* The mark sits in the same 18px column as every icon below it, and the wordmark on the label line. */}
+          <span className="grid w-[1.125rem] shrink-0 place-items-center"><Image src="/incantly-logo.svg" alt="" width={17} height={24} priority /></span>
+          <span className={`font-display text-[1.45rem] leading-none tracking-[-0.05em] ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>incantly</span>
+        </button>
+        {onClose ? <button type="button" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-lg text-foreground hover:bg-raised" aria-label="Close sidebar"><AppIcon name="panel" className="size-5" /></button> : null}
+      </div>
+
+      <div className="mt-3"><NewMenu collapsed={collapsed} onSelect={onNew} /></div>
     </div>
 
-    <div className="mt-3"><NewMenu collapsed={collapsed} onSelect={onNew} /></div>
+    <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-2">
+      <nav className="grid gap-0.5" aria-label="Main navigation">
+        <RailItem icon="search" label="Search" collapsed={collapsed} active={false} onClick={onOpenSearch} tour="search"><span className={`hidden shrink-0 rounded bg-canvas px-1.5 py-0.5 text-[0.65rem] text-subtle sm:block ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>⌘ K</span></RailItem>
+        <RailItem icon="home" label="Home" collapsed={collapsed} active={view === 'home'} onClick={() => navigate('home')} />
+        <RailItem icon="document" label="All notes" collapsed={collapsed} active={view === 'notes'} onClick={() => navigate('notes')} tour="all-notes">{notes.length ? <span className={`shrink-0 text-xs text-subtle ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>{notes.length}</span> : null}</RailItem>
+      </nav>
 
-    <nav className="mt-3 grid gap-0.5" aria-label="Main navigation">
-      <RailItem icon="search" label="Search" collapsed={collapsed} active={false} onClick={onOpenSearch} tour="search"><span className={`hidden shrink-0 rounded bg-canvas px-1.5 py-0.5 text-[0.65rem] text-subtle sm:block ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>⌘ K</span></RailItem>
-      <RailItem icon="home" label="Home" collapsed={collapsed} active={view === 'home'} onClick={() => navigate('home')} />
-      <RailItem icon="document" label="All notes" collapsed={collapsed} active={view === 'notes'} onClick={() => navigate('notes')} tour="all-notes">{notes.length ? <span className={`shrink-0 text-xs text-subtle ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>{notes.length}</span> : null}</RailItem>
-    </nav>
+      <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'} tour="spaces">
+        {activeSpaces.slice(0, LIST_LIMIT).map((space) => <SpaceRow key={space.id} space={space} active={view === `space:${space.id}`} onOpen={() => navigate(`space:${space.id}`)} onLinkSource={onLinkSource} />)}
+        {activeSpaces.length > LIST_LIMIT ? <RailItem icon="more" label={`${activeSpaces.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('spaces')} /> : null}
+      </Section>
 
-    <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'} tour="spaces">
-      {activeSpaces.slice(0, LIST_LIMIT).map((space) => <SpaceRow key={space.id} space={space} active={view === `space:${space.id}`} onOpen={() => navigate(`space:${space.id}`)} onLinkSource={onLinkSource} />)}
-      {activeSpaces.length > LIST_LIMIT ? <RailItem icon="more" label={`${activeSpaces.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('spaces')} /> : null}
-    </Section>
+      <Section id="sidebar-library" icon="library" title="My Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} active={view === 'library'} tour="library">
+        {librarySources.slice(0, LIST_LIMIT).map((source) => <RailItem key={source.id} icon={sourceKindMeta(source.kind).icon} label={source.title} collapsed={false} active={false} onClick={() => { navigate('library'); onOpenSource(source.id) }}
+          extra={onLinkSource && source.status !== 'ARCHIVED' ? { ...sourceDragProps(source.id, source.title), title: 'Drag onto a Space to add it there' } : undefined} className={onLinkSource ? 'cursor-grab active:cursor-grabbing' : ''} />)}
+        {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label={`${librarySources.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('library')} /> : null}
+      </Section>
+    </div>
 
-    <Section id="sidebar-library" icon="library" title="My Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} active={view === 'library'} tour="library">
-      {librarySources.slice(0, LIST_LIMIT).map((source) => <RailItem key={source.id} icon={sourceKindMeta(source.kind).icon} label={source.title} collapsed={false} active={false} onClick={() => { navigate('library'); onOpenSource(source.id) }}
-        extra={onLinkSource && source.status !== 'ARCHIVED' ? { ...sourceDragProps(source.id, source.title), title: 'Drag onto a Space to add it there' } : undefined} className={onLinkSource ? 'cursor-grab active:cursor-grabbing' : ''} />)}
-      {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label={`${librarySources.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('library')} /> : null}
-    </Section>
-
-    <div className="mt-auto pt-2">
+    <div className="shrink-0 border-t border-default/60 pt-2">
       {plan?.onUpgrade ? <button type="button" onClick={plan.onUpgrade} title={collapsed ? 'Upgrade' : undefined} aria-label={collapsed ? 'Upgrade your plan' : undefined}
         className={`mb-1.5 flex min-h-11 items-center gap-2 overflow-hidden whitespace-nowrap rounded-[0.625rem] bg-button px-[0.6875rem] text-sm font-semibold text-inverse transition-[width,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-button-hover focus-visible:bg-button-hover motion-reduce:transition-none ${collapsed ? 'w-10' : 'w-full justify-center'}`}>
         <AppIcon name="sparkles" className="size-[1.125rem] shrink-0" /><span className={`${fade} ${collapsed ? 'sr-only' : ''}`}>Upgrade</span>
