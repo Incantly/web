@@ -56,6 +56,7 @@ export interface DocumentFigureHost {
   create(input: CreateDocumentFigureInput, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   load(figureId: string, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   peek?(figureId: string): DocumentFigureRecord | undefined
+  cache?(record: DocumentFigureRecord): void
   update(figureId: string, patch: UpdateDocumentFigureInput, options?: { signal?: AbortSignal }): Promise<DocumentFigureRecord>
   remove?(figureId: string, options?: { signal?: AbortSignal }): Promise<void>
   describeError?(error: unknown): string

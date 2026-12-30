@@ -183,6 +183,7 @@ export function useSolutusFigure({
   useEffect(() => {
     if (!figureId) return
     if (inlineRecord) {
+      host.cache?.(inlineRecord)
       const key = `${figureId}:${displayRev ?? 0}:${inlineRecord.script}`
       if (appliedInlineKeyRef.current !== key) {
         appliedInlineKeyRef.current = key

@@ -107,6 +107,9 @@ export function useFiguresState(): FiguresValue {
       create: (input) => createFigure(input),
       load: (figureId) => loadFigure(figureId),
       peek: (figureId) => peekFigure(figureId),
+      cache: (record) => {
+        client.setQueryData<DocumentFigureRecord>(figureQueryKey(record.id), record)
+      },
       update: (figureId, patch) => updateFigure(figureId, patch),
       remove: async (figureId) => {
         client.removeQueries({ queryKey: figureQueryKey(figureId) })

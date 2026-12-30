@@ -210,7 +210,15 @@ function build(doc: ProseMirrorNode, state: Omit<SuggestionState, 'decorations' 
         decorations.push(Decoration.widget(end, (view) => controls(view, suggestion, null), { ...spec(suggestion, ':controls'), side: 1 }))
         continue
       }
-      for (const replaced of targets) decorations.push(Decoration.node(replaced.pos, replaced.pos + replaced.node.nodeSize, { class: `incantly-suggestion-block is-replaced${target.stale ? ' is-stale' : ''}`, 'data-suggestion': suggestion.key }))
+      const isReplacingEmptyParagraph =
+        targets.length === 1 &&
+        only.node.type.name === 'paragraph' &&
+        only.node.textContent.trim().length === 0
+      if (isReplacingEmptyParagraph) {
+        decorations.push(Decoration.node(only.pos, only.pos + only.node.nodeSize, { class: 'incantly-suggestion-empty-replaced', 'data-suggestion': suggestion.key }))
+      } else {
+        for (const replaced of targets) decorations.push(Decoration.node(replaced.pos, replaced.pos + replaced.node.nodeSize, { class: `incantly-suggestion-block is-replaced${target.stale ? ' is-stale' : ''}`, 'data-suggestion': suggestion.key }))
+      }
       const note = target.stale ? 'This text changed since. Accepting may not apply.' : null
       decorations.push(Decoration.widget(end, (view) => newContent(view, suggestion, `incantly-suggestion-insert is-replacement${activeClass(suggestion)}`, note), { ...spec(suggestion, `:replacement:${target.stale}`), side: 1 }))
       continue
