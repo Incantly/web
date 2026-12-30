@@ -147,6 +147,7 @@ function nodeToProseMirror(node: DocumentNode, path: string, issues: DocumentAda
       return { ...base, attrs: compact({ id: node.id, ...node.attrs }) }
     case 'figure': {
       const { figureId, sdkVersion, title, caption, previewAssetId, display } = node.attrs
+      const spec = (node.attrs as Record<string, unknown>).spec
       if (!figureId || !sdkVersion) {
         issues.push({ code: 'invalid_content', path, message: 'Figure node is missing figureId or sdkVersion', action: 'omitted' })
         return null
@@ -161,6 +162,7 @@ function nodeToProseMirror(node: DocumentNode, path: string, issues: DocumentAda
           description: caption,
           previewAssetId,
           display,
+          spec,
         }),
       }
     }
@@ -327,6 +329,7 @@ function nodeFromProseMirror(node: JSONContent, path: string, issues: DocumentAd
           caption,
           previewAssetId: typeof value.previewAssetId === 'string' && value.previewAssetId ? value.previewAssetId : undefined,
           display: value.display === 'card' || value.display === 'preview' ? value.display : undefined,
+          ...(value.spec && typeof value.spec === 'object' ? { spec: value.spec } : {}),
         }),
       }
     }

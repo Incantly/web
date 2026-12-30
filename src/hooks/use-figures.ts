@@ -1,7 +1,7 @@
 'use client'
 
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { createFeatureContext, useFeatureContext } from '@/components/product/features/createFeatureContext'
 import { useNavigation } from '@/hooks/use-navigation'
 import { apiErrorMessage } from '@/lib/api/errors'
@@ -29,6 +29,10 @@ export const FiguresContext = createFeatureContext<FiguresValue>('Figures')
 export function useFiguresState(): FiguresValue {
   const client = useQueryClient()
   const { activeNoteId } = useNavigation()
+  const activeNoteIdRef = useRef(activeNoteId)
+  useEffect(() => {
+    activeNoteIdRef.current = activeNoteId
+  }, [activeNoteId])
 
   return useMemo<FiguresValue>(() => {
     const createFigure = async (
@@ -38,7 +42,7 @@ export function useFiguresState(): FiguresValue {
       const record = await figuresApi.create(
         {
           ...input,
-          noteId: input.noteId ?? activeNoteId ?? undefined,
+          noteId: input.noteId ?? activeNoteIdRef.current ?? undefined,
         },
         signal,
       )
@@ -52,8 +56,12 @@ export function useFiguresState(): FiguresValue {
       return client.fetchQuery({
         queryKey: figureQueryKey(figureId),
         queryFn: ({ signal: querySignal }) => figuresApi.get(figureId, querySignal),
-        staleTime: 60_000,
+        staleTime: 10 * 60_000,
       })
+    }
+
+    const peekFigure = (figureId: string): DocumentFigureRecord | undefined => {
+      return client.getQueryData<FigureDto>(figureQueryKey(figureId))
     }
 
     const updateFigure = async (
@@ -66,9 +74,10 @@ export function useFiguresState(): FiguresValue {
       return record
     }
 
-  const host: DocumentFigureHost = {
+    const host: DocumentFigureHost = {
       create: (input, options) => createFigure(input, options?.signal),
       load: (figureId) => loadFigure(figureId),
+      peek: (figureId) => peekFigure(figureId),
       update: (figureId, patch, options) => updateFigure(figureId, patch, options?.signal),
       remove: async (figureId, options) => {
         await figuresApi.remove(figureId, options?.signal)
@@ -78,7 +87,7 @@ export function useFiguresState(): FiguresValue {
     }
 
     return { host, createFigure, loadFigure, updateFigure }
-  }, [client, activeNoteId])
+  }, [client])
 }
 
 /** `/v1/figures`: shared figure persistence & AI drawing host. Must be used inside `WorkspaceProviders`. */

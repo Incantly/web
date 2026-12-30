@@ -114,10 +114,18 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
   const nodeId = strAttr(node.attrs.id) ?? (figureId ? `figure:${figureId}` : undefined)
   const title = strAttr(node.attrs.concept)
   const caption = strAttr(node.attrs.description)
-  const displayRev =
+  const inlineSpec =
+    node.attrs.spec && typeof node.attrs.spec === 'object'
+      ? (node.attrs.spec as Record<string, unknown>)
+      : null
+  const legacyDisplayRev =
     node.attrs.display && typeof node.attrs.display === 'object' && typeof (node.attrs.display as { rev?: unknown }).rev === 'number'
       ? (node.attrs.display as { rev: number }).rev
       : undefined
+  const displayRev =
+    inlineSpec && typeof inlineSpec.rev === 'number'
+      ? inlineSpec.rev
+      : legacyDisplayRev
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [slidersStripMounted, setSlidersStripMounted] = useState(false)
@@ -129,6 +137,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
     title,
     caption,
     displayRev,
+    inlineDisplay: inlineSpec,
     editable,
     deleteNode,
     updateAttributes,

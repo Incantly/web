@@ -28,9 +28,36 @@ export interface UseSolutusFigureArgs {
   title: string | null
   caption: string | null
   displayRev?: number
+  inlineDisplay?: Record<string, unknown> | null
   editable: boolean
   deleteNode: () => void
   updateAttributes: (attrs: Record<string, unknown>) => void
+}
+
+function parseInlineFigureRecord(
+  figureId: string | null,
+  title: string | null,
+  caption: string | null,
+  display: Record<string, unknown> | null | undefined,
+): DocumentFigureRecord | null {
+  if (!figureId || !display) return null
+  if (typeof display.mode !== 'string' || typeof display.script !== 'string') return null
+  return {
+    id: figureId,
+    noteId: null,
+    sdkVersion: '0.1.0',
+    mode: display.mode,
+    script: display.script,
+    height: typeof display.height === 'number' ? clampFigureHeight(display.height) : FIGURE_HEIGHT_DEFAULT,
+    axes: typeof display.axes === 'boolean' ? display.axes : true,
+    grid: typeof display.grid === 'boolean' ? display.grid : true,
+    lockViewport: typeof display.lockViewport === 'boolean' ? display.lockViewport : false,
+    layout: display.layout === 'half' ? 'half' : 'full',
+    title,
+    caption,
+    createdAt: '',
+    updatedAt: '',
+  }
 }
 
 function collectSliders(app: MountedApp): FigureSlider[] {
@@ -59,6 +86,7 @@ export function useSolutusFigure({
   title,
   caption,
   displayRev,
+  inlineDisplay,
   editable,
   deleteNode,
   updateAttributes,
@@ -68,16 +96,30 @@ export function useSolutusFigure({
   const instanceId = useId()
   const localRevRef = useRef<number | undefined>(displayRev)
 
-  const [loadState, setLoadState] = useState<FigureLoadState>({ status: 'loading', figureId })
-  const [rawMode, setRawMode] = useState<string>('figure')
-  const [mode, setMode] = useState<AppModeId>('figure')
-  const [script, setScript] = useState('')
-  const [draftScript, setDraftScript] = useState('')
-  const [height, setHeightState] = useState(FIGURE_HEIGHT_DEFAULT)
-  const [axes, setAxes] = useState(true)
-  const [grid, setGrid] = useState(true)
-  const [lockViewport, setLockViewport] = useState(false)
-  const [layout, setLayoutState] = useState<'full' | 'half'>('full')
+  const inlineRecord = useMemo(
+    () => parseInlineFigureRecord(figureId, title, caption, inlineDisplay),
+    [figureId, title, caption, inlineDisplay],
+  )
+  const initialRecord = inlineRecord ?? (figureId ? host.peek?.(figureId) ?? null : null)
+
+  const [loadState, setLoadState] = useState<FigureLoadState>(() =>
+    initialRecord && figureId
+      ? { status: 'ready', figureId, record: initialRecord }
+      : { status: 'loading', figureId },
+  )
+  const [rawMode, setRawMode] = useState<string>(() => initialRecord?.mode ?? 'figure')
+  const [mode, setMode] = useState<AppModeId>(() => resolveFigureMode(initialRecord?.mode ?? 'figure'))
+  const [script, setScript] = useState(() => initialRecord?.script ?? '')
+  const [draftScript, setDraftScript] = useState(() => initialRecord?.script ?? '')
+  const [height, setHeightState] = useState(() =>
+    initialRecord ? clampFigureHeight(initialRecord.height) : FIGURE_HEIGHT_DEFAULT,
+  )
+  const [axes, setAxes] = useState(() => initialRecord?.axes ?? true)
+  const [grid, setGrid] = useState(() => initialRecord?.grid ?? true)
+  const [lockViewport, setLockViewport] = useState(() => initialRecord?.lockViewport ?? false)
+  const [layout, setLayoutState] = useState<'full' | 'half'>(() =>
+    initialRecord?.layout === 'half' ? 'half' : 'full',
+  )
   const [sliderOverrides, setSliderOverrides] = useState<Record<string, number>>({})
   const [renderError, setRenderError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -94,23 +136,44 @@ export function useSolutusFigure({
   const appRef = useRef<MountedApp | null>(null)
   const isControlsOnly = rawMode === 'controls'
 
+  const applyRecord = useCallback((id: string, record: DocumentFigureRecord) => {
+    setRawMode(record.mode)
+    setMode(resolveFigureMode(record.mode))
+    setScript(record.script)
+    setDraftScript(record.script)
+    setHeightState(clampFigureHeight(record.height))
+    setAxes(record.axes ?? true)
+    setGrid(record.grid ?? true)
+    setLockViewport(record.lockViewport ?? false)
+    setLayoutState(record.layout === 'half' ? 'half' : 'full')
+    setSliderOverrides({})
+    setRunVersion((v) => v + 1)
+    setLoadState({ status: 'ready', figureId: id, record })
+  }, [])
+
   const startLoad = useCallback((id: string) => {
     let cancelled = false
     host.load(id).then(
       (record) => {
         if (cancelled) return
-        setRawMode(record.mode)
-        setMode(resolveFigureMode(record.mode))
-        setScript(record.script)
-        setDraftScript(record.script)
-        setHeightState(clampFigureHeight(record.height))
-        setAxes(record.axes ?? true)
-        setGrid(record.grid ?? true)
-        setLockViewport(record.lockViewport ?? false)
-        setLayoutState(record.layout === 'half' ? 'half' : 'full')
-        setSliderOverrides({})
-        setRunVersion((v) => v + 1)
-        setLoadState({ status: 'ready', figureId: id, record })
+        applyRecord(id, record)
+        // Lazily hydrate legacy figureId-only nodes into inline note JSON on editable notes.
+        if (editable && !inlineRecord) {
+          const nextRev = (localRevRef.current ?? 0) + 1
+          localRevRef.current = nextRev
+          updateAttributes({
+            spec: {
+              rev: nextRev,
+              mode: record.mode,
+              script: record.script,
+              height: clampFigureHeight(record.height),
+              axes: record.axes ?? true,
+              grid: record.grid ?? true,
+              lockViewport: record.lockViewport ?? false,
+              layout: record.layout === 'half' ? 'half' : 'full',
+            },
+          })
+        }
       },
       (error: unknown) => {
         if (cancelled) return
@@ -123,12 +186,24 @@ export function useSolutusFigure({
       },
     )
     return () => { cancelled = true }
-  }, [host])
+  }, [host, applyRecord, editable, inlineRecord, updateAttributes])
+
+  const appliedInlineKeyRef = useRef<string | null>(
+    inlineRecord && figureId ? `${figureId}:${displayRev ?? 0}:${inlineRecord.script}` : null,
+  )
 
   useEffect(() => {
     if (!figureId) return
+    if (inlineRecord) {
+      const key = `${figureId}:${displayRev ?? 0}:${inlineRecord.script}`
+      if (appliedInlineKeyRef.current !== key) {
+        appliedInlineKeyRef.current = key
+        applyRecord(figureId, inlineRecord)
+      }
+      return
+    }
     return startLoad(figureId)
-  }, [figureId, startLoad])
+  }, [figureId, displayRev, inlineRecord, applyRecord, startLoad])
 
   const effectiveLoadState: FigureLoadState = !figureId
     ? { status: 'error', figureId: null, message: 'Missing figure reference.' }
@@ -340,8 +415,9 @@ export function useSolutusFigure({
   useEffect(() => {
     if (!figureId || displayRev === undefined || displayRev === localRevRef.current) return
     localRevRef.current = displayRev
+    if (inlineRecord) return
     return startLoad(figureId)
-  }, [figureId, displayRev, startLoad])
+  }, [figureId, displayRev, inlineRecord, startLoad])
 
   useEffect(() => {
     if (!figureId || typeof window === 'undefined') return
@@ -395,16 +471,29 @@ export function useSolutusFigure({
     setSaving(true)
     setRenderError(null)
     try {
-      await host.update(figureId, patch)
       const nextRev = Date.now()
       localRevRef.current = nextRev
-      updateAttributes({ display: { rev: nextRev } })
+      // Save directly into the note's inline TipTap/canonical JSON (instant + live Yjs sync)
+      updateAttributes({
+        spec: {
+          rev: nextRev,
+          mode: rawMode,
+          script: patch.script ?? script,
+          height: patch.height !== undefined ? clampFigureHeight(patch.height) : height,
+          axes: patch.axes ?? axes,
+          grid: patch.grid ?? grid,
+          lockViewport: patch.lockViewport ?? lockViewport,
+          layout: patch.layout ?? layout,
+        },
+      })
+      // Dual-write to legacy figures store during migration (non-blocking)
+      void host.update(figureId, patch).catch(() => undefined)
     } catch (error: unknown) {
       setRenderError(host.describeError?.(error) ?? 'Could not save figure changes.')
     } finally {
       setSaving(false)
     }
-  }, [figureId, editable, host, updateAttributes])
+  }, [figureId, editable, host, updateAttributes, rawMode, script, height, axes, grid, lockViewport, layout])
 
   const updateSlider = useCallback((slider: FigureSlider, nextValue: number) => {
     setSliderOverrides((prev) => ({ ...prev, [slider.name]: nextValue }))
