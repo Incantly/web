@@ -46,6 +46,9 @@ function collectSliders(app: MountedApp): FigureSlider[] {
   return sliders
 }
 
+const CLOCK_SPEEDS = [0.125, 0.25, 0.5, 1] as const
+const DEFAULT_CLOCK_SPEED = 0.5
+
 /**
  * Owns all Solutus figure behaviour: server load/save, `@incantly/sdk` mount/destroy,
  * bidirectional `NoteParamsStore` sync, Ask AI updates, standalone slider controls, and delete.
@@ -77,15 +80,14 @@ export function useSolutusFigure({
   const [layout, setLayoutState] = useState<'full' | 'half'>('full')
   const [sliderOverrides, setSliderOverrides] = useState<Record<string, number>>({})
   const [renderError, setRenderError] = useState<string | null>(null)
-const CLOCK_SPEEDS = [0.125, 0.25, 0.5, 1] as const
-const DEFAULT_CLOCK_SPEED = 0.5
-
   const [saving, setSaving] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
   const [aiBusyMode, setAiBusyMode] = useState<'none' | 'edit' | 'sliders' | 'both'>('none')
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(DEFAULT_CLOCK_SPEED)
   const playbackSpeedRef = useRef<number>(DEFAULT_CLOCK_SPEED)
-  playbackSpeedRef.current = playbackSpeed
+  useEffect(() => {
+    playbackSpeedRef.current = playbackSpeed
+  }, [playbackSpeed])
   const [runVersion, setRunVersion] = useState(0)
 
   const mountRef = useRef<HTMLDivElement | null>(null)

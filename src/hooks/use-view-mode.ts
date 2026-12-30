@@ -1,42 +1,55 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
-export type ViewMode = 'list' | 'grid'
+export type ViewMode = 'grid' | 'list'
 
-function readStoredViewMode(key: string, fallback: ViewMode): ViewMode {
+const VIEW_MODE_EVENT = 'incantly:view-mode-change'
+
+function readStoredViewMode(storageKey: string, fallback: ViewMode): ViewMode {
   if (typeof window === 'undefined') return fallback
   try {
-    const raw = window.localStorage.getItem(key)
-    if (raw === 'list' || raw === 'grid') return raw
+    const raw = window.localStorage.getItem(storageKey)
+    if (raw === 'grid' || raw === 'list') return raw
   } catch {
-    // Storage blocked: fall back to default.
+    // Ignore private-browsing / storage quota errors
   }
   return fallback
 }
 
-/**
- * Persists a view's list/grid layout toggle in `localStorage` so opening a note
- * and navigating back keeps the user's chosen layout.
- */
-export function useViewMode(storageKey: string, defaultMode: ViewMode = 'list'): [ViewMode, (next: ViewMode) => void] {
-  const [mode, setModeState] = useState<ViewMode>(() => readStoredViewMode(storageKey, defaultMode))
+function subscribeViewMode(callback: () => void) {
+  if (typeof window === 'undefined') return () => {}
+  const onChange = () => callback()
+  window.addEventListener('storage', onChange)
+  window.addEventListener(VIEW_MODE_EVENT, onChange)
+  return () => {
+    window.removeEventListener('storage', onChange)
+    window.removeEventListener(VIEW_MODE_EVENT, onChange)
+  }
+}
 
-  useEffect(() => {
-    setModeState(readStoredViewMode(storageKey, defaultMode))
-  }, [storageKey, defaultMode])
+/**
+ * Persists a page's grid/list view mode in localStorage so navigating into a note
+ * and returning keeps the user's chosen layout.
+ */
+export function useViewMode(storageKey: string, defaultMode: ViewMode = 'grid') {
+  const mode = useSyncExternalStore(
+    subscribeViewMode,
+    () => readStoredViewMode(storageKey, defaultMode),
+    () => defaultMode,
+  )
 
   const setMode = useCallback(
     (next: ViewMode) => {
-      setModeState(next)
       try {
         window.localStorage.setItem(storageKey, next)
       } catch {
-        // Storage blocked: keep in-memory state.
+        // Ignore storage write errors
       }
+      window.dispatchEvent(new CustomEvent(VIEW_MODE_EVENT, { detail: { storageKey, next } }))
     },
     [storageKey],
   )
 
-  return [mode, setMode]
+  return [mode, setMode] as const
 }

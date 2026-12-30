@@ -96,7 +96,7 @@ function Page({ lines, loading, thumbs, thumbsLoading }: { lines: PreviewLine[];
         const shown = block.lines.filter((line) => !line.figureId || thumbs[line.figureId] !== CONTROLS)
         if (!shown.length) return null
         return <span key={index} className={`my-1.5 grid gap-1.5 ${shown.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {shown.slice(0, 2).map((line, at) => <FigureThumb key={line.figureId ?? at} src={line.figureId ? thumbs[line.figureId] : null} loading={thumbsLoading} />)}
+          {shown.slice(0, 2).map((line, at) => <FigureThumb key={`${line.figureId ?? 'fig'}-${at}`} src={line.figureId ? thumbs[line.figureId] : null} loading={thumbsLoading} />)}
         </span>
       }
       const { line } = block
