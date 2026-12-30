@@ -327,7 +327,6 @@ export function useSolutusFigure({
         panAndZoom: false,
         borderColor: 'none',
         axes: axesRef.current,
-        grid: gridRef.current,
       },
     }).then(
       (app) => {
@@ -342,11 +341,13 @@ export function useSolutusFigure({
           const results = app.run(script)
           const firstError = results.find((item) => !item.ok)
           setRenderError(firstError && !firstError.ok ? firstError.message : null)
+          app.view.setGrid(gridRef.current)
           fitChartViewportIfNeeded(app)
           if (/^\s*@clock\b/m.test(script)) {
             app.clock.setSpeed(playbackSpeedRef.current)
           }
         } else {
+          app.view.setGrid(gridRef.current)
           setRenderError(null)
         }
 
@@ -611,9 +612,11 @@ export function useSolutusFigure({
     const app = appRef.current
     if (app && !app.destroyed) {
       app.view.setGrid(next)
-      const graph = (app as unknown as { screen?: { graph?: { redraw?: () => void }; paint?: () => void } }).screen
-      graph?.graph?.redraw?.()
-      graph?.paint?.()
+      if (!fitChartViewportIfNeeded(app)) {
+        const screen = (app as unknown as { screen?: { graph?: { redraw?: () => void }; paint?: () => void } }).screen
+        screen?.graph?.redraw?.()
+        screen?.paint?.()
+      }
     }
     if (editable) void persistPatch({ grid: next })
   }, [isControlsOnly, grid, editable, persistPatch])
