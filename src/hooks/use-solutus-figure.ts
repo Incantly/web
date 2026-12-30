@@ -123,6 +123,9 @@ export function useSolutusFigure({
   const [layout, setLayoutState] = useState<'full' | 'half'>(() =>
     initialRecord?.layout === 'half' ? 'half' : 'full',
   )
+  const [transparentBg, setTransparentBg] = useState<boolean>(() =>
+    Boolean(inlineDisplay && typeof inlineDisplay.transparentBg === 'boolean' ? inlineDisplay.transparentBg : false),
+  )
   const [sliderOverrides, setSliderOverrides] = useState<Record<string, number>>({})
   const [renderError, setRenderError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -507,6 +510,7 @@ export function useSolutusFigure({
     axes?: boolean
     grid?: boolean
     lockViewport?: boolean
+    transparentBg?: boolean
   }) => {
     if (!figureId || !editable) return
     setSaving(true)
@@ -525,16 +529,21 @@ export function useSolutusFigure({
           grid: patch.grid ?? grid,
           lockViewport: patch.lockViewport ?? lockViewport,
           layout: patch.layout ?? layout,
+          transparentBg: patch.transparentBg ?? transparentBg,
         },
       })
       // Dual-write to legacy figures store during migration (non-blocking)
-      void host.update(figureId, patch).catch(() => undefined)
+      const { transparentBg: _omitBg, ...legacyPatch } = patch
+      void _omitBg
+      if (Object.keys(legacyPatch).length > 0) {
+        void host.update(figureId, legacyPatch).catch(() => undefined)
+      }
     } catch (error: unknown) {
       setRenderError(host.describeError?.(error) ?? 'Could not save figure changes.')
     } finally {
       setSaving(false)
     }
-  }, [figureId, editable, host, updateAttributes, rawMode, script, height, axes, grid, lockViewport, layout])
+  }, [figureId, editable, host, updateAttributes, rawMode, script, height, axes, grid, lockViewport, layout, transparentBg])
 
   const updateSlider = useCallback((slider: FigureSlider, nextValue: number) => {
     setSliderOverrides((prev) => ({ ...prev, [slider.name]: nextValue }))
@@ -579,6 +588,12 @@ export function useSolutusFigure({
     setLayoutState(nextLayout)
     void persistPatch({ layout: nextLayout })
   }, [layout, persistPatch])
+
+  const toggleTransparentBg = useCallback(() => {
+    const next = !transparentBg
+    setTransparentBg(next)
+    if (editable) void persistPatch({ transparentBg: next })
+  }, [transparentBg, editable, persistPatch])
 
   const graphStyle: 'cartesian' | 'first_quadrant' | 'frameless' = !axes
     ? 'frameless'
@@ -683,6 +698,7 @@ export function useSolutusFigure({
     isControlsOnly,
     height,
     layout,
+    transparentBg,
     graphStyle,
     xAxisDraft,
     yAxisDraft,
@@ -706,6 +722,7 @@ export function useSolutusFigure({
     handleScriptKeyDown,
     setHeight,
     toggleLayout,
+    toggleTransparentBg,
     setGraphStyle,
     setAxisFormat,
     set3DCameraView,

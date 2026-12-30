@@ -26,6 +26,45 @@ function formatSliderValue(value: number): string {
   return Number(value.toFixed(2)).toString()
 }
 
+function CornerIconButton({
+  label,
+  active,
+  ariaExpanded,
+  onClick,
+  children,
+}: {
+  label: string
+  active?: boolean
+  ariaExpanded?: boolean
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
+  children: React.ReactNode
+}) {
+  return (
+    <div className="group/tip relative">
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={ariaExpanded}
+        data-active={active ? 'true' : undefined}
+        onClick={onClick}
+        className={`grid size-8 place-items-center rounded-lg transition-colors ${
+          active
+            ? 'bg-button/15 text-button'
+            : 'text-foreground hover:bg-button/15 hover:text-button'
+        }`}
+      >
+        {children}
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+      >
+        {label}
+      </span>
+    </div>
+  )
+}
+
 function IconTipButton({
   label,
   active,
@@ -228,56 +267,69 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
     return () => window.clearTimeout(timer)
   }, [slidersStripVisible, slidersStripMounted])
 
-  const showCornerActions = editable || fig.hasClockAnimation || Boolean(sheetData)
+  const showCornerActions = !fig.isControlsOnly || editable || fig.hasClockAnimation || Boolean(sheetData)
   const cornerActions = showCornerActions ? (
     <div
-      className="incantly-figure-view__corner-actions"
+      role="toolbar"
+      aria-label="Figure actions"
+      className="incantly-figure-view__corner-actions gloss-panel flex items-center gap-0.5 rounded-xl p-1"
       onMouseDown={(event) => event.stopPropagation()}
     >
       {sheetData && fig.loadState.status === 'ready' ? (
-        <button
-          type="button"
-          className="incantly-figure-view__corner-btn inline-flex items-center gap-1"
-          data-active={effectiveViewTab === 'table' ? 'true' : undefined}
-          aria-label={effectiveViewTab === 'table' ? 'Show chart' : 'Show table and CSV'}
-          title={effectiveViewTab === 'table' ? 'Switch back to chart' : 'View data table & CSV'}
+        <CornerIconButton
+          label={effectiveViewTab === 'table' ? 'Show chart' : 'View table & CSV'}
+          active={effectiveViewTab === 'table'}
           onClick={() => setViewTab((v) => (v === 'table' ? 'chart' : 'table'))}
         >
           {effectiveViewTab === 'table' ? (
-            <>
-              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} className="size-3.5">
-                <path d="M2.5 12.5h11M4.5 12.5V8.5M8 12.5V4.5M11.5 12.5V6.5" strokeLinecap="round" />
-              </svg>
-              <span>Chart</span>
-            </>
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <path d="M2.5 14.5h13M5 14.5V9.5M9 14.5V4.5M13 14.5V7" />
+            </svg>
           ) : (
-            <>
-              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} className="size-3.5">
-                <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
-                <path d="M2 6h12M6.5 6v7.5" />
-              </svg>
-              <span>Table</span>
-            </>
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <rect x="2.5" y="3" width="13" height="12" rx="1.5" />
+              <path d="M2.5 7h13M7 7v8" />
+            </svg>
           )}
-        </button>
+        </CornerIconButton>
+      ) : null}
+      {!fig.isControlsOnly && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
+        <CornerIconButton
+          label={fig.transparentBg ? 'Restore background' : 'Remove background'}
+          active={fig.transparentBg}
+          onClick={fig.toggleTransparentBg}
+        >
+          <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+            <rect x="2.5" y="2.5" width="13" height="13" rx="2" strokeDasharray={fig.transparentBg ? '2.5 2' : undefined} />
+            <rect x="4.5" y="4.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="10.5" y="4.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="7.5" y="7.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="4.5" y="10.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="10.5" y="10.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+          </svg>
+        </CornerIconButton>
       ) : null}
       {fig.hasClockAnimation && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
-        <button
-          type="button"
-          className="incantly-figure-view__corner-btn tabular-nums"
-          aria-label={`Animation speed ${fig.playbackSpeed}x`}
-          title="Animation speed (click to cycle 0.125× / 0.25× / 0.5× / 1×)"
-          onClick={fig.cyclePlaybackSpeed}
-        >
-          {fig.playbackSpeed}×
-        </button>
+        <div className="group/tip relative">
+          <button
+            type="button"
+            className="grid h-8 min-w-8 place-items-center rounded-lg px-1.5 text-[11px] font-semibold tabular-nums text-foreground transition-colors hover:bg-button/15 hover:text-button"
+            aria-label={`Animation speed ${fig.playbackSpeed}x`}
+            onClick={fig.cyclePlaybackSpeed}
+          >
+            {fig.playbackSpeed}×
+          </button>
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute right-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+          >
+            Animation speed
+          </span>
+        </div>
       ) : null}
       {editable && activeNoteId ? (
-        <button
-          type="button"
-          className="incantly-figure-view__corner-btn inline-flex items-center gap-1"
-          aria-label="Add figure to chat"
-          title="Add to chat"
+        <CornerIconButton
+          label="Add to chat"
           onClick={(event) => {
             const targetId = figureId ?? nodeId ?? 'figure'
             const thumbnailDataUrl = captureElementSnapshot(
@@ -295,23 +347,29 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
             })
           }}
         >
-          <MascotHeadGlyph className="size-3.5" />
-          <span>Add to chat</span>
-        </button>
+          <MascotHeadGlyph className="size-4" />
+        </CornerIconButton>
       ) : null}
       {editable ? (
-        <button
-          type="button"
-          className="incantly-figure-view__corner-btn"
-          aria-expanded={editingOpen}
-          aria-label={editingOpen ? 'Close figure editor' : 'Edit figure'}
+        <CornerIconButton
+          label={editingOpen ? 'Done editing' : 'Edit figure'}
+          active={editingOpen}
+          ariaExpanded={editingOpen}
           onClick={() => {
             setEditingOpen((open) => !open)
             setConfirmDelete(false)
           }}
         >
-          {editingOpen ? 'Done' : 'Edit'}
-        </button>
+          {editingOpen ? (
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <path d="M3.5 9.5 7 13l7.5-8" />
+            </svg>
+          ) : (
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <path d="M12.5 3.25a1.77 1.77 0 0 1 2.5 2.5L6.5 14.25l-3.5 1 1-3.5 8.5-8.5Z" />
+            </svg>
+          )}
+        </CornerIconButton>
       ) : null}
     </div>
   ) : null
@@ -349,7 +407,10 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
       className="incantly-figure-view"
     >
       {!fig.isControlsOnly ? (
-        <div className="incantly-figure-view__frame">
+        <div
+          className="incantly-figure-view__frame"
+          data-transparent-bg={fig.transparentBg && effectiveViewTab === 'chart' ? 'true' : undefined}
+        >
           {cornerActions}
           {fig.is3D && fig.loadState.status === 'ready' ? (
             <Camera3DViewStrip
@@ -759,6 +820,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           axes={fig.axes}
           grid={fig.grid}
           playbackSpeed={fig.playbackSpeed}
+          transparentBg={fig.transparentBg}
           sheetData={sheetData}
           onEditCell={fig.applySheetCell}
         />

@@ -27,6 +27,7 @@ export interface FigureExpandModalProps {
   axes: boolean
   grid: boolean
   playbackSpeed: number
+  transparentBg?: boolean
   sheetData: ParsedFigureSheet | null
   onEditCell: (cellRef: string, nextValue: string) => void
 }
@@ -41,6 +42,7 @@ export function FigureExpandModal({
   axes,
   grid,
   playbackSpeed,
+  transparentBg = false,
   sheetData,
   onEditCell,
 }: FigureExpandModalProps) {
@@ -467,7 +469,10 @@ export function FigureExpandModal({
             </aside>
           ) : null}
 
-          <div className="incantly-figure-modal__stage-wrap">
+          <div
+            className="incantly-figure-modal__stage-wrap"
+            data-transparent-bg={transparentBg ? 'true' : undefined}
+          >
             <div
               ref={stageRef}
               className="incantly-figure-modal__stage"
