@@ -134,7 +134,7 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
   const [open, setOpen] = useState({ spaces: true, library: true })
   const activeSpaces = spaces.filter((space) => space.status === 'ACTIVE')
   const librarySources = sources.filter((source) => source.status !== 'ARCHIVED' && source.status !== 'DELETED')
-  const LIST_LIMIT = 8
+  const LIST_LIMIT = 4
 
   return <aside className="flex h-full min-h-0 flex-col overflow-hidden bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3" aria-label="Workspace navigation">
     <div className="shrink-0">
@@ -150,7 +150,7 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
       <div className="mt-3"><NewMenu collapsed={collapsed} onSelect={onNew} /></div>
     </div>
 
-    <div className="mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-2">
+    <div className="mt-3 min-h-0 flex-1 overflow-hidden pb-2">
       <nav className="grid gap-0.5" aria-label="Main navigation">
         <RailItem icon="search" label="Search" collapsed={collapsed} active={false} onClick={onOpenSearch} tour="search"><span className={`hidden shrink-0 rounded bg-canvas px-1.5 py-0.5 text-[0.65rem] text-subtle sm:block ${fade} ${collapsed ? 'opacity-0' : 'opacity-100'}`}>⌘ K</span></RailItem>
         <RailItem icon="home" label="Home" collapsed={collapsed} active={view === 'home'} onClick={() => navigate('home')} />
@@ -159,13 +159,13 @@ export function Sidebar({ view, notes, spaces, sources, navigate, onNew, onOpenS
 
       <Section id="sidebar-spaces" icon="space" title="Spaces" collapsed={collapsed} open={open.spaces} onToggle={() => setOpen((current) => ({ ...current, spaces: !current.spaces }))} onOverview={() => navigate('spaces')} active={view === 'spaces'} tour="spaces">
         {activeSpaces.slice(0, LIST_LIMIT).map((space) => <SpaceRow key={space.id} space={space} active={view === `space:${space.id}`} onOpen={() => navigate(`space:${space.id}`)} onLinkSource={onLinkSource} />)}
-        {activeSpaces.length > LIST_LIMIT ? <RailItem icon="more" label={`${activeSpaces.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('spaces')} /> : null}
+        {activeSpaces.length > LIST_LIMIT ? <RailItem icon="more" label="Check more" collapsed={false} active={false} onClick={() => navigate('spaces')} /> : null}
       </Section>
 
       <Section id="sidebar-library" icon="library" title="My Library" collapsed={collapsed} open={open.library} onToggle={() => setOpen((current) => ({ ...current, library: !current.library }))} onOverview={() => navigate('library')} active={view === 'library'} tour="library">
         {librarySources.slice(0, LIST_LIMIT).map((source) => <RailItem key={source.id} icon={sourceKindMeta(source.kind).icon} label={source.title} collapsed={false} active={false} onClick={() => { navigate('library'); onOpenSource(source.id) }}
           extra={onLinkSource && source.status !== 'ARCHIVED' ? { ...sourceDragProps(source.id, source.title), title: 'Drag onto a Space to add it there' } : undefined} className={onLinkSource ? 'cursor-grab active:cursor-grabbing' : ''} />)}
-        {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label={`${librarySources.length - LIST_LIMIT} more`} collapsed={false} active={false} onClick={() => navigate('library')} /> : null}
+        {librarySources.length > LIST_LIMIT ? <RailItem icon="more" label="Check more" collapsed={false} active={false} onClick={() => navigate('library')} /> : null}
       </Section>
     </div>
 
