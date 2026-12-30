@@ -1,7 +1,7 @@
 'use client'
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   AXIS_NUMBER_TYPE_OPTIONS,
   FIGURE_HEIGHT_PRESETS,
@@ -129,6 +129,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [slidersStripMounted, setSlidersStripMounted] = useState(false)
+  const wrapperRef = useRef<HTMLElement | null>(null)
   const assistant = useAssistantOptional()
   const activeNoteId = assistant?.context.note?.id ?? null
 
@@ -144,6 +145,37 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
   })
 
   const slidersStripVisible = !fig.isControlsOnly && (fig.aiBusyMode === 'sliders' || fig.aiBusyMode === 'both')
+
+  // Sync O(1) `data-half-pair` attribute on the TipTap `.react-renderer.node-incantlyFigure`
+  // host so adjacent `layout="half"` figures sit side-by-side while lone `half` figures stay full-width.
+  useEffect(() => {
+    const host = wrapperRef.current?.closest('.react-renderer.node-incantlyFigure') as HTMLElement | null
+    if (!host) return
+    const syncPairState = (el: HTMLElement | null) => {
+      if (!el || !el.classList.contains('node-incantlyFigure')) return
+      const isHalf = el.dataset.figureLayout === 'half'
+      const prev = el.previousElementSibling as HTMLElement | null
+      const next = el.nextElementSibling as HTMLElement | null
+      const paired =
+        isHalf &&
+        ((prev?.classList.contains('node-incantlyFigure') && prev.dataset.figureLayout === 'half') ||
+          (next?.classList.contains('node-incantlyFigure') && next.dataset.figureLayout === 'half'))
+      if (paired) el.dataset.halfPair = 'true'
+      else delete el.dataset.halfPair
+    }
+    host.dataset.figureLayout = fig.layout
+    const prev = host.previousElementSibling as HTMLElement | null
+    const next = host.nextElementSibling as HTMLElement | null
+    syncPairState(host)
+    syncPairState(prev)
+    syncPairState(next)
+    return () => {
+      delete host.dataset.figureLayout
+      delete host.dataset.halfPair
+      syncPairState(prev)
+      syncPairState(next)
+    }
+  }, [fig.layout])
 
   useEffect(() => {
     if (slidersStripVisible) {
@@ -235,6 +267,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
 
   return (
     <NodeViewWrapper
+      ref={wrapperRef}
       as="figure"
       data-node-id={nodeId}
       data-incantly-figure=""
