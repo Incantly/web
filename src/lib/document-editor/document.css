@@ -522,11 +522,30 @@
 }
 
 .incantly-document-editor .ProseMirror div[data-type='block-math'] {
+  display: flex;
+  justify-content: center;
   overflow-x: auto;
-  padding: 0.8rem 1rem;
-  border: 1px solid var(--incantly-document-border);
+  padding: 0.5rem 0.25rem;
+  margin: 0.75rem 0;
+  border: 1px solid transparent;
   border-radius: 0.5rem;
+  background: transparent;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.incantly-document-editor .ProseMirror div[data-type='block-math']:hover {
+  background: color-mix(in srgb, var(--incantly-document-border) 16%, transparent);
+}
+
+.incantly-document-editor .ProseMirror div[data-type='block-math'].ProseMirror-selectednode {
+  border-color: var(--incantly-document-border);
   background: color-mix(in srgb, var(--incantly-document-border) 22%, transparent);
+}
+
+.incantly-document-editor .ProseMirror div[data-type='block-math'] .katex-display {
+  margin: 0.25rem 0;
 }
 
 /* Math formula editor (bubble toolbar). */

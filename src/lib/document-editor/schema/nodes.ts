@@ -136,6 +136,8 @@ const StockBlockMath = TiptapBlockMath.extend({
       },
     }
   },
+}).configure({
+  katexOptions: { displayMode: true, throwOnError: false },
 })
 
 /**
@@ -147,6 +149,8 @@ const StockInlineMath = InlineMath.extend({
   addInputRules() {
     return []
   },
+}).configure({
+  katexOptions: { displayMode: false, throwOnError: false },
 })
 
 const Checklist = Node.create({
