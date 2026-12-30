@@ -164,6 +164,11 @@ const SLIDER_LINE_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\s+i
 const SLIDER_COLOR_RE = /\bcolor\s*=\s*"?((?:#[0-9a-f]{3,8}|[a-z]+))"?/i
 const SLIDER_COMMENT_RE = /\s+#\s+(.+)$/
 
+export const MAX_SHEET_ROWS = 200
+export const MAX_SHEET_COLS = 26
+export const MAX_SHEET_CELLS = 2000
+export const MAX_SHEET_CELL_CHARS = 120
+
 export interface SheetCell {
   readonly ref: string
   readonly col: string
@@ -177,16 +182,19 @@ export interface ParsedFigureSheet {
   readonly rows: readonly number[]
   readonly cells: Readonly<Record<string, SheetCell>>
   readonly isSheetNative: boolean
+  readonly truncated?: boolean
 }
 
 const SHEET_CELL_RE = /^\s*([A-Z]{1,2})(\d{1,3})\s*=\s*(.+?)\s*$/
 const LIST_VAR_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\[([^\]]+)\]\s*$/
 
-/** Extracts `@sheet` cell definitions (e.g. `A1 = "Jan"`, `B1 = 42`) or top-level data lists from a Solutus script. */
+/** Extracts `@sheet` cell definitions (e.g. `A1 = "Jan"`, `B1 = 42`) or top-level data lists from a Solutus script, capped to safe inline limits. */
 export function parseSheetFromScript(script: string): ParsedFigureSheet | null {
   const cells: Record<string, SheetCell> = {}
   const colSet = new Set<string>()
   const rowSet = new Set<number>()
+  let cellCount = 0
+  let truncated = false
 
   for (const line of script.split('\n')) {
     const clean = line.replace(/#.*$/, '').trim()
@@ -195,19 +203,24 @@ export function parseSheetFromScript(script: string): ParsedFigureSheet | null {
     if (!match) continue
     const col = match[1]
     const row = Number(match[2])
+    if (row > MAX_SHEET_ROWS || colSet.size >= MAX_SHEET_COLS && !colSet.has(col) || cellCount >= MAX_SHEET_CELLS) {
+      truncated = true
+      continue
+    }
     const ref = `${col}${row}`
     const rawExpr = match[3].replace(/\s+with\b.*$/i, '').trim()
-    const unquoted = rawExpr.replace(/^"(.*)"$/, '$1')
+    const unquoted = rawExpr.replace(/^"(.*)"$/, '$1').slice(0, MAX_SHEET_CELL_CHARS)
     const isNumeric = /^-?\d+(?:\.\d+)?$/.test(unquoted)
     cells[ref] = { ref, col, row, raw: unquoted, isNumeric }
     colSet.add(col)
     rowSet.add(row)
+    cellCount += 1
   }
 
   if (Object.keys(cells).length > 0) {
     const columns = [...colSet].sort((a, b) => a.length - b.length || a.localeCompare(b))
     const rows = [...rowSet].sort((a, b) => a - b)
-    return { columns, rows, cells, isSheetNative: true }
+    return { columns, rows, cells, isSheetNative: true, ...(truncated ? { truncated } : {}) }
   }
 
   // Fallback: detect named data lists (e.g. `labels = ["A", "B"]`, `vals = [10, 20]`) for read-only Table/CSV view
@@ -216,17 +229,23 @@ export function parseSheetFromScript(script: string): ParsedFigureSheet | null {
     const clean = line.replace(/#.*$/, '').trim()
     const match = LIST_VAR_RE.exec(clean)
     if (!match) continue
-    const items = match[2]
+    if (listCols.length >= MAX_SHEET_COLS) {
+      truncated = true
+      break
+    }
+    const allItems = match[2]
       .split(',')
-      .map((s) => s.trim().replace(/^"(.*)"$/, '$1'))
+      .map((s) => s.trim().replace(/^"(.*)"$/, '$1').slice(0, MAX_SHEET_CELL_CHARS))
       .filter(Boolean)
+    if (allItems.length > MAX_SHEET_ROWS) truncated = true
+    const items = allItems.slice(0, MAX_SHEET_ROWS)
     if (items.length >= 2) {
       listCols.push({ name: match[1], items })
     }
   }
   if (listCols.length === 0) return null
 
-  const maxRows = Math.max(...listCols.map((c) => c.items.length))
+  const maxRows = Math.min(MAX_SHEET_ROWS, Math.max(...listCols.map((c) => c.items.length)))
   const columns = listCols.map((c) => c.name)
   const rows = Array.from({ length: maxRows }, (_, i) => i + 1)
   for (const col of listCols) {
@@ -235,12 +254,12 @@ export function parseSheetFromScript(script: string): ParsedFigureSheet | null {
       cells[ref] = { ref, col: col.name, row: idx + 1, raw: val, isNumeric: /^-?\d+(?:\.\d+)?$/.test(val) }
     })
   }
-  return { columns, rows, cells, isSheetNative: false }
+  return { columns, rows, cells, isSheetNative: false, ...(truncated ? { truncated } : {}) }
 }
 
 /** Updates one `@sheet` cell assignment (e.g. `B2`) inside a Solutus script while preserving everything else. */
 export function updateSheetCellInScript(script: string, cellRef: string, nextValue: string): string {
-  const trimmed = nextValue.trim()
+  const trimmed = nextValue.trim().slice(0, MAX_SHEET_CELL_CHARS)
   const formatted = /^-?\d+(?:\.\d+)?$/.test(trimmed)
     ? trimmed
     : `"${trimmed.replace(/"/g, "'")}"`

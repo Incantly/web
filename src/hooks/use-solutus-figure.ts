@@ -119,6 +119,12 @@ export function useSolutusFigure({
   )
   const [axes, setAxes] = useState(() => initialRecord?.axes ?? true)
   const [grid, setGrid] = useState(() => initialRecord?.grid ?? true)
+  const axesRef = useRef(axes)
+  const gridRef = useRef(grid)
+  useEffect(() => {
+    axesRef.current = axes
+    gridRef.current = grid
+  }, [axes, grid])
   const [lockViewport, setLockViewport] = useState(() => initialRecord?.lockViewport ?? false)
   const [layout, setLayoutState] = useState<'full' | 'half'>(() =>
     initialRecord?.layout === 'half' ? 'half' : 'full',
@@ -320,8 +326,8 @@ export function useSolutusFigure({
         dragPoints: true,
         panAndZoom: false,
         borderColor: 'none',
-        axes,
-        grid,
+        axes: axesRef.current,
+        grid: gridRef.current,
       },
     }).then(
       (app) => {
@@ -454,7 +460,7 @@ export function useSolutusFigure({
       mounted?.destroy()
       if (mounted && appRef.current === mounted) appRef.current = null
     }
-  }, [effectiveLoadState.status, isControlsOnly, schedulerMounted, mode, script, height, axes, grid, lockViewport, noteParams, instanceId, runVersion])
+  }, [effectiveLoadState.status, isControlsOnly, schedulerMounted, mode, script, height, lockViewport, noteParams, instanceId, runVersion])
 
   useEffect(() => {
     if (!figureId || displayRev === undefined || displayRev === localRevRef.current) return
@@ -517,13 +523,15 @@ export function useSolutusFigure({
     setRenderError(null)
     try {
       const nextRev = Date.now()
+      const nextScript = patch.script ?? script
       localRevRef.current = nextRev
+      appliedInlineKeyRef.current = `${figureId}:${nextRev}:${nextScript}`
       // Save directly into the note's inline TipTap/canonical JSON (instant + live Yjs sync)
       updateAttributes({
         spec: {
           rev: nextRev,
           mode: rawMode,
-          script: patch.script ?? script,
+          script: nextScript,
           height: patch.height !== undefined ? clampFigureHeight(patch.height) : height,
           axes: patch.axes ?? axes,
           grid: patch.grid ?? grid,
@@ -598,7 +606,15 @@ export function useSolutusFigure({
   const toggleGrid = useCallback(() => {
     if (isControlsOnly) return
     const next = !grid
+    gridRef.current = next
     setGrid(next)
+    const app = appRef.current
+    if (app && !app.destroyed) {
+      app.view.setGrid(next)
+      const graph = (app as unknown as { screen?: { graph?: { redraw?: () => void }; paint?: () => void } }).screen
+      graph?.graph?.redraw?.()
+      graph?.paint?.()
+    }
     if (editable) void persistPatch({ grid: next })
   }, [isControlsOnly, grid, editable, persistPatch])
 
@@ -619,9 +635,19 @@ export function useSolutusFigure({
     } else if (nextStyle === 'cartesian' && /^\s*@view\b/m.test(script)) {
       nextScript = script.replace(/^\s*@view[^\n]*\n?/m, '')
     }
+    axesRef.current = nextAxes
+    gridRef.current = nextGrid
     setAxes(nextAxes)
     setGrid(nextGrid)
     setLockViewport(nextLock)
+    const app = appRef.current
+    if (app && !app.destroyed && nextScript === script) {
+      app.view.setAxes(nextAxes)
+      app.view.setGrid(nextGrid)
+      const graph = (app as unknown as { screen?: { graph?: { redraw?: () => void }; paint?: () => void } }).screen
+      graph?.graph?.redraw?.()
+      graph?.paint?.()
+    }
     if (nextScript !== script) {
       setScript(nextScript)
       setDraftScript(nextScript)
