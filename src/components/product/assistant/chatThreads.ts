@@ -71,7 +71,19 @@ export function loadThreadTurns(userId: string, scopeKey: string, threadId: stri
 
 export function saveThreadTurns(userId: string, scopeKey: string, threadId: string, turns: Turn[]) {
   try {
-    localStorage.setItem(threadTurnsKey(userId, scopeKey, threadId), JSON.stringify(turns.slice(-MAX_TURNS_PER_THREAD)))
+    // Strip large base64 image payloads before persisting to localStorage so storage quota is never exceeded.
+    const compact = turns.slice(-MAX_TURNS_PER_THREAD).map((turn) => {
+      if (turn.role === 'user' && turn.images?.length) {
+        const { images: _drop, ...rest } = turn
+        return rest
+      }
+      if (turn.role === 'assistant' && turn.request?.images?.length) {
+        const { images: _drop, ...restReq } = turn.request
+        return { ...turn, request: restReq }
+      }
+      return turn
+    })
+    localStorage.setItem(threadTurnsKey(userId, scopeKey, threadId), JSON.stringify(compact))
   } catch {
     /* ignore storage quota / privacy mode failures */
   }

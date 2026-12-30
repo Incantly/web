@@ -54,6 +54,8 @@ type PromptInputProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value
   onMention?: (value: string) => void
   /** Called instead of inserting text when a paste exceeds `longPasteThreshold` characters. */
   onLongPaste?: (text: string) => void
+  /** Called when one or more image files are pasted or dropped into the composer. */
+  onImageFiles?: (files: File[]) => void
   /** Character threshold above which pasted text is intercepted by `onLongPaste` (default 1,500). */
   longPasteThreshold?: number
   onSubmit?: (value: string) => void
@@ -170,7 +172,7 @@ function SpeakingWaveGlyph({ levels, transcribing }: { levels: readonly [number,
   )
 }
 
-export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onLongPaste, longPasteThreshold = 1_500, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, onPaste, ...textareaProps }: PromptInputProps) {
+export function PromptInput({ value, defaultValue = '', onValueChange, actions = [], onAction, mentions = [], onMention, onLongPaste, onImageFiles, longPasteThreshold = 1_500, onSubmit, loading = false, onStop, minRows = 1, maxRows = 8, leadingAction, header, hint, canSubmit: allowed = true, allowEmpty = false, className = '', disabled, placeholder = 'Ask about your notes…', 'aria-label': ariaLabel = 'Message', onKeyDown, onPaste, ...textareaProps }: PromptInputProps) {
   const textarea = useRef<HTMLTextAreaElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -592,7 +594,22 @@ export function PromptInput({ value, defaultValue = '', onValueChange, actions =
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     onPaste?.(event)
-    if (event.defaultPrevented || !onLongPaste) return
+    if (event.defaultPrevented) return
+    if (onImageFiles && event.clipboardData) {
+      const imageFiles: File[] = []
+      for (const item of Array.from(event.clipboardData.items ?? [])) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const file = item.getAsFile()
+          if (file) imageFiles.push(file)
+        }
+      }
+      if (imageFiles.length > 0) {
+        event.preventDefault()
+        onImageFiles(imageFiles)
+        return
+      }
+    }
+    if (!onLongPaste) return
     const pasted = event.clipboardData?.getData('text/plain') ?? ''
     if (pasted.length >= longPasteThreshold) {
       event.preventDefault()
