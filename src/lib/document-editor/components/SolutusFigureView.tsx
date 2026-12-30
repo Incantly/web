@@ -1,10 +1,12 @@
 'use client'
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   AXIS_NUMBER_TYPE_OPTIONS,
   FIGURE_HEIGHT_PRESETS,
+  parseSheetFromScript,
+  sheetToCsv,
   type AxisNumberTypeId,
 } from '@/components/product/workspace/figureModel'
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
@@ -14,6 +16,7 @@ import { captureElementSnapshot, rememberBlockSnapshot } from '@/components/prod
 import { Select } from '@/components/product/workspace/Select'
 import { Camera3DViewStrip } from '@/components/product/workspace/Camera3DViewStrip'
 import { FigureGenerationOverlay } from './FigureGenerationOverlay'
+import { FigureExpandModal } from './FigureExpandModal'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
@@ -129,6 +132,11 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [slidersStripMounted, setSlidersStripMounted] = useState(false)
+  const [viewTab, setViewTab] = useState<'chart' | 'table'>('chart')
+  const [tableSubView, setTableSubView] = useState<'grid' | 'csv'>('grid')
+  const [copiedCsv, setCopiedCsv] = useState(false)
+  const [editingCells, setEditingCells] = useState<Record<string, string>>({})
+  const [expandOpen, setExpandOpen] = useState(false)
   const wrapperRef = useRef<HTMLElement | null>(null)
   const assistant = useAssistantOptional()
   const activeNoteId = assistant?.context.note?.id ?? null
@@ -143,6 +151,37 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
     deleteNode,
     updateAttributes,
   })
+
+  const sheetData = useMemo(
+    () => (!fig.isControlsOnly ? parseSheetFromScript(fig.draftScript || fig.script) : null),
+    [fig.isControlsOnly, fig.draftScript, fig.script],
+  )
+  const csvText = useMemo(() => (sheetData ? sheetToCsv(sheetData) : ''), [sheetData])
+  const effectiveViewTab = sheetData ? viewTab : 'chart'
+
+  const commitInlineCell = (ref: string, rawFallback: string) => {
+    const draft = editingCells[ref]
+    if (draft === undefined) return
+    setEditingCells((prev) => {
+      const next = { ...prev }
+      delete next[ref]
+      return next
+    })
+    if (draft.trim() !== rawFallback.trim()) {
+      fig.applySheetCell(ref, draft)
+    }
+  }
+
+  const handleCopyCsv = async () => {
+    if (!csvText) return
+    try {
+      await navigator.clipboard.writeText(csvText)
+      setCopiedCsv(true)
+      window.setTimeout(() => setCopiedCsv(false), 1600)
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
 
   const slidersStripVisible = !fig.isControlsOnly && (fig.aiBusyMode === 'sliders' || fig.aiBusyMode === 'both')
 
@@ -189,12 +228,40 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
     return () => window.clearTimeout(timer)
   }, [slidersStripVisible, slidersStripMounted])
 
-  const cornerActions = editable || fig.hasClockAnimation ? (
+  const showCornerActions = editable || fig.hasClockAnimation || Boolean(sheetData)
+  const cornerActions = showCornerActions ? (
     <div
       className="incantly-figure-view__corner-actions"
       onMouseDown={(event) => event.stopPropagation()}
     >
-      {fig.hasClockAnimation && fig.loadState.status === 'ready' ? (
+      {sheetData && fig.loadState.status === 'ready' ? (
+        <button
+          type="button"
+          className="incantly-figure-view__corner-btn inline-flex items-center gap-1"
+          data-active={effectiveViewTab === 'table' ? 'true' : undefined}
+          aria-label={effectiveViewTab === 'table' ? 'Show chart' : 'Show table and CSV'}
+          title={effectiveViewTab === 'table' ? 'Switch back to chart' : 'View data table & CSV'}
+          onClick={() => setViewTab((v) => (v === 'table' ? 'chart' : 'table'))}
+        >
+          {effectiveViewTab === 'table' ? (
+            <>
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} className="size-3.5">
+                <path d="M2.5 12.5h11M4.5 12.5V8.5M8 12.5V4.5M11.5 12.5V6.5" strokeLinecap="round" />
+              </svg>
+              <span>Chart</span>
+            </>
+          ) : (
+            <>
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} className="size-3.5">
+                <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+                <path d="M2 6h12M6.5 6v7.5" />
+              </svg>
+              <span>Table</span>
+            </>
+          )}
+        </button>
+      ) : null}
+      {fig.hasClockAnimation && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
         <button
           type="button"
           className="incantly-figure-view__corner-btn tabular-nums"
@@ -307,17 +374,136 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
             <div className="relative" style={{ minHeight: fig.height }}>
               <div
                 ref={fig.mountRef}
-                className="incantly-figure-view__stage"
+                className={`incantly-figure-view__stage${effectiveViewTab === 'table' ? ' hidden' : ''}`}
                 style={{ minHeight: fig.height }}
                 onMouseDown={(event) => event.stopPropagation()}
               />
-              {!fig.schedulerMounted && fig.frozenSnapshot ? (
+              {!fig.schedulerMounted && fig.frozenSnapshot && effectiveViewTab === 'chart' ? (
                 <img
                   src={fig.frozenSnapshot}
                   alt={title ?? 'Figure preview'}
                   className="pointer-events-none absolute inset-0 size-full object-contain"
                 />
               ) : null}
+              {effectiveViewTab === 'table' && sheetData ? (
+                <div
+                  className="incantly-figure-view__sheet"
+                  style={{ minHeight: fig.height }}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <div className="incantly-figure-view__sheet-header">
+                    <div className="incantly-figure-view__segmented" role="tablist" aria-label="Inline data view">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tableSubView === 'grid'}
+                        data-active={tableSubView === 'grid' ? 'true' : undefined}
+                        className="incantly-figure-view__seg-btn"
+                        onClick={() => setTableSubView('grid')}
+                      >
+                        Table
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tableSubView === 'csv'}
+                        data-active={tableSubView === 'csv' ? 'true' : undefined}
+                        className="incantly-figure-view__seg-btn"
+                        onClick={() => setTableSubView('csv')}
+                      >
+                        CSV
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {sheetData.isSheetNative ? (
+                        <span className="incantly-figure-view__sheet-hint">Edit cells to update chart</span>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="incantly-figure-view__sheet-action"
+                        onClick={handleCopyCsv}
+                      >
+                        {copiedCsv ? 'Copied' : 'Copy CSV'}
+                      </button>
+                    </div>
+                  </div>
+                  {tableSubView === 'grid' ? (
+                    <div className="incantly-figure-view__table-wrap">
+                      <table className="incantly-figure-view__table">
+                        <thead>
+                          <tr>
+                            <th className="incantly-figure-view__th-row">#</th>
+                            {sheetData.columns.map((col) => (
+                              <th key={col}>{col}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sheetData.rows.map((r) => (
+                            <tr key={r}>
+                              <td className="incantly-figure-view__td-row">{r}</td>
+                              {sheetData.columns.map((col) => {
+                                const key = sheetData.isSheetNative ? `${col}${r}` : `${col}:${r}`
+                                const cell = sheetData.cells[key]
+                                const raw = cell?.raw ?? ''
+                                const val = key in editingCells ? editingCells[key] : raw
+                                return (
+                                  <td key={key}>
+                                    {sheetData.isSheetNative ? (
+                                      <input
+                                        type="text"
+                                        aria-label={`Cell ${key}`}
+                                        className="incantly-figure-view__cell-input"
+                                        value={val}
+                                        onChange={(e) =>
+                                          setEditingCells((prev) => ({ ...prev, [key]: e.target.value }))
+                                        }
+                                        onBlur={() => commitInlineCell(key, raw)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.currentTarget.blur()
+                                          }
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="incantly-figure-view__cell-readonly">{raw}</span>
+                                    )}
+                                  </td>
+                                )
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <pre className="incantly-figure-view__csv-pre">{csvText}</pre>
+                  )}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="incantly-figure-view__expand-btn"
+                data-clock-offset={fig.hasClockAnimation && effectiveViewTab === 'chart' ? 'true' : undefined}
+                aria-label="Expand figure"
+                title="Expand interactive view"
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={() => setExpandOpen(true)}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-3.5"
+                >
+                  <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+                </svg>
+              </button>
             </div>
           )}
           <FigureGenerationOverlay
@@ -562,6 +748,21 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
         </div>
       ) : null}
 
+      {!fig.isControlsOnly && fig.loadState.status === 'ready' ? (
+        <FigureExpandModal
+          open={expandOpen}
+          onClose={() => setExpandOpen(false)}
+          title={title}
+          mode={fig.mode}
+          rawMode={fig.rawMode}
+          script={fig.script}
+          axes={fig.axes}
+          grid={fig.grid}
+          playbackSpeed={fig.playbackSpeed}
+          sheetData={sheetData}
+          onEditCell={fig.applySheetCell}
+        />
+      ) : null}
     </NodeViewWrapper>
   )
 }

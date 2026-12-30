@@ -6,11 +6,13 @@ import {
   applyAxisToScript,
   clampFigureHeight,
   FIGURE_HEIGHT_DEFAULT,
+  fitChartViewportIfNeeded,
   parseAxisFromScript,
   parseFigureSlider,
   parseSlidersFromScript,
   resolveFigureMode,
   solutusColorToCss,
+  updateSheetCellInScript,
   type AxisFormatDraft,
   type FigureSlider,
 } from '@/components/product/workspace/figureModel'
@@ -331,6 +333,7 @@ export function useSolutusFigure({
           const results = app.run(script)
           const firstError = results.find((item) => !item.ok)
           setRenderError(firstError && !firstError.ok ? firstError.message : null)
+          fitChartViewportIfNeeded(app)
           if (/^\s*@clock\b/m.test(script)) {
             app.clock.setSpeed(playbackSpeedRef.current)
           }
@@ -652,6 +655,16 @@ export function useSolutusFigure({
     if (editable) void persistPatch({ script: nextScript })
   }, [isControlsOnly, script, editable, persistPatch])
 
+  const applySheetCell = useCallback((cellRef: string, nextValue: string) => {
+    if (isControlsOnly) return
+    const nextScript = updateSheetCellInScript(script, cellRef, nextValue)
+    if (nextScript === script) return
+    setScript(nextScript)
+    setDraftScript(nextScript)
+    setRunVersion((v) => v + 1)
+    if (editable) void persistPatch({ script: nextScript })
+  }, [isControlsOnly, script, editable, persistPatch])
+
   const retryLoad = useCallback(() => {
     if (!figureId) return
     setLoadState({ status: 'loading', figureId })
@@ -662,6 +675,10 @@ export function useSolutusFigure({
     mountRef,
     loadState: effectiveLoadState,
     rawMode,
+    mode,
+    script,
+    axes,
+    grid,
     is3D,
     isControlsOnly,
     height,
@@ -685,6 +702,7 @@ export function useSolutusFigure({
     runScript,
     saveScript,
     applyScript,
+    applySheetCell,
     handleScriptKeyDown,
     setHeight,
     toggleLayout,

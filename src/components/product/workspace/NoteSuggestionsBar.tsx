@@ -17,7 +17,7 @@ const small = 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-
 export function NoteSuggestionsBar({ review }: { review: Review }) {
   const { count, notice, canUndo } = review
   if (!count && !notice && !canUndo) return null
-  return <div className="pointer-events-none sticky top-3 z-20 flex justify-end px-4 pt-1">
+  return <div className="pointer-events-none sticky top-3 z-20 flex h-0 items-start justify-end overflow-visible px-4 pt-1">
     <div role="region" aria-label="Suggested changes"
       onPointerEnter={() => review.hold(true)} onPointerLeave={() => review.hold(false)}
       onFocus={() => review.hold(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) review.hold(false) }}
