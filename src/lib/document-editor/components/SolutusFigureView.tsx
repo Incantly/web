@@ -310,6 +310,19 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           </svg>
         </CornerIconButton>
       ) : null}
+      {!fig.isControlsOnly && !fig.is3D && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
+        <CornerIconButton
+          label={fig.grid ? 'Hide grid lines' : 'Show grid lines'}
+          active={!fig.grid}
+          onClick={fig.toggleGrid}
+        >
+          <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+            <path d="M3 14.5h12M3 3.5v11" />
+            <path d="M7 4v10M11 4v10M3.5 7h11M3.5 11h11" strokeOpacity={fig.grid ? 0.85 : 0.25} strokeDasharray={fig.grid ? undefined : '2 2'} />
+            {!fig.grid ? <path d="M3.5 3.5l11 11" strokeWidth={1.6} /> : null}
+          </svg>
+        </CornerIconButton>
+      ) : null}
       {fig.hasClockAnimation && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
         <div className="group/tip relative">
           <button

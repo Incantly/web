@@ -595,6 +595,13 @@ export function useSolutusFigure({
     if (editable) void persistPatch({ transparentBg: next })
   }, [transparentBg, editable, persistPatch])
 
+  const toggleGrid = useCallback(() => {
+    if (isControlsOnly) return
+    const next = !grid
+    setGrid(next)
+    if (editable) void persistPatch({ grid: next })
+  }, [isControlsOnly, grid, editable, persistPatch])
+
   const graphStyle: 'cartesian' | 'first_quadrant' | 'frameless' = !axes
     ? 'frameless'
     : !grid && lockViewport
@@ -723,6 +730,7 @@ export function useSolutusFigure({
     setHeight,
     toggleLayout,
     toggleTransparentBg,
+    toggleGrid,
     setGraphStyle,
     setAxisFormat,
     set3DCameraView,
