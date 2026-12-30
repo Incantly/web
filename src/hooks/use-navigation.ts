@@ -60,7 +60,7 @@ function threadFor(search: string, view: WorkspaceView): FocusThread | null {
  * `NavigationProvider`.
  */
 export function useNavigationState(): NavigationValue {
-  const { closeMobileSidebar } = useWorkspaceUI()
+  const { closeMobileSidebar, closeAssistant } = useWorkspaceUI()
   // The workspace renders only on the client (behind the session gate), so the URL is readable here.
   const [initial] = useState(() => viewFromSearch(window.location.search))
   const [view, setView] = useState<WorkspaceView>(initial.view)
@@ -84,13 +84,20 @@ export function useNavigationState(): NavigationValue {
       const next = viewFromSearch(window.location.search)
       setNoteContext(noteContextFor(next))
       setFocusThread(threadFor(window.location.search, next.view))
+      setOpenSourceId(null)
+      if (!next.view.startsWith('note:')) closeAssistant()
       setView(next.view)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+  }, [closeAssistant])
 
-  const navigate = useCallback((destination: WorkspaceView) => { setView(destination); closeMobileSidebar() }, [closeMobileSidebar])
+  const navigate = useCallback((destination: WorkspaceView) => {
+    setView(destination)
+    setOpenSourceId(null)
+    if (!destination.startsWith('note:')) closeAssistant()
+    closeMobileSidebar()
+  }, [closeAssistant, closeMobileSidebar])
   const openNote = useCallback((noteId: string, spaceId?: string) => {
     setNoteContext(spaceId ? { noteId, spaceId } : null)
     navigate(`note:${noteId}`)
