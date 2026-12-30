@@ -134,6 +134,11 @@ export function useSolutusFigure({
 
   const mountRef = useRef<HTMLDivElement | null>(null)
   const appRef = useRef<MountedApp | null>(null)
+  const updateAttributesRef = useRef(updateAttributes)
+  useEffect(() => {
+    updateAttributesRef.current = updateAttributes
+  }, [updateAttributes])
+  const hydratedRef = useRef(false)
   const isControlsOnly = rawMode === 'controls'
 
   const applyRecord = useCallback((id: string, record: DocumentFigureRecord) => {
@@ -157,11 +162,12 @@ export function useSolutusFigure({
       (record) => {
         if (cancelled) return
         applyRecord(id, record)
-        // Lazily hydrate legacy figureId-only nodes into inline note JSON on editable notes.
-        if (editable && !inlineRecord) {
+        // Lazily hydrate legacy figureId-only nodes into inline note JSON once per mount.
+        if (editable && !hydratedRef.current) {
+          hydratedRef.current = true
           const nextRev = (localRevRef.current ?? 0) + 1
           localRevRef.current = nextRev
-          updateAttributes({
+          updateAttributesRef.current({
             spec: {
               rev: nextRev,
               mode: record.mode,
@@ -186,7 +192,7 @@ export function useSolutusFigure({
       },
     )
     return () => { cancelled = true }
-  }, [host, applyRecord, editable, inlineRecord, updateAttributes])
+  }, [host, applyRecord, editable])
 
   const appliedInlineKeyRef = useRef<string | null>(
     inlineRecord && figureId ? `${figureId}:${displayRev ?? 0}:${inlineRecord.script}` : null,
@@ -195,6 +201,7 @@ export function useSolutusFigure({
   useEffect(() => {
     if (!figureId) return
     if (inlineRecord) {
+      hydratedRef.current = true
       const key = `${figureId}:${displayRev ?? 0}:${inlineRecord.script}`
       if (appliedInlineKeyRef.current !== key) {
         appliedInlineKeyRef.current = key
