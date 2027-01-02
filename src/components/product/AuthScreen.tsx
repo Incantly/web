@@ -2,8 +2,9 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
+import Script from 'next/script'
 import { useRouter } from 'next/navigation'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { authClient, googleAuthEnabled } from '../../lib/auth-client'
 import { type AuthClientError, type AuthProblem, describeAuthError, describeNetworkError, describeOAuthCallbackError, retryAfterSeconds } from '../../lib/auth-errors'
 import { WaitlistButton } from '../WaitlistButton'
@@ -12,6 +13,30 @@ import { useSignOut } from '@/hooks/use-sign-out'
 import { ConfirmDialog } from './workspace/ui'
 
 type Mode = 'login' | 'signup'
+const TURNSTILE_SITE_KEY = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '').trim()
+
+type TurnstileWidgetId = string
+interface TurnstileApi {
+  render: (
+    container: HTMLElement,
+    options: {
+      sitekey: string
+      action: string
+      theme?: 'auto' | 'light' | 'dark'
+      callback: (token: string) => void
+      'expired-callback'?: () => void
+      'error-callback'?: () => void
+    },
+  ) => TurnstileWidgetId
+  reset: (widgetId: TurnstileWidgetId) => void
+  remove: (widgetId: TurnstileWidgetId) => void
+}
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi
+  }
+}
 const titles: Record<Mode, string> = { login: 'Welcome back.', signup: 'Get started.' }
 const intros: Record<Mode, string> = {
   login: 'Sign in with a one-time code sent to your email. No password needed.',
@@ -65,8 +90,59 @@ export function AuthScreen({ initialMode = 'login', oauthError }: { initialMode?
   const [name, setName] = useState('')
   const [codeSent, setCodeSent] = useState(false)
   const [cooldown, setCooldown] = useState(0)
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const turnstileContainerRef = useRef<HTMLDivElement>(null)
+  const turnstileWidgetIdRef = useRef<TurnstileWidgetId | null>(null)
   const codeRef = useRef<HTMLInputElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
+
+  const signedInUser = session.data?.user
+  const showTurnstile = Boolean(TURNSTILE_SITE_KEY) && !signedInUser && (!codeSent || cooldown === 0)
+
+  const renderTurnstile = useCallback(() => {
+    if (!showTurnstile || typeof window === 'undefined' || !window.turnstile) return
+    const container = turnstileContainerRef.current
+    if (!container) return
+    if (turnstileWidgetIdRef.current !== null) {
+      try { window.turnstile.remove(turnstileWidgetIdRef.current) } catch { /* ignore */ }
+      turnstileWidgetIdRef.current = null
+    }
+    setTurnstileToken('')
+    turnstileWidgetIdRef.current = window.turnstile.render(container, {
+      sitekey: TURNSTILE_SITE_KEY,
+      action: mode,
+      theme: 'auto',
+      callback: (token) => setTurnstileToken(token),
+      'expired-callback': () => setTurnstileToken(''),
+      'error-callback': () => setTurnstileToken(''),
+    })
+  }, [mode, showTurnstile])
+
+  useEffect(() => {
+    if (!showTurnstile) {
+      if (turnstileWidgetIdRef.current !== null && typeof window !== 'undefined' && window.turnstile) {
+        try { window.turnstile.remove(turnstileWidgetIdRef.current) } catch { /* ignore */ }
+        turnstileWidgetIdRef.current = null
+      }
+      setTurnstileToken('')
+      return
+    }
+    renderTurnstile()
+    return () => {
+      if (turnstileWidgetIdRef.current !== null && typeof window !== 'undefined' && window.turnstile) {
+        try { window.turnstile.remove(turnstileWidgetIdRef.current) } catch { /* ignore */ }
+        turnstileWidgetIdRef.current = null
+      }
+    }
+  }, [renderTurnstile, showTurnstile])
+
+  const resetTurnstile = useCallback(() => {
+    if (!TURNSTILE_SITE_KEY) return
+    setTurnstileToken('')
+    if (turnstileWidgetIdRef.current !== null && typeof window !== 'undefined' && window.turnstile) {
+      try { window.turnstile.reset(turnstileWidgetIdRef.current) } catch { /* ignore */ }
+    }
+  }, [])
 
   useEffect(() => {
     if (!cooldown) return
@@ -88,11 +164,20 @@ export function AuthScreen({ initialMode = 'login', oauthError }: { initialMode?
   }
 
   async function requestCode() {
-    const failure = await attempt('send', onError => authClient.emailOtp.sendVerificationOtp({ email: normalizedEmail, type: 'sign-in', fetchOptions: { onError } }))
-    if (failure) { setProblem(failure); return false }
-    setCodeSent(true); setCooldown(30)
-    setMessage(`We sent a six-digit code to ${normalizedEmail}. It expires in 5 minutes.`)
-    return true
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setProblem({ message: 'Please complete the security check before continuing.' })
+      return false
+    }
+    try {
+      const headers = TURNSTILE_SITE_KEY ? { 'x-turnstile-token': turnstileToken } : undefined
+      const failure = await attempt('send', onError => authClient.emailOtp.sendVerificationOtp({ email: normalizedEmail, type: 'sign-in', fetchOptions: { ...(headers ? { headers } : {}), onError } }))
+      if (failure) { setProblem(failure); return false }
+      setCodeSent(true); setCooldown(30)
+      setMessage(`We sent a six-digit code to ${normalizedEmail}. It expires in 5 minutes.`)
+      return true
+    } finally {
+      resetTurnstile()
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -133,11 +218,17 @@ export function AuthScreen({ initialMode = 'login', oauthError }: { initialMode?
     setProblem(signOutFlow.error instanceof Error && signOutFlow.error.message === 'sign-out failed' ? { message: 'We couldn’t sign you out. Please try again.' } : describeNetworkError(signOutFlow.error))
   }, [signOutFlow.error])
 
-  const signedInUser = session.data?.user
   const heading = signedInUser ? 'You’re signed in.' : codeSent ? 'Check your email.' : titles[mode]
 
   return (
     <main className="auth-shell">
+      {TURNSTILE_SITE_KEY ? (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onReady={renderTurnstile}
+        />
+      ) : null}
       <section className="auth-panel auth-panel--shader relative hidden flex-col justify-between overflow-hidden p-8 lg:flex xl:p-12 [&>a]:relative [&>div:last-child]:relative">
         <GrowthShader />
         <Link href="/" className="flex items-center gap-2 font-display text-3xl text-foreground no-underline"><Image src="/incantly-logo.svg" alt="" width={24} height={33} />incantly</Link>
@@ -202,17 +293,30 @@ export function AuthScreen({ initialMode = 'login', oauthError }: { initialMode?
                     </div>
                   ) : null}
 
-                  <button className={primaryButton} type="submit">{pending ? 'Please wait…' : codeSent ? 'Verify and continue' : actions[mode]}</button>
+                  {!codeSent && TURNSTILE_SITE_KEY ? (
+                    <div className="flex justify-center pt-1">
+                      <div ref={turnstileContainerRef} />
+                    </div>
+                  ) : null}
+
+                  <button className={primaryButton} type="submit" disabled={pending || (!codeSent && Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}>{pending ? 'Please wait…' : codeSent ? 'Verify and continue' : actions[mode]}</button>
                 </fieldset>
               </form>
 
               {codeSent ? (
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
-                  <span className="flex flex-wrap items-center">Didn’t get it?
-                    <button type="button" disabled={pending || cooldown > 0} onClick={resend} className={quietButton}>{cooldown ? `Resend in ${cooldown}s` : 'Resend code'}</button>
-                  </span>
-                  <button type="button" disabled={pending} onClick={() => reset({ keepEmail: true })} className={quietButton}>Use a different email</button>
-                </div>
+                <>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+                    <span className="flex flex-wrap items-center">Didn’t get it?
+                      <button type="button" disabled={pending || cooldown > 0 || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)} onClick={resend} className={quietButton}>{cooldown ? `Resend in ${cooldown}s` : 'Resend code'}</button>
+                    </span>
+                    <button type="button" disabled={pending} onClick={() => reset({ keepEmail: true })} className={quietButton}>Use a different email</button>
+                  </div>
+                  {showTurnstile ? (
+                    <div className="mt-3 flex justify-center">
+                      <div ref={turnstileContainerRef} />
+                    </div>
+                  ) : null}
+                </>
               ) : null}
 
               <div className="mt-8 flex flex-wrap items-center justify-center gap-x-1 gap-y-2 border-t border-default pt-6 text-sm text-muted">
