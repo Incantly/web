@@ -40,6 +40,8 @@ export function describeAuthError(error: AuthClientError, step: AuthStep, retryA
       return { message: `Too many attempts. Please wait ${waitText(retryAfter)} and try again.` }
     case 'WAITLIST_ONLY':
       return WAITLIST_ONLY_PROBLEM
+    case 'TURNSTILE_FAILED':
+      return { message: 'Security check failed or expired. Please try again.' }
     case 'INVALID_REDIRECT':
       return { message: 'That sign-in link isn’t allowed. Start again from this page.' }
     case 'AUTH_UNAVAILABLE':
