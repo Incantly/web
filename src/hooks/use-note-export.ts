@@ -8,6 +8,7 @@ import { currentPageSetup } from '@/components/product/workspace/pageSetupModel'
 import { proseMirrorToIncantlyDocument } from '@/lib/document-editor/conversion'
 import { documentMetadata } from '@/lib/document-editor/documentMetadata'
 import { collectLiveFigureSnapshots, downloadExport, exportDocumentWeb, printPagedPreview, renderPagedPreview } from '@/lib/document-editor/exporters'
+import { useNoteParams } from '@/lib/document-editor/noteParams'
 import { hasHeaderFooter, pageMetrics } from '@/lib/document-editor/pageChrome'
 import { exportAfterVersion, recordExportVersion } from '@/lib/notes/exportVersion'
 
@@ -34,6 +35,7 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
   const [frameWidth, setFrameWidth] = useState(0)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const queue = useRef<Promise<void>>(Promise.resolve())
+  const noteParams = useNoteParams()
   const metadata: DocumentMetadata | null = open ? documentMetadata(editor) : null
   const hasChrome = hasHeaderFooter(metadata)
 
@@ -62,7 +64,7 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
     const currentEditor = editorRef.current
     const figureSnapshots = collectLiveFigureSnapshots(currentEditor && !currentEditor.isDestroyed ? currentEditor.view.dom : null)
     // One render at a time: each draws into the same element.
-    const render = queue.current.then(() => cancelled ? null : renderPagedPreview(target, document, { headerFooter, figureSnapshots }))
+    const render = queue.current.then(() => cancelled ? null : renderPagedPreview(target, document, { headerFooter, figureSnapshots, noteParams }))
     queue.current = render.then(() => undefined, () => undefined)
     render
       .then((result) => {
@@ -78,7 +80,7 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
       })
       .catch((reason: unknown) => { if (!cancelled) setPreview({ key: previewKey, status: 'error', pages: 0, message: reason instanceof Error ? reason.message : 'The preview couldn’t be drawn.' }) })
     return () => { cancelled = true }
-  }, [previewKey, target, headerFooter])
+  }, [previewKey, target, headerFooter, noteParams])
   const shownPreview: Preview = !previewKey ? { status: 'idle', pages: 0 } : preview.key === previewKey ? preview : { status: 'rendering', pages: 0 }
 
   // Pages are drawn full size, then shrunk to fit the dialog.
@@ -112,7 +114,7 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
     if (!document) return
     setBusy(true)
     try {
-      const result = await exportAfterVersion(recordVersion, () => exportDocumentWeb(document, format, { headerFooter }))
+      const result = await exportAfterVersion(recordVersion, () => exportDocumentWeb(document, format, { headerFooter, noteParams }))
       downloadExport(result)
       setNotes(result.warnings.map((warning) => warning.message))
     } catch (reason) {
@@ -120,7 +122,7 @@ export function useNoteExport(editor: Editor | null, fallback: IncantlyDocument 
     } finally {
       setBusy(false)
     }
-  }, [format, target, shownPreview.status, snapshot, headerFooter, recordVersion])
+  }, [format, target, shownPreview.status, snapshot, headerFooter, recordVersion, noteParams])
 
   const setup = currentPageSetup(metadata?.pageSetup)
   return {

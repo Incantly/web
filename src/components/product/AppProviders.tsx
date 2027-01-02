@@ -22,7 +22,16 @@ function createQueryClient() {
     mutationCache: new MutationCache({ onError: (error, _variables, _context, mutation) => { if (shouldToast(error, mutation.meta as ErrorMeta)) notifyApiError(error) } }),
     defaultOptions: {
       // apiFetch already retries 429/503 and safe network failures; avoid double retries.
-      queries: { retry: false, staleTime: 30_000, refetchOnWindowFocus: true },
+      // Keep lists/notes/spaces warm across back-navigation and offline transitions without
+      // constant focus-refetch churn; mutations explicitly invalidate affected queries.
+      queries: {
+        retry: false,
+        staleTime: 2 * 60_000,
+        gcTime: 30 * 60_000,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: true,
+        networkMode: 'offlineFirst',
+      },
       mutations: { retry: false },
     },
   })

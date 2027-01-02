@@ -1,10 +1,12 @@
 'use client'
 
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react'
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   AXIS_NUMBER_TYPE_OPTIONS,
   FIGURE_HEIGHT_PRESETS,
+  parseSheetFromScript,
+  sheetToCsv,
   type AxisNumberTypeId,
 } from '@/components/product/workspace/figureModel'
 import { useSolutusFigure } from '@/hooks/use-solutus-figure'
@@ -14,6 +16,7 @@ import { captureElementSnapshot, rememberBlockSnapshot } from '@/components/prod
 import { Select } from '@/components/product/workspace/Select'
 import { Camera3DViewStrip } from '@/components/product/workspace/Camera3DViewStrip'
 import { FigureGenerationOverlay } from './FigureGenerationOverlay'
+import { FigureExpandModal } from './FigureExpandModal'
 
 const strAttr = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value : null
@@ -21,6 +24,45 @@ const strAttr = (value: unknown): string | null =>
 function formatSliderValue(value: number): string {
   if (Math.abs(value) >= 100) return String(Math.round(value))
   return Number(value.toFixed(2)).toString()
+}
+
+function CornerIconButton({
+  label,
+  active,
+  ariaExpanded,
+  onClick,
+  children,
+}: {
+  label: string
+  active?: boolean
+  ariaExpanded?: boolean
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
+  children: React.ReactNode
+}) {
+  return (
+    <div className="group/tip relative">
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={ariaExpanded}
+        data-active={active ? 'true' : undefined}
+        onClick={onClick}
+        className={`grid size-8 place-items-center rounded-lg transition-colors ${
+          active
+            ? 'bg-button/15 text-button'
+            : 'text-foreground hover:bg-button/15 hover:text-button'
+        }`}
+      >
+        {children}
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+      >
+        {label}
+      </span>
+    </div>
+  )
 }
 
 function IconTipButton({
@@ -114,12 +156,27 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
   const nodeId = strAttr(node.attrs.id) ?? (figureId ? `figure:${figureId}` : undefined)
   const title = strAttr(node.attrs.concept)
   const caption = strAttr(node.attrs.description)
-  const displayRev =
+  const inlineSpec =
+    node.attrs.spec && typeof node.attrs.spec === 'object'
+      ? (node.attrs.spec as Record<string, unknown>)
+      : null
+  const legacyDisplayRev =
     node.attrs.display && typeof node.attrs.display === 'object' && typeof (node.attrs.display as { rev?: unknown }).rev === 'number'
       ? (node.attrs.display as { rev: number }).rev
       : undefined
+  const displayRev =
+    inlineSpec && typeof inlineSpec.rev === 'number'
+      ? inlineSpec.rev
+      : legacyDisplayRev
   const [editingOpen, setEditingOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [slidersStripMounted, setSlidersStripMounted] = useState(false)
+  const [viewTab, setViewTab] = useState<'chart' | 'table'>('chart')
+  const [tableSubView, setTableSubView] = useState<'grid' | 'csv'>('grid')
+  const [copiedCsv, setCopiedCsv] = useState(false)
+  const [editingCells, setEditingCells] = useState<Record<string, string>>({})
+  const [expandOpen, setExpandOpen] = useState(false)
+  const wrapperRef = useRef<HTMLElement | null>(null)
   const assistant = useAssistantOptional()
   const activeNoteId = assistant?.context.note?.id ?? null
 
@@ -128,22 +185,165 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
     title,
     caption,
     displayRev,
+    inlineDisplay: inlineSpec,
     editable,
     deleteNode,
     updateAttributes,
   })
 
-  const cornerActions = editable ? (
+  const sheetData = useMemo(
+    () => (!fig.isControlsOnly ? parseSheetFromScript(fig.draftScript || fig.script) : null),
+    [fig.isControlsOnly, fig.draftScript, fig.script],
+  )
+  const csvText = useMemo(() => (sheetData ? sheetToCsv(sheetData) : ''), [sheetData])
+  const effectiveViewTab = sheetData ? viewTab : 'chart'
+
+  const commitInlineCell = (ref: string, rawFallback: string) => {
+    const draft = editingCells[ref]
+    if (draft === undefined) return
+    setEditingCells((prev) => {
+      const next = { ...prev }
+      delete next[ref]
+      return next
+    })
+    if (draft.trim() !== rawFallback.trim()) {
+      fig.applySheetCell(ref, draft)
+    }
+  }
+
+  const handleCopyCsv = async () => {
+    if (!csvText) return
+    try {
+      await navigator.clipboard.writeText(csvText)
+      setCopiedCsv(true)
+      window.setTimeout(() => setCopiedCsv(false), 1600)
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
+
+  const slidersStripVisible = !fig.isControlsOnly && (fig.aiBusyMode === 'sliders' || fig.aiBusyMode === 'both')
+
+  // Sync O(1) `data-half-pair` attribute on the TipTap `.react-renderer.node-incantlyFigure`
+  // host so adjacent `layout="half"` figures sit side-by-side while lone `half` figures stay full-width.
+  useEffect(() => {
+    const host = wrapperRef.current?.closest('.react-renderer.node-incantlyFigure') as HTMLElement | null
+    if (!host) return
+    const syncPairState = (el: HTMLElement | null) => {
+      if (!el || !el.classList.contains('node-incantlyFigure')) return
+      const isHalf = el.dataset.figureLayout === 'half'
+      const prev = el.previousElementSibling as HTMLElement | null
+      const next = el.nextElementSibling as HTMLElement | null
+      const paired =
+        isHalf &&
+        ((prev?.classList.contains('node-incantlyFigure') && prev.dataset.figureLayout === 'half') ||
+          (next?.classList.contains('node-incantlyFigure') && next.dataset.figureLayout === 'half'))
+      if (paired) el.dataset.halfPair = 'true'
+      else delete el.dataset.halfPair
+    }
+    host.dataset.figureLayout = fig.layout
+    const prev = host.previousElementSibling as HTMLElement | null
+    const next = host.nextElementSibling as HTMLElement | null
+    syncPairState(host)
+    syncPairState(prev)
+    syncPairState(next)
+    return () => {
+      delete host.dataset.figureLayout
+      delete host.dataset.halfPair
+      syncPairState(prev)
+      syncPairState(next)
+    }
+  }, [fig.layout])
+
+  useEffect(() => {
+    if (slidersStripVisible) {
+      setSlidersStripMounted(true)
+      return
+    }
+    if (!slidersStripMounted) return
+    const timer = window.setTimeout(() => {
+      setSlidersStripMounted(false)
+    }, 1800)
+    return () => window.clearTimeout(timer)
+  }, [slidersStripVisible, slidersStripMounted])
+
+  const showCornerActions = !fig.isControlsOnly || editable || fig.hasClockAnimation || Boolean(sheetData)
+  const cornerActions = showCornerActions ? (
     <div
-      className="incantly-figure-view__corner-actions"
+      role="toolbar"
+      aria-label="Figure actions"
+      aria-orientation="vertical"
+      className="incantly-figure-view__corner-actions gloss-panel flex flex-col items-center gap-0.5 rounded-2xl p-1"
       onMouseDown={(event) => event.stopPropagation()}
     >
-      {activeNoteId ? (
-        <button
-          type="button"
-          className="incantly-figure-view__corner-btn inline-flex items-center gap-1"
-          aria-label="Add figure to chat"
-          title="Add to chat"
+      {sheetData && fig.loadState.status === 'ready' ? (
+        <CornerIconButton
+          label={effectiveViewTab === 'table' ? 'Show chart' : 'View table & CSV'}
+          active={effectiveViewTab === 'table'}
+          onClick={() => setViewTab((v) => (v === 'table' ? 'chart' : 'table'))}
+        >
+          {effectiveViewTab === 'table' ? (
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <path d="M2.5 14.5h13M5 14.5V9.5M9 14.5V4.5M13 14.5V7" />
+            </svg>
+          ) : (
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <rect x="2.5" y="3" width="13" height="12" rx="1.5" />
+              <path d="M2.5 7h13M7 7v8" />
+            </svg>
+          )}
+        </CornerIconButton>
+      ) : null}
+      {!fig.isControlsOnly && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
+        <CornerIconButton
+          label={fig.transparentBg ? 'Restore background' : 'Remove background'}
+          active={fig.transparentBg}
+          onClick={fig.toggleTransparentBg}
+        >
+          <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+            <rect x="2.5" y="2.5" width="13" height="13" rx="2" strokeDasharray={fig.transparentBg ? '2.5 2' : undefined} />
+            <rect x="4.5" y="4.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="10.5" y="4.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="7.5" y="7.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="4.5" y="10.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+            <rect x="10.5" y="10.5" width="3" height="3" fill="currentColor" fillOpacity={0.35} stroke="none" />
+          </svg>
+        </CornerIconButton>
+      ) : null}
+      {!fig.isControlsOnly && !fig.is3D && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
+        <CornerIconButton
+          label={fig.grid ? 'Hide grid lines' : 'Show grid lines'}
+          active={!fig.grid}
+          onClick={fig.toggleGrid}
+        >
+          <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.45} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+            <path d="M3 14.5h12M3 3.5v11" />
+            <path d="M7 4v10M11 4v10M3.5 7h11M3.5 11h11" strokeOpacity={fig.grid ? 0.85 : 0.25} strokeDasharray={fig.grid ? undefined : '2 2'} />
+            {!fig.grid ? <path d="M3.5 3.5l11 11" strokeWidth={1.6} /> : null}
+          </svg>
+        </CornerIconButton>
+      ) : null}
+      {fig.hasClockAnimation && fig.loadState.status === 'ready' && effectiveViewTab === 'chart' ? (
+        <div className="group/tip relative">
+          <button
+            type="button"
+            className="grid h-8 min-w-8 place-items-center rounded-lg px-1.5 text-[11px] font-semibold tabular-nums text-foreground transition-colors hover:bg-button/15 hover:text-button"
+            aria-label={`Animation speed ${fig.playbackSpeed}x`}
+            onClick={fig.cyclePlaybackSpeed}
+          >
+            {fig.playbackSpeed}×
+          </button>
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute right-full top-1/2 z-30 mr-2 -translate-y-1/2 whitespace-nowrap rounded-lg border border-default bg-raised px-2 py-1 text-[0.6875rem] font-medium text-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/tip:opacity-100"
+          >
+            Animation speed
+          </span>
+        </div>
+      ) : null}
+      {editable && activeNoteId ? (
+        <CornerIconButton
+          label="Add to chat"
           onClick={(event) => {
             const targetId = figureId ?? nodeId ?? 'figure'
             const thumbnailDataUrl = captureElementSnapshot(
@@ -161,22 +361,30 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
             })
           }}
         >
-          <MascotHeadGlyph className="size-3.5" />
-          <span>Add to chat</span>
-        </button>
+          <MascotHeadGlyph className="size-4" />
+        </CornerIconButton>
       ) : null}
-      <button
-        type="button"
-        className="incantly-figure-view__corner-btn"
-        aria-expanded={editingOpen}
-        aria-label={editingOpen ? 'Close figure editor' : 'Edit figure'}
-        onClick={() => {
-          setEditingOpen((open) => !open)
-          setConfirmDelete(false)
-        }}
-      >
-        {editingOpen ? 'Done' : 'Edit'}
-      </button>
+      {editable ? (
+        <CornerIconButton
+          label={editingOpen ? 'Done editing' : 'Edit figure'}
+          active={editingOpen}
+          ariaExpanded={editingOpen}
+          onClick={() => {
+            setEditingOpen((open) => !open)
+            setConfirmDelete(false)
+          }}
+        >
+          {editingOpen ? (
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <path d="M3.5 9.5 7 13l7.5-8" />
+            </svg>
+          ) : (
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+              <path d="M12.5 3.25a1.77 1.77 0 0 1 2.5 2.5L6.5 14.25l-3.5 1 1-3.5 8.5-8.5Z" />
+            </svg>
+          )}
+        </CornerIconButton>
+      ) : null}
     </div>
   ) : null
 
@@ -198,6 +406,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
 
   return (
     <NodeViewWrapper
+      ref={wrapperRef}
       as="figure"
       data-node-id={nodeId}
       data-incantly-figure=""
@@ -212,12 +421,15 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
       className="incantly-figure-view"
     >
       {!fig.isControlsOnly ? (
-        <div className="incantly-figure-view__frame">
+        <div
+          className="incantly-figure-view__frame"
+          data-transparent-bg={fig.transparentBg && effectiveViewTab === 'chart' ? 'true' : undefined}
+        >
           {cornerActions}
           {fig.is3D && fig.loadState.status === 'ready' ? (
             <Camera3DViewStrip
               onSelect={fig.set3DCameraView}
-              className={`absolute right-2 z-20 ${editable ? 'top-12' : 'top-2'}`}
+              className="absolute left-2 top-2 z-20"
             />
           ) : null}
           {fig.loadState.status === 'loading' ? (
@@ -234,15 +446,143 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
               ) : null}
             </div>
           ) : (
-            <div
-              ref={fig.mountRef}
-              className="incantly-figure-view__stage"
-              style={{ minHeight: fig.height }}
-              onMouseDown={(event) => event.stopPropagation()}
-            />
+            <div className="relative" style={{ minHeight: fig.height }}>
+              <div
+                ref={fig.mountRef}
+                className={`incantly-figure-view__stage${effectiveViewTab === 'table' ? ' hidden' : ''}`}
+                style={{ minHeight: fig.height }}
+                onMouseDown={(event) => event.stopPropagation()}
+              />
+              {!fig.schedulerMounted && fig.frozenSnapshot && effectiveViewTab === 'chart' ? (
+                <img
+                  src={fig.frozenSnapshot}
+                  alt={title ?? 'Figure preview'}
+                  className="pointer-events-none absolute inset-0 size-full object-contain"
+                />
+              ) : null}
+              {effectiveViewTab === 'table' && sheetData ? (
+                <div
+                  className="incantly-figure-view__sheet"
+                  style={{ minHeight: fig.height }}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <div className="incantly-figure-view__sheet-header">
+                    <div className="incantly-figure-view__segmented" role="tablist" aria-label="Inline data view">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tableSubView === 'grid'}
+                        data-active={tableSubView === 'grid' ? 'true' : undefined}
+                        className="incantly-figure-view__seg-btn"
+                        onClick={() => setTableSubView('grid')}
+                      >
+                        Table
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tableSubView === 'csv'}
+                        data-active={tableSubView === 'csv' ? 'true' : undefined}
+                        className="incantly-figure-view__seg-btn"
+                        onClick={() => setTableSubView('csv')}
+                      >
+                        CSV
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {sheetData.isSheetNative ? (
+                        <span className="incantly-figure-view__sheet-hint">Edit cells to update chart</span>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="incantly-figure-view__sheet-action"
+                        onClick={handleCopyCsv}
+                      >
+                        {copiedCsv ? 'Copied' : 'Copy CSV'}
+                      </button>
+                    </div>
+                  </div>
+                  {tableSubView === 'grid' ? (
+                    <div className="incantly-figure-view__table-wrap">
+                      <table className="incantly-figure-view__table">
+                        <thead>
+                          <tr>
+                            <th className="incantly-figure-view__th-row">#</th>
+                            {sheetData.columns.map((col) => (
+                              <th key={col}>{col}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {sheetData.rows.map((r) => (
+                            <tr key={r}>
+                              <td className="incantly-figure-view__td-row">{r}</td>
+                              {sheetData.columns.map((col) => {
+                                const key = sheetData.isSheetNative ? `${col}${r}` : `${col}:${r}`
+                                const cell = sheetData.cells[key]
+                                const raw = cell?.raw ?? ''
+                                const val = key in editingCells ? editingCells[key] : raw
+                                return (
+                                  <td key={key}>
+                                    {sheetData.isSheetNative ? (
+                                      <input
+                                        type="text"
+                                        aria-label={`Cell ${key}`}
+                                        className="incantly-figure-view__cell-input"
+                                        value={val}
+                                        onChange={(e) =>
+                                          setEditingCells((prev) => ({ ...prev, [key]: e.target.value }))
+                                        }
+                                        onBlur={() => commitInlineCell(key, raw)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.currentTarget.blur()
+                                          }
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="incantly-figure-view__cell-readonly">{raw}</span>
+                                    )}
+                                  </td>
+                                )
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <pre className="incantly-figure-view__csv-pre">{csvText}</pre>
+                  )}
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="incantly-figure-view__expand-btn"
+                data-clock-offset={fig.hasClockAnimation && effectiveViewTab === 'chart' ? 'true' : undefined}
+                aria-label="Expand figure"
+                title="Expand interactive view"
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={() => setExpandOpen(true)}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="size-3.5"
+                >
+                  <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+                </svg>
+              </button>
+            </div>
           )}
           <FigureGenerationOverlay
-            visible={fig.aiBusy}
+            visible={fig.aiBusyMode === 'edit' || fig.aiBusyMode === 'both'}
             label={fig.rawMode === 'simulation' ? 'Rendering simulation…' : 'Updating figure…'}
           />
         </div>
@@ -252,7 +592,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
           {fig.is3D && fig.loadState.status === 'ready' ? (
             <Camera3DViewStrip
               onSelect={fig.set3DCameraView}
-              className={`absolute right-2 z-20 ${editable ? 'top-12' : 'top-2'}`}
+              className="absolute left-2 top-2 z-20"
             />
           ) : null}
           {fig.loadState.status === 'loading' ? (
@@ -267,7 +607,7 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
               ) : null}
             </div>
           ) : (
-            <div className="incantly-figure-view__sliders" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="incantly-figure-view__sliders relative" onMouseDown={(event) => event.stopPropagation()}>
               {fig.sliders.map((slider) => {
                 const sliderStyle = slider.color
                   ? ({ '--incantly-slider-color': slider.color } as CSSProperties)
@@ -282,7 +622,9 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
                         {slider.label ? (
                           <>
                             <span className="incantly-figure-view__slider-title">{slider.label}</span>
-                            <span className="incantly-figure-view__slider-name">({slider.name})</span>
+                            {!slider.label.toLowerCase().includes(`(${slider.name.toLowerCase()})`) ? (
+                              <span className="incantly-figure-view__slider-name">({slider.name})</span>
+                            ) : null}
                           </>
                         ) : (
                           <span className="incantly-figure-view__slider-name">{slider.name}</span>
@@ -304,10 +646,23 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
                   </label>
                 )
               })}
+              <FigureGenerationOverlay
+                visible={fig.aiBusyMode !== 'none'}
+                label="Updating sliders…"
+              />
             </div>
           )}
         </>
       )}
+
+      {slidersStripMounted ? (
+        <div
+          data-sliders-gen-strip="true"
+          className="relative mt-2 h-16 overflow-hidden rounded-xl"
+        >
+          <FigureGenerationOverlay visible={slidersStripVisible} label="Updating sliders…" />
+        </div>
+      ) : null}
 
       {editingOpen && editable && fig.loadState.status === 'ready' ? (
         <div
@@ -468,6 +823,22 @@ export function SolutusFigureView({ node, selected, editor, getPos, deleteNode, 
         </div>
       ) : null}
 
+      {!fig.isControlsOnly && fig.loadState.status === 'ready' ? (
+        <FigureExpandModal
+          open={expandOpen}
+          onClose={() => setExpandOpen(false)}
+          title={title}
+          mode={fig.mode}
+          rawMode={fig.rawMode}
+          script={fig.script}
+          axes={fig.axes}
+          grid={fig.grid}
+          playbackSpeed={fig.playbackSpeed}
+          transparentBg={fig.transparentBg}
+          sheetData={sheetData}
+          onEditCell={fig.applySheetCell}
+        />
+      ) : null}
     </NodeViewWrapper>
   )
 }

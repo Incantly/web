@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { acceptAll, hasConsent, OPEN_SETTINGS_EVENT, openCookieSettings, optionalCategories, readConsent, rejectAll, saveConsent, subscribeConsent, type ConsentCategory, type ConsentChoices, type OptionalCategory } from '../../lib/consent/consent'
 import { buttonSecondary, Dialog } from '../product/workspace/ui'
@@ -44,6 +45,7 @@ function CategoryRow({ category, checked, onChange }: { category: ConsentCategor
 const choiceButton = 'inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-button px-4 text-sm font-semibold text-inverse transition-colors hover:bg-button-hover sm:flex-none'
 
 export function CookieConsent() {
+  const pathname = usePathname()
   const decision = useDecision()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [draft, setDraft] = useState<ConsentChoices>(rejectAll)
@@ -55,7 +57,8 @@ export function CookieConsent() {
   }, [])
 
   const decide = (choices: ConsentChoices) => { saveConsent(choices); setSettingsOpen(false) }
-  const showBanner = decision === null && !settingsOpen
+  const isWorkspaceRoute = /^\/(?:home|notes|spaces|library|boards|roadmaps|flashcards|quizzes|settings|trash|tutor|shared)(?:\/|$)/i.test(pathname ?? '')
+  const showBanner = decision === null && !settingsOpen && !isWorkspaceRoute
 
   return <>
     {showBanner ? <section aria-label="Cookie consent" className="fixed inset-x-0 bottom-0 z-[60] px-[max(0.75rem,env(safe-area-inset-left))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6">

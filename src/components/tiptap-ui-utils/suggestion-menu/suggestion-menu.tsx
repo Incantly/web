@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { flip, offset, shift, size } from "@floating-ui/react"
+import { FloatingPortal, flip, offset, shift, size } from "@floating-ui/react"
 import { PluginKey } from "@tiptap/pm/state"
 
 // --- Hooks ---
@@ -64,19 +64,23 @@ export const SuggestionMenu = ({
     internalDecorationNode,
     1000,
     {
+      strategy: "fixed",
       placement: "bottom-start",
       middleware: [
         offset(10),
         flip({
           mainAxis: true,
           crossAxis: false,
+          padding: 12,
+          fallbackStrategy: "bestFit",
         }),
-        shift(),
+        shift({ padding: 12 }),
         size({
+          padding: 12,
           apply({ availableHeight, elements }) {
             if (elements.floating) {
               const maxHeightValue = maxHeight
-                ? Math.min(maxHeight, availableHeight)
+                ? Math.min(maxHeight, Math.max(160, availableHeight))
                 : availableHeight
 
               elements.floating.style.setProperty(
@@ -338,21 +342,23 @@ export const SuggestionMenu = ({
   }
 
   return (
-    <div
-      ref={ref}
-      style={style}
-      {...getFloatingProps()}
-      data-selector={selector}
-      className="tiptap-suggestion-menu"
-      role="listbox"
-      aria-label="Suggestions"
-      onPointerDown={(e) => e.preventDefault()}
-    >
-      {children({
-        items: internalItems,
-        selectedIndex,
-        onSelect,
-      })}
-    </div>
+    <FloatingPortal>
+      <div
+        ref={ref}
+        style={style}
+        {...getFloatingProps()}
+        data-selector={selector}
+        className="tiptap-suggestion-menu"
+        role="listbox"
+        aria-label="Suggestions"
+        onPointerDown={(e) => e.preventDefault()}
+      >
+        {children({
+          items: internalItems,
+          selectedIndex,
+          onSelect,
+        })}
+      </div>
+    </FloatingPortal>
   )
 }

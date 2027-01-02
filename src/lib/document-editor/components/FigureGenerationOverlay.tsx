@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 const DOT_GAP = 10
 const TWO_PI = Math.PI * 2
+const HOLD_MS = 1000
 const REVEAL_MS = 750
 
 interface FigureGenerationOverlayProps {
@@ -30,12 +31,18 @@ export function FigureGenerationOverlay({ visible, label = 'Rendering figure…'
       return
     }
     if (!mounted) return
-    setFadingOut(true)
-    const timer = window.setTimeout(() => {
-      setMounted(false)
-      setFadingOut(false)
-    }, REVEAL_MS)
-    return () => window.clearTimeout(timer)
+    let fadeTimer: number | undefined
+    const holdTimer = window.setTimeout(() => {
+      setFadingOut(true)
+      fadeTimer = window.setTimeout(() => {
+        setMounted(false)
+        setFadingOut(false)
+      }, REVEAL_MS)
+    }, HOLD_MS)
+    return () => {
+      window.clearTimeout(holdTimer)
+      if (fadeTimer !== undefined) window.clearTimeout(fadeTimer)
+    }
   }, [visible, mounted])
 
   useEffect(() => {

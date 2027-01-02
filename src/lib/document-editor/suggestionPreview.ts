@@ -31,19 +31,29 @@ function imageAssets(json: JSONContent, found: { assetId: string; alt: string }[
   return found
 }
 
-function figureRefs(json: JSONContent, found: { figureId: string; title: string }[] = []) {
+function figureRefs(
+  json: JSONContent,
+  found: { figureId: string; title: string; spec: Record<string, unknown> | null }[] = [],
+) {
   if (json.type === 'incantlyFigure') {
+    const rawSpec = json.attrs?.spec
     found.push({
       figureId: String(json.attrs?.figureId ?? ''),
       title: String(json.attrs?.concept ?? json.attrs?.description ?? 'Interactive figure'),
+      spec: rawSpec && typeof rawSpec === 'object' ? (rawSpec as Record<string, unknown>) : null,
     })
   }
   for (const child of json.content ?? []) figureRefs(child, found)
   return found
 }
 
-/** Hydrates a proposed figure/simulation live inside the Accept/Decline suggestion preview. */
-function hydrateFigurePreview(figureEl: HTMLElement, figureId: string, title: string) {
+/** Hydrates a proposed figure/simulation live inside the Accept/Decline suggestion preview from inline `attrs.spec` (zero HTTP calls). */
+function hydrateFigurePreview(
+  figureEl: HTMLElement,
+  figureId: string,
+  title: string,
+  inlineSpec: Record<string, unknown> | null,
+) {
   figureEl.classList.add('incantly-figure-view')
   const frame = document.createElement('div')
   frame.className = 'incantly-figure-view__frame'
@@ -63,15 +73,25 @@ function hydrateFigurePreview(figureEl: HTMLElement, figureId: string, title: st
   frame.append(stage, overlay)
   figureEl.append(frame)
 
-  if (!figureId) return
-  fetch(`/v1/figures/${encodeURIComponent(figureId)}`, { credentials: 'include' })
-    .then((r) => (r.ok ? r.json() : null))
+  if (!figureId || !inlineSpec || typeof inlineSpec.script !== 'string') return
+  Promise.resolve({
+    mode: typeof inlineSpec.mode === 'string' ? inlineSpec.mode : 'figure',
+    script: inlineSpec.script,
+    height: typeof inlineSpec.height === 'number' ? inlineSpec.height : 280,
+    axes: typeof inlineSpec.axes === 'boolean' ? inlineSpec.axes : true,
+    grid: typeof inlineSpec.grid === 'boolean' ? inlineSpec.grid : true,
+  })
     .then((record) => {
       if (!record || !stage.isConnected) return
-      if (record.mode === 'controls') {
+      const parsedSliders = typeof record.script === 'string' ? parseSlidersFromScript(record.script) : []
+      const nonEmptyLines = typeof record.script === 'string'
+        ? record.script.split('\n').map((l: string) => l.trim()).filter((l: string) => l && !l.startsWith('#'))
+        : []
+      const isSliderOnlyScript = parsedSliders.length > 0 && nonEmptyLines.length === parsedSliders.length
+      if (record.mode === 'controls' || isSliderOnlyScript) {
         figureEl.dataset.mode = 'controls'
         frame.remove()
-        const sliders = typeof record.script === 'string' ? parseSlidersFromScript(record.script) : []
+        const sliders = parsedSliders
         const list = document.createElement('div')
         list.className = 'incantly-figure-view__sliders'
         for (const slider of sliders) {
@@ -94,10 +114,14 @@ function hydrateFigurePreview(figureEl: HTMLElement, figureId: string, title: st
             const titleSpan = document.createElement('span')
             titleSpan.className = 'incantly-figure-view__slider-title'
             titleSpan.textContent = slider.label
-            const varSpan = document.createElement('span')
-            varSpan.className = 'incantly-figure-view__slider-name'
-            varSpan.textContent = `(${slider.name})`
-            nameWrap.append(titleSpan, varSpan)
+            if (!slider.label.toLowerCase().includes(`(${slider.name.toLowerCase()})`)) {
+              const varSpan = document.createElement('span')
+              varSpan.className = 'incantly-figure-view__slider-name'
+              varSpan.textContent = `(${slider.name})`
+              nameWrap.append(titleSpan, varSpan)
+            } else {
+              nameWrap.append(titleSpan)
+            }
           } else {
             const varSpan = document.createElement('span')
             varSpan.className = 'incantly-figure-view__slider-name'
@@ -199,7 +223,7 @@ function finish(root: HTMLElement, json: JSONContent, options: PreviewOptions) {
   root.querySelectorAll<HTMLElement>('figure[data-incantly-figure]').forEach((figureEl, index) => {
     const ref = figures[index]
     if (!ref) return
-    hydrateFigurePreview(figureEl, ref.figureId, ref.title)
+    hydrateFigurePreview(figureEl, ref.figureId, ref.title, ref.spec)
   })
 }
 

@@ -7,7 +7,8 @@ export type AiWebScope = Schema<'AiRequestDto'>['webScope'] | 'both'
 /** `clarified`, `webSearch`, and `webScope` have server defaults (the generated schema marks them required). */
 /** The study tool the learner picked with a chip; NOTE scope only. Live on the backend, missing from the committed schema copy. */
 export type AiStudyTool = 'ROADMAP' | 'FLASHCARDS' | 'QUIZ'
-export type AiRequest = Omit<Schema<'AiRequestDto'>, 'clarified' | 'webSearch' | 'webScope'> & { clarified?: boolean; webSearch?: boolean; webScope?: AiWebScope; studyTool?: AiStudyTool }
+export type AiImageAttachment = { dataUrl: string; name?: string }
+export type AiRequest = Omit<Schema<'AiRequestDto'>, 'clarified' | 'webSearch' | 'webScope'> & { clarified?: boolean; webSearch?: boolean; webScope?: AiWebScope; studyTool?: AiStudyTool; images?: AiImageAttachment[] }
 /** Text selected in the note editor: block IDs and UTF-16 offsets, never the text itself. */
 export type NoteSelection = Schema<'NoteSelectionDto'>
 export type SelectionRange = Schema<'SelectionRangeDto'>

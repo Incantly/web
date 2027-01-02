@@ -1,9 +1,9 @@
 'use client'
 
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createHeadlessApp, exportFigure, type AppModeId } from '@incantly/sdk'
 import { figureQueryKey } from '@/hooks/use-figures'
-import { figuresApi, type FigureDto } from '@/lib/api/figures'
+import type { DocumentFigureRecord } from '@/lib/document-editor/figureHost'
 import { resolveFigureMode } from '@/components/product/workspace/figureModel'
 import { figurePreviewScript } from '@/components/product/workspace/notePreviewModel'
 
@@ -15,7 +15,7 @@ const THUMB_H = 300
 const THUMB_T = 4
 
 /** Draws a figure as an SVG data URL in a hidden SDK app: no DOM, no clock, no sliders. */
-async function drawThumbnail(target: FigureDto, all: readonly FigureDto[]): Promise<string | null> {
+async function drawThumbnail(target: DocumentFigureRecord, all: readonly DocumentFigureRecord[]): Promise<string | null> {
   if (target.mode === 'controls') return CONTROLS
   const mode: AppModeId = resolveFigureMode(target.mode)
   const app = createHeadlessApp({ mode, readOnly: true, size: { width: THUMB_W, height: THUMB_H } })
@@ -32,19 +32,18 @@ async function drawThumbnail(target: FigureDto, all: readonly FigureDto[]): Prom
 }
 
 /**
- * Pictures of a note's figures for its card. Each figure record is read through the same cache a
- * note open uses, and each picture is drawn once per figure version.
+ * Pictures of a note's figures for its card, drawn locally from cached/inline figure records
+ * without hitting `/v1/figures`.
  */
 export function useFigureThumbnails(shownIds: readonly string[], allIds: readonly string[]) {
-  const records = useQueries({
-    queries: allIds.map((id) => ({ queryKey: figureQueryKey(id), queryFn: ({ signal }: { signal: AbortSignal }) => figuresApi.get(id, signal), staleTime: 60_000, retry: false, meta: { silentErrors: true } })),
-  })
-  const all = records.map((query) => query.data).filter((record): record is FigureDto => Boolean(record))
-  const ready = records.every((query) => !query.isPending)
+  const client = useQueryClient()
+  const all = allIds
+    .map((id) => client.getQueryData<DocumentFigureRecord>(figureQueryKey(id)))
+    .filter((record): record is DocumentFigureRecord => Boolean(record && record.script))
   const version = all.map((record) => `${record.id}@${record.updatedAt}`).join('|')
   const thumbs = useQuery({
     queryKey: ['figure-thumbs', shownIds.join(','), version],
-    enabled: ready && shownIds.length > 0,
+    enabled: all.length > 0 && shownIds.length > 0,
     staleTime: Infinity,
     gcTime: 10 * 60_000,
     queryFn: async () => {
@@ -56,5 +55,5 @@ export function useFigureThumbnails(shownIds: readonly string[], allIds: readonl
       return out
     },
   })
-  return { thumbs: thumbs.data ?? {}, loading: !ready || thumbs.isPending }
+  return { thumbs: thumbs.data ?? {}, loading: thumbs.isPending && all.length > 0 }
 }

@@ -19,6 +19,7 @@ import { useNavigation } from '@/hooks/use-navigation'
 import { useNoteIntent } from '@/hooks/use-note-prefetch'
 import { useNotes } from '@/hooks/use-notes'
 import { useSpaces } from '@/hooks/use-spaces'
+import { useViewMode } from '@/hooks/use-view-mode'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { useSpaceDropTarget } from '@/hooks/use-source-drag'
 import { useMakeFlashcards } from '@/hooks/use-make-flashcards'
@@ -75,7 +76,7 @@ export function SpacesView() {
   const { openDialog } = useWorkspaceUI()
   const onNewSpace = () => openDialog('space')
   const [status, setStatus] = useState<'ACTIVE' | 'ARCHIVED'>('ACTIVE')
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('grid')
+  const [viewMode, setViewMode] = useViewMode('incantly:view:spaces', 'grid')
   const [query, setQuery] = useState('')
   const [sharedSpaces, setSharedSpaces] = useState<SharedSpaceSummaryDto[]>([])
   const statusSpaces = spaces.filter((space) => space.status === status)
@@ -395,7 +396,7 @@ export function SpaceView({ space }: { space: SpaceRecord }) {
 
   const [sort, setSort] = useState<{ by: SpaceNoteSort; dir: SortDirection }>({ by: 'updated', dir: 'desc' })
   const [sourceSort, setSourceSort] = useState<{ by: 'name' | 'created'; dir: SortDirection }>({ by: 'created', dir: 'desc' })
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
+  const [viewMode, setViewMode] = useViewMode('incantly:view:space-detail', 'list')
   const spaceBoards = boardRows(boards, space.id)
   // Notes and boards in one table, sorted together; a board row carries its board.
   const listedNotes = sortSpaceNotes<(typeof spaceNotes.notes)[number] & { board?: undefined } | (typeof spaceBoards)[number]>([...spaceNotes.notes, ...spaceBoards], space.homeNoteId, sort.by, sort.dir)

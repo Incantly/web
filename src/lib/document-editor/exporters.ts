@@ -1,9 +1,11 @@
 import katex from 'katex'
 import { renderMermaidSvg } from '@/components/product/MermaidDiagram'
+import { parseSlidersFromScript } from '@/components/product/workspace/figureModel'
 import {
   PAGE_PRESETS, documentToHtml, exportMarkdown, exportText, formatHeaderFooterField, headerFooterDocumentTitle, normalizeHeaderFooterContent, normalizePageSetup, serializeIncantlyDocument,
   type ExportResult, type HeaderFooterLine, type HeaderFooterParagraphNode, type IncantlyDocument, type PageHeaderFooterVariants,
 } from '@incantly/canvas-core/document'
+import { evaluateLiveExpr, NoteParamsStore } from './noteParams'
 import { planPages } from './paginationExtension'
 import { headerFooterRowElements, pageHeaderFooterLines, pageMetrics, type PageMetrics } from './pageChrome'
 
@@ -58,6 +60,88 @@ export interface WebExportOptions {
   figureSnapshots?: Record<string, FigureSnapshot>
   /** Pre-rendered Mermaid SVG markup keyed by trimmed Mermaid source text. */
   mermaidSvgs?: Record<string, string>
+  /** Live note parameter store so `{{expr}}` tokens resolve to their current slider values. */
+  noteParams?: NoteParamsStore
+}
+
+const EXPORT_LIVE_TOKEN_RE = /\{\{([^{}]{1,300})\}\}/g
+const SCRIPT_NUMERIC_ASSIGN_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)\b/
+
+function buildExportParamsStore(documentValue: IncantlyDocument, liveStore?: NoteParamsStore): NoteParamsStore {
+  const store = new NoteParamsStore()
+  if (liveStore) {
+    for (const param of liveStore.getAll()) {
+      store.register(param)
+    }
+  }
+  const walk = (nodes: readonly unknown[]) => {
+    for (const raw of nodes) {
+      if (!raw || typeof raw !== 'object') continue
+      const node = raw as { type?: string; attrs?: Record<string, unknown>; content?: unknown[] }
+      if (node.type === 'figure') {
+        const spec = node.attrs?.spec as { script?: unknown } | null | undefined
+        const script = typeof spec?.script === 'string' ? spec.script : ''
+        const sourceId = typeof node.attrs?.figureId === 'string' ? node.attrs.figureId : 'export'
+        if (script) {
+          for (const slider of parseSlidersFromScript(script)) {
+            store.register({
+              name: slider.name,
+              value: slider.value,
+              min: slider.min,
+              max: slider.max,
+              step: slider.step,
+              color: slider.color,
+              sourceId,
+            })
+          }
+          for (const line of script.split('\n')) {
+            const match = SCRIPT_NUMERIC_ASSIGN_RE.exec(line)
+            if (!match) continue
+            const val = Number(match[2])
+            if (Number.isFinite(val)) {
+              store.register({ name: match[1], value: val, sourceId })
+            }
+          }
+        }
+      }
+      if (Array.isArray(node.content)) walk(node.content)
+    }
+  }
+  walk(documentValue.content)
+  return store
+}
+
+function resolveLiveChipsInText(text: string, store: NoteParamsStore): string {
+  if (!text.includes('{{')) return text
+  return text.replace(EXPORT_LIVE_TOKEN_RE, (full, expr: string) => {
+    const evaluated = evaluateLiveExpr(expr, store)
+    return evaluated ? evaluated.formatted : full
+  })
+}
+
+function resolveLiveChipsInNodes<T>(nodes: readonly T[], store: NoteParamsStore): T[] {
+  return nodes.map((raw) => {
+    if (!raw || typeof raw !== 'object') return raw
+    const node = raw as Record<string, unknown>
+    if (node.type === 'codeBlock') return raw
+    if (node.type === 'text' && typeof node.text === 'string') {
+      const nextText = resolveLiveChipsInText(node.text, store)
+      return nextText === node.text ? raw : ({ ...node, text: nextText } as T)
+    }
+    if (Array.isArray(node.content)) {
+      return { ...node, content: resolveLiveChipsInNodes(node.content, store) } as T
+    }
+    return raw
+  })
+}
+
+function resolveLiveChipsInDocument(documentValue: IncantlyDocument, liveStore?: NoteParamsStore): IncantlyDocument {
+  const store = buildExportParamsStore(documentValue, liveStore)
+  if (store.getAll().length === 0) return documentValue
+  return {
+    ...documentValue,
+    content: resolveLiveChipsInNodes(documentValue.content, store),
+  }
 }
 
 /**
@@ -180,7 +264,8 @@ function collectFigureNodes(nodes: IncantlyDocument['content']): Array<{ figureI
  * replace placeholder figure cards.
  */
 export function printableHtml(documentValue: IncantlyDocument, options: WebExportOptions = {}): { css: string; body: string } {
-  const parsed = new DOMParser().parseFromString(documentToHtml(documentValue), 'text/html')
+  const resolvedDocument = resolveLiveChipsInDocument(documentValue, options.noteParams)
+  const parsed = new DOMParser().parseFromString(documentToHtml(resolvedDocument), 'text/html')
 
   // 1. Hydrate inline LaTeX math via KaTeX
   for (const code of Array.from(parsed.querySelectorAll<HTMLElement>('code.math-inline[data-latex]'))) {
@@ -525,15 +610,17 @@ export function printPagedPreview(target: HTMLElement): void {
 }
 
 export async function exportDocumentWeb(documentValue: IncantlyDocument, format: WebExportFormat, options: WebExportOptions = {}): Promise<ExportResult> {
-  if (format === 'txt') return exportText(documentValue)
-  if (format === 'md') return exportMarkdown(documentValue, { includeMetadata: true })
   if (format === 'inc') return { format: 'inc', filename: safeName(documentValue.metadata.title, 'inc'), mimeType: 'application/vnd.incantly.document+json', output: { kind: 'text', text: serializeIncantlyDocument(documentValue, { space: 2 }) }, warnings: [] }
-  if (format === 'html') return { format: 'html', filename: safeName(documentValue.metadata.title, 'html'), mimeType: 'text/html;charset=utf-8', output: { kind: 'text', text: documentToHtml(documentValue) }, warnings: [] }
+  const resolvedDocument = resolveLiveChipsInDocument(documentValue, options.noteParams)
+  if (format === 'txt') return exportText(resolvedDocument)
+  if (format === 'md') return exportMarkdown(resolvedDocument, { includeMetadata: true })
+  if (format === 'html') return { format: 'html', filename: safeName(resolvedDocument.metadata.title, 'html'), mimeType: 'text/html;charset=utf-8', output: { kind: 'text', text: documentToHtml(resolvedDocument) }, warnings: [] }
   if (format === 'pdf') {
     // Side-effect free: the host lays out the pages with renderPagedPreview
     // and opens the system print dialog with printPagedPreview.
-    return { format: 'pdf', filename: safeName(documentValue.metadata.title, 'pdf'), mimeType: 'application/pdf', output: { kind: 'bytes', bytes: new Uint8Array() }, warnings: [{ code: 'system-print', message: 'Preview the paginated pages, then use Print / Save as PDF in the system print dialog.' }] }
+    return { format: 'pdf', filename: safeName(resolvedDocument.metadata.title, 'pdf'), mimeType: 'application/pdf', output: { kind: 'bytes', bytes: new Uint8Array() }, warnings: [{ code: 'system-print', message: 'Preview the paginated pages, then use Print / Save as PDF in the system print dialog.' }] }
   }
+  documentValue = resolvedDocument
   let docxApi: typeof import('docx')
   try {
     docxApi = await import('docx')

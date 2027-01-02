@@ -6,15 +6,18 @@ import {
   applyAxisToScript,
   clampFigureHeight,
   FIGURE_HEIGHT_DEFAULT,
+  fitChartViewportIfNeeded,
   parseAxisFromScript,
   parseFigureSlider,
   parseSlidersFromScript,
   resolveFigureMode,
   solutusColorToCss,
+  updateSheetCellInScript,
   type AxisFormatDraft,
   type FigureSlider,
 } from '@/components/product/workspace/figureModel'
 import { useFigureHostOrLocal, type DocumentFigureRecord } from '@/lib/document-editor/figureHost'
+import { getFigureScheduler } from '@/lib/document-editor/figureScheduler'
 import { useNoteParams } from '@/lib/document-editor/noteParams'
 import { apply3DCameraToScript, is3DFigureMode, type Camera3DViewId } from '@/lib/board-3d-camera'
 
@@ -28,9 +31,36 @@ export interface UseSolutusFigureArgs {
   title: string | null
   caption: string | null
   displayRev?: number
+  inlineDisplay?: Record<string, unknown> | null
   editable: boolean
   deleteNode: () => void
   updateAttributes: (attrs: Record<string, unknown>) => void
+}
+
+function parseInlineFigureRecord(
+  figureId: string | null,
+  title: string | null,
+  caption: string | null,
+  display: Record<string, unknown> | null | undefined,
+): DocumentFigureRecord | null {
+  if (!figureId || !display) return null
+  if (typeof display.mode !== 'string' || typeof display.script !== 'string') return null
+  return {
+    id: figureId,
+    noteId: null,
+    sdkVersion: '0.1.0',
+    mode: display.mode,
+    script: display.script,
+    height: typeof display.height === 'number' ? clampFigureHeight(display.height) : FIGURE_HEIGHT_DEFAULT,
+    axes: typeof display.axes === 'boolean' ? display.axes : true,
+    grid: typeof display.grid === 'boolean' ? display.grid : true,
+    lockViewport: typeof display.lockViewport === 'boolean' ? display.lockViewport : false,
+    layout: display.layout === 'half' ? 'half' : 'full',
+    title,
+    caption,
+    createdAt: '',
+    updatedAt: '',
+  }
 }
 
 function collectSliders(app: MountedApp): FigureSlider[] {
@@ -46,6 +76,9 @@ function collectSliders(app: MountedApp): FigureSlider[] {
   return sliders
 }
 
+const CLOCK_SPEEDS = [0.125, 0.25, 0.5, 1] as const
+const DEFAULT_CLOCK_SPEED = 0.5
+
 /**
  * Owns all Solutus figure behaviour: server load/save, `@incantly/sdk` mount/destroy,
  * bidirectional `NoteParamsStore` sync, Ask AI updates, standalone slider controls, and delete.
@@ -56,6 +89,7 @@ export function useSolutusFigure({
   title,
   caption,
   displayRev,
+  inlineDisplay,
   editable,
   deleteNode,
   updateAttributes,
@@ -65,43 +99,80 @@ export function useSolutusFigure({
   const instanceId = useId()
   const localRevRef = useRef<number | undefined>(displayRev)
 
-  const [loadState, setLoadState] = useState<FigureLoadState>({ status: 'loading', figureId })
-  const [rawMode, setRawMode] = useState<string>('figure')
-  const [mode, setMode] = useState<AppModeId>('figure')
-  const [script, setScript] = useState('')
-  const [draftScript, setDraftScript] = useState('')
-  const [height, setHeightState] = useState(FIGURE_HEIGHT_DEFAULT)
-  const [axes, setAxes] = useState(true)
-  const [grid, setGrid] = useState(true)
-  const [lockViewport, setLockViewport] = useState(false)
-  const [layout, setLayoutState] = useState<'full' | 'half'>('full')
+  const inlineRecord = useMemo(
+    () => parseInlineFigureRecord(figureId, title, caption, inlineDisplay),
+    [figureId, title, caption, inlineDisplay],
+  )
+  const initialRecord = inlineRecord ?? (figureId ? host.peek?.(figureId) ?? null : null)
+
+  const [loadState, setLoadState] = useState<FigureLoadState>(() =>
+    initialRecord && figureId
+      ? { status: 'ready', figureId, record: initialRecord }
+      : { status: 'loading', figureId },
+  )
+  const [rawMode, setRawMode] = useState<string>(() => initialRecord?.mode ?? 'figure')
+  const [mode, setMode] = useState<AppModeId>(() => resolveFigureMode(initialRecord?.mode ?? 'figure'))
+  const [script, setScript] = useState(() => initialRecord?.script ?? '')
+  const [draftScript, setDraftScript] = useState(() => initialRecord?.script ?? '')
+  const [height, setHeightState] = useState(() =>
+    initialRecord ? clampFigureHeight(initialRecord.height) : FIGURE_HEIGHT_DEFAULT,
+  )
+  const [axes, setAxes] = useState(() => initialRecord?.axes ?? true)
+  const [grid, setGrid] = useState(() => initialRecord?.grid ?? true)
+  const axesRef = useRef(axes)
+  const gridRef = useRef(grid)
+  useEffect(() => {
+    axesRef.current = axes
+    gridRef.current = grid
+  }, [axes, grid])
+  const [lockViewport, setLockViewport] = useState(() => initialRecord?.lockViewport ?? false)
+  const [layout, setLayoutState] = useState<'full' | 'half'>(() =>
+    initialRecord?.layout === 'half' ? 'half' : 'full',
+  )
+  const [transparentBg, setTransparentBg] = useState<boolean>(() =>
+    Boolean(inlineDisplay && typeof inlineDisplay.transparentBg === 'boolean' ? inlineDisplay.transparentBg : false),
+  )
   const [sliderOverrides, setSliderOverrides] = useState<Record<string, number>>({})
   const [renderError, setRenderError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
+  const [aiBusyMode, setAiBusyMode] = useState<'none' | 'edit' | 'sliders' | 'both'>('none')
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(DEFAULT_CLOCK_SPEED)
+  const playbackSpeedRef = useRef<number>(DEFAULT_CLOCK_SPEED)
+  useEffect(() => {
+    playbackSpeedRef.current = playbackSpeed
+  }, [playbackSpeed])
   const [runVersion, setRunVersion] = useState(0)
 
   const mountRef = useRef<HTMLDivElement | null>(null)
   const appRef = useRef<MountedApp | null>(null)
+  const [schedulerMounted, setSchedulerMounted] = useState(false)
+  const schedulerMountedRef = useRef(false)
+  const [frozenSnapshot, setFrozenSnapshot] = useState<string | null>(null)
+  const pausedBySchedulerRef = useRef(false)
   const isControlsOnly = rawMode === 'controls'
+
+  const applyRecord = useCallback((id: string, record: DocumentFigureRecord) => {
+    setRawMode(record.mode)
+    setMode(resolveFigureMode(record.mode))
+    setScript(record.script)
+    setDraftScript(record.script)
+    setHeightState(clampFigureHeight(record.height))
+    setAxes(record.axes ?? true)
+    setGrid(record.grid ?? true)
+    setLockViewport(record.lockViewport ?? false)
+    setLayoutState(record.layout === 'half' ? 'half' : 'full')
+    setSliderOverrides({})
+    setRunVersion((v) => v + 1)
+    setLoadState({ status: 'ready', figureId: id, record })
+  }, [])
 
   const startLoad = useCallback((id: string) => {
     let cancelled = false
     host.load(id).then(
       (record) => {
         if (cancelled) return
-        setRawMode(record.mode)
-        setMode(resolveFigureMode(record.mode))
-        setScript(record.script)
-        setDraftScript(record.script)
-        setHeightState(clampFigureHeight(record.height))
-        setAxes(record.axes ?? true)
-        setGrid(record.grid ?? true)
-        setLockViewport(record.lockViewport ?? false)
-        setLayoutState(record.layout === 'half' ? 'half' : 'full')
-        setSliderOverrides({})
-        setRunVersion((v) => v + 1)
-        setLoadState({ status: 'ready', figureId: id, record })
+        applyRecord(id, record)
       },
       (error: unknown) => {
         if (cancelled) return
@@ -114,12 +185,30 @@ export function useSolutusFigure({
       },
     )
     return () => { cancelled = true }
-  }, [host])
+  }, [host, applyRecord])
+
+  const appliedInlineKeyRef = useRef<string | null>(
+    inlineRecord && figureId ? `${figureId}:${displayRev ?? 0}:${inlineRecord.script}` : null,
+  )
 
   useEffect(() => {
     if (!figureId) return
+    if (inlineRecord) {
+      host.cache?.(inlineRecord)
+      const key = `${figureId}:${displayRev ?? 0}:${inlineRecord.script}`
+      if (appliedInlineKeyRef.current !== key) {
+        appliedInlineKeyRef.current = key
+        applyRecord(figureId, inlineRecord)
+      }
+      return
+    }
+    // If already hydrated synchronously via host.peek() on initial mount, skip redundant load.
+    if (loadState.status === 'ready' && loadState.figureId === figureId) {
+      return
+    }
     return startLoad(figureId)
-  }, [figureId, startLoad])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [figureId, displayRev, inlineRecord, applyRecord, startLoad])
 
   const effectiveLoadState: FigureLoadState = !figureId
     ? { status: 'error', figureId: null, message: 'Missing figure reference.' }
@@ -163,9 +252,53 @@ export function useSolutusFigure({
     }
   }, [effectiveLoadState.status, isControlsOnly, baseControlSliders, noteParams, instanceId])
 
-  // Live Solutus canvas mode: mounts `@incantly/sdk` (no sliders inside graph) and syncs bidirectionally with NoteParamsStore.
+  // Register with page-level virtualization & LRU scheduler (handles 5,000+ figures on 4GB RAM devices).
   useEffect(() => {
     if (effectiveLoadState.status !== 'ready' || isControlsOnly) return
+    const container = mountRef.current
+    if (!container) return
+    const scheduler = getFigureScheduler()
+    return scheduler.register({
+      id: instanceId,
+      element: container,
+      isMounted: () => schedulerMountedRef.current,
+      mount: () => {
+        schedulerMountedRef.current = true
+        setSchedulerMounted(true)
+      },
+      evict: () => {
+        const canvas = container.querySelector('canvas')
+        if (canvas) {
+          try {
+            const url = canvas.toDataURL('image/webp', 0.8)
+            if (url && url.length > 64) setFrozenSnapshot(url)
+          } catch {
+            // Ignore tainted/unreadable canvas
+          }
+        }
+        appRef.current?.destroy()
+        appRef.current = null
+        container.replaceChildren()
+        schedulerMountedRef.current = false
+        setSchedulerMounted(false)
+      },
+      setVisible: (visible) => {
+        const app = appRef.current
+        if (!app) return
+        if (!visible && app.clock.playing) {
+          pausedBySchedulerRef.current = true
+          app.clock.pause()
+        } else if (visible && pausedBySchedulerRef.current) {
+          pausedBySchedulerRef.current = false
+          app.clock.play()
+        }
+      },
+    })
+  }, [effectiveLoadState.status, isControlsOnly, instanceId])
+
+  // Live Solutus canvas mode: mounts `@incantly/sdk` ONLY while admitted by the scheduler.
+  useEffect(() => {
+    if (effectiveLoadState.status !== 'ready' || isControlsOnly || !schedulerMounted) return
     const container = mountRef.current
     if (!container) return
 
@@ -193,8 +326,7 @@ export function useSolutusFigure({
         dragPoints: true,
         panAndZoom: false,
         borderColor: 'none',
-        axes,
-        grid,
+        axes: axesRef.current,
       },
     }).then(
       (app) => {
@@ -209,7 +341,13 @@ export function useSolutusFigure({
           const results = app.run(script)
           const firstError = results.find((item) => !item.ok)
           setRenderError(firstError && !firstError.ok ? firstError.message : null)
+          app.view.setGrid(gridRef.current)
+          fitChartViewportIfNeeded(app)
+          if (/^\s*@clock\b/m.test(script)) {
+            app.clock.setSpeed(playbackSpeedRef.current)
+          }
         } else {
+          app.view.setGrid(gridRef.current)
           setRenderError(null)
         }
 
@@ -323,23 +461,37 @@ export function useSolutusFigure({
       mounted?.destroy()
       if (mounted && appRef.current === mounted) appRef.current = null
     }
-  }, [effectiveLoadState.status, isControlsOnly, mode, script, height, axes, grid, lockViewport, noteParams, instanceId, runVersion])
+  }, [effectiveLoadState.status, isControlsOnly, schedulerMounted, mode, script, height, lockViewport, noteParams, instanceId, runVersion])
 
   useEffect(() => {
     if (!figureId || displayRev === undefined || displayRev === localRevRef.current) return
     localRevRef.current = displayRev
+    if (inlineRecord) return
     return startLoad(figureId)
-  }, [figureId, displayRev, startLoad])
+  }, [figureId, displayRev, inlineRecord, startLoad])
 
   useEffect(() => {
     if (!figureId || typeof window === 'undefined') return
     const onAiBusy = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ figureId?: string; busy?: boolean }>).detail
+      const detail = (ev as CustomEvent<{ figureId?: string; busy?: boolean; mode?: 'edit' | 'sliders' | 'both' }>).detail
       if (!detail) return
       if (!detail.figureId || detail.figureId === figureId) {
-        setAiBusy(Boolean(detail.busy))
-        if (!detail.busy) {
+        const nextBusy = Boolean(detail.busy)
+        setAiBusy(nextBusy)
+        if (!nextBusy) {
+          setAiBusyMode('none')
           startLoad(figureId)
+        } else if (detail.mode) {
+          const incoming = detail.mode
+          setAiBusyMode((current) => {
+            if (incoming === 'both') return 'both'
+            if (current === 'none') return incoming
+            if (current !== incoming) return 'both'
+            return current
+          })
+        } else {
+          // Generic TOOL_STARTED without explicit mode: only default to 'edit' if not already active
+          setAiBusyMode((current) => (current === 'none' ? 'edit' : current))
         }
       }
     }
@@ -365,21 +517,42 @@ export function useSolutusFigure({
     axes?: boolean
     grid?: boolean
     lockViewport?: boolean
+    transparentBg?: boolean
   }) => {
     if (!figureId || !editable) return
     setSaving(true)
     setRenderError(null)
     try {
-      await host.update(figureId, patch)
       const nextRev = Date.now()
+      const nextScript = patch.script ?? script
       localRevRef.current = nextRev
-      updateAttributes({ display: { rev: nextRev } })
+      appliedInlineKeyRef.current = `${figureId}:${nextRev}:${nextScript}`
+      // Save directly into the note's inline TipTap/canonical JSON (instant + live Yjs sync)
+      updateAttributes({
+        spec: {
+          rev: nextRev,
+          mode: rawMode,
+          script: nextScript,
+          height: patch.height !== undefined ? clampFigureHeight(patch.height) : height,
+          axes: patch.axes ?? axes,
+          grid: patch.grid ?? grid,
+          lockViewport: patch.lockViewport ?? lockViewport,
+          layout: patch.layout ?? layout,
+          transparentBg: patch.transparentBg ?? transparentBg,
+        },
+      })
+      // Dual-write to legacy figures store during migration (non-blocking)
+      const { transparentBg: _omitBg, ...legacyPatch } = patch
+      void _omitBg
+      if (Object.keys(legacyPatch).length > 0) {
+        void host.update(figureId, legacyPatch).catch(() => undefined)
+      }
     } catch (error: unknown) {
       setRenderError(host.describeError?.(error) ?? 'Could not save figure changes.')
     } finally {
       setSaving(false)
     }
-  }, [figureId, editable, host, updateAttributes])
+  }, [figureId, editable, host, updateAttributes, rawMode, script, height, axes, grid, lockViewport, layout, transparentBg])
 
   const updateSlider = useCallback((slider: FigureSlider, nextValue: number) => {
     setSliderOverrides((prev) => ({ ...prev, [slider.name]: nextValue }))
@@ -425,6 +598,29 @@ export function useSolutusFigure({
     void persistPatch({ layout: nextLayout })
   }, [layout, persistPatch])
 
+  const toggleTransparentBg = useCallback(() => {
+    const next = !transparentBg
+    setTransparentBg(next)
+    if (editable) void persistPatch({ transparentBg: next })
+  }, [transparentBg, editable, persistPatch])
+
+  const toggleGrid = useCallback(() => {
+    if (isControlsOnly) return
+    const next = !grid
+    gridRef.current = next
+    setGrid(next)
+    const app = appRef.current
+    if (app && !app.destroyed) {
+      app.view.setGrid(next)
+      if (!fitChartViewportIfNeeded(app)) {
+        const screen = (app as unknown as { screen?: { graph?: { redraw?: () => void }; paint?: () => void } }).screen
+        screen?.graph?.redraw?.()
+        screen?.paint?.()
+      }
+    }
+    if (editable) void persistPatch({ grid: next })
+  }, [isControlsOnly, grid, editable, persistPatch])
+
   const graphStyle: 'cartesian' | 'first_quadrant' | 'frameless' = !axes
     ? 'frameless'
     : !grid && lockViewport
@@ -442,9 +638,19 @@ export function useSolutusFigure({
     } else if (nextStyle === 'cartesian' && /^\s*@view\b/m.test(script)) {
       nextScript = script.replace(/^\s*@view[^\n]*\n?/m, '')
     }
+    axesRef.current = nextAxes
+    gridRef.current = nextGrid
     setAxes(nextAxes)
     setGrid(nextGrid)
     setLockViewport(nextLock)
+    const app = appRef.current
+    if (app && !app.destroyed && nextScript === script) {
+      app.view.setAxes(nextAxes)
+      app.view.setGrid(nextGrid)
+      const graph = (app as unknown as { screen?: { graph?: { redraw?: () => void }; paint?: () => void } }).screen
+      graph?.graph?.redraw?.()
+      graph?.paint?.()
+    }
     if (nextScript !== script) {
       setScript(nextScript)
       setDraftScript(nextScript)
@@ -479,10 +685,30 @@ export function useSolutusFigure({
   }, [editable, deleteNode])
 
   const is3D = !isControlsOnly && (is3DFigureMode(rawMode) || is3DFigureMode(mode))
+  const hasClockAnimation = !isControlsOnly && /^\s*@clock\b/m.test(script)
+
+  const cyclePlaybackSpeed = useCallback(() => {
+    setPlaybackSpeed((current) => {
+      const idx = CLOCK_SPEEDS.indexOf(current as (typeof CLOCK_SPEEDS)[number])
+      const next = CLOCK_SPEEDS[(idx + 1) % CLOCK_SPEEDS.length] ?? DEFAULT_CLOCK_SPEED
+      appRef.current?.clock.setSpeed(next)
+      return next
+    })
+  }, [])
 
   const set3DCameraView = useCallback((view: Camera3DViewId) => {
     if (isControlsOnly) return
     const nextScript = apply3DCameraToScript(script, view)
+    if (nextScript === script) return
+    setScript(nextScript)
+    setDraftScript(nextScript)
+    setRunVersion((v) => v + 1)
+    if (editable) void persistPatch({ script: nextScript })
+  }, [isControlsOnly, script, editable, persistPatch])
+
+  const applySheetCell = useCallback((cellRef: string, nextValue: string) => {
+    if (isControlsOnly) return
+    const nextScript = updateSheetCellInScript(script, cellRef, nextValue)
     if (nextScript === script) return
     setScript(nextScript)
     setDraftScript(nextScript)
@@ -500,10 +726,15 @@ export function useSolutusFigure({
     mountRef,
     loadState: effectiveLoadState,
     rawMode,
+    mode,
+    script,
+    axes,
+    grid,
     is3D,
     isControlsOnly,
     height,
     layout,
+    transparentBg,
     graphStyle,
     xAxisDraft,
     yAxisDraft,
@@ -513,13 +744,22 @@ export function useSolutusFigure({
     setDraftScript,
     saving,
     aiBusy,
+    aiBusyMode,
+    hasClockAnimation,
+    playbackSpeed,
+    cyclePlaybackSpeed,
+    schedulerMounted,
+    frozenSnapshot,
     updateSlider,
     runScript,
     saveScript,
     applyScript,
+    applySheetCell,
     handleScriptKeyDown,
     setHeight,
     toggleLayout,
+    toggleTransparentBg,
+    toggleGrid,
     setGraphStyle,
     setAxisFormat,
     set3DCameraView,

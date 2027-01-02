@@ -6,7 +6,7 @@ import { proposalsApi } from '@/lib/api/proposals'
 import { libraryApi } from '@/lib/api/library'
 import { newIdempotencyKey } from '@/lib/api/idempotency'
 import katex from 'katex'
-import type { AiCommand, AnswerCitation, GroundedAnswer, PendingApproval, RunClarifyOption } from '../../../lib/api/ai'
+import type { AiCommand, AiImageAttachment, AnswerCitation, GroundedAnswer, PendingApproval, RunClarifyOption } from '../../../lib/api/ai'
 import { useCurrentUser } from '../SessionGate'
 import { mergeChatSelections, useAssistant } from '@/hooks/use-assistant'
 import { useLibrary } from '@/hooks/use-library'
@@ -23,6 +23,7 @@ import type { EvidenceTarget } from '../workspace/ContextSearch'
 import { suggestionBlockId, suggestionCountLabel } from '../workspace/suggestionModel'
 import { sourceKindMeta, type NoteRecord, type SourceRecord, type SpaceRecord } from '../workspace/model'
 import { AssistantSidebarMascot } from '../workspace/AssistantMascotButton'
+import { rememberAttachedFigures } from './figurePromptMode'
 import { SidePanel, useMediaQuery } from '../workspace/sidePanel'
 import { iconButton } from '../workspace/ui'
 import { canRetry, chatModes, citationKind, citationLinks, clarifyKey, editsNotStored, type ActivityStep, mentionChip, mentionMenu, mentionRequest, modeRequest, resolveMode, isGroundedAnswer, isNoteAssist, isPracticeQuestions, locatorLabel, MAX_PROMPT, mergeWebSources, MIN_PROMPT, paperByline, paperIds, resolveCitations, revealSegments, segmentAnswer, textLength, answerBlocks, WEB_BUSY_MESSAGE, webSearchBusy, type AnswerSegment, type AssistantTurn, type InlineNode, type ResolvedCitation, type ScopeChoice, type ScopeKind, type Turn, type WebMention } from './aiModel'
@@ -611,10 +612,63 @@ function ChatBody({
   const scope = ((selections.length > 0 || blockAttachments.length > 0) ? choices.find((choice) => choice.kind === 'NOTE') : undefined) ?? choices.find((choice) => choice.kind === picked) ?? choices.find((choice) => choice.kind !== 'LIBRARY') ?? null
   const [pickedMode, setMode] = useState<string | null>(null)
   const modes = chatModes(scope?.kind)
+const ADD_IMAGE_ACTION = '__add_image__'
+const MAX_CHAT_IMAGES = 3
+const MAX_CHAT_IMAGE_DIM = 1024
+
+function compressChatImageFile(file: File): Promise<AiImageAttachment | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onerror = () => resolve(null)
+    reader.onload = () => {
+      const rawUrl = typeof reader.result === 'string' ? reader.result : ''
+      if (!rawUrl.startsWith('data:image/')) { resolve(null); return }
+      const img = new Image()
+      img.onerror = () => resolve({ dataUrl: rawUrl, name: file.name })
+      img.onload = () => {
+        const scale = Math.min(1, MAX_CHAT_IMAGE_DIM / Math.max(img.width || 1, img.height || 1))
+        const w = Math.max(1, Math.round(img.width * scale))
+        const h = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        if (!ctx) { resolve({ dataUrl: rawUrl, name: file.name }); return }
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, w, h)
+        ctx.drawImage(img, 0, 0, w, h)
+        const compressed = canvas.toDataURL('image/jpeg', 0.84)
+        resolve({ dataUrl: compressed, name: file.name })
+      }
+      img.src = rawUrl
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
   const mode = resolveMode(scope?.kind, pickedMode)
   // The default needs no chip; a picked mode shows one that turns it off.
   const chip = mode === modes[0] ? null : mode
-  const menu: PromptAction[] = modes.map((item) => ({ value: item.key, label: item.label, description: item.description, icon: item.icon }))
+  const [attachedImages, setAttachedImages] = useState<AiImageAttachment[]>([])
+  const imageInputRef = useRef<HTMLInputElement>(null)
+  const addImageFiles = async (files: File[]) => {
+    const remaining = Math.max(0, MAX_CHAT_IMAGES - attachedImages.length)
+    if (remaining === 0) return
+    const picked = files.filter((f) => f.type.startsWith('image/')).slice(0, remaining)
+    if (!picked.length) return
+    const encoded = (await Promise.all(picked.map(compressChatImageFile))).filter((x): x is AiImageAttachment => Boolean(x))
+    if (encoded.length) setAttachedImages((prev) => [...prev, ...encoded].slice(0, MAX_CHAT_IMAGES))
+  }
+  const menu: PromptAction[] = [
+    {
+      value: ADD_IMAGE_ACTION,
+      label: 'Add image',
+      description: 'Attach a graph, diagram, or photo to recreate or explain.',
+      icon: 'upload',
+      disabled: attachedImages.length >= MAX_CHAT_IMAGES,
+    },
+    ...modes.map((item) => ({ value: item.key, label: item.label, description: item.description, icon: item.icon })),
+  ]
   // The @-menu's pick (or the web-off toggle): the web scope for the next submission only.
   const [webPick, setWebPick] = useState<WebMention | null>(null)
   const webChip = webPick ? mentionChip(webPick) : null
@@ -681,14 +735,18 @@ function ChatBody({
    */
   function send(rawText: string, command?: AiCommand) {
     if (!scope || limited || hasAttachingPaste) return
+    const imagesToSend = attachedImages.length > 0 ? [...attachedImages] : undefined
     const pastedNote = formatPastedFilesNote(pastedFiles)
-    const baseText = rawText.trim() || (pastedNote ? 'Summarize and explain the attached text file.' : '')
+    const baseText =
+      rawText.trim() ||
+      (imagesToSend ? 'Recreate this interactive figure in my note.' : pastedNote ? 'Summarize and explain the attached text file.' : '')
     const text = pastedNote ? `${pastedNote}\n\n${baseText}` : baseText
     if (pastedFiles.length > 0) clearPastedFiles()
+    if (imagesToSend) setAttachedImages([])
     if (activeTool && !command) {
       const promptText = studyToolText(activeTool, text)
       onMessageSent(threadId, promptText)
-      chat.send(promptText, scope, 'note.assist', undefined, undefined, activeTool)
+      chat.send(promptText, scope, 'note.assist', undefined, undefined, activeTool, imagesToSend)
       setDraft('')
       setStudyTool(null)
       return
@@ -696,19 +754,26 @@ function ChatBody({
     const at = mentionRequest(webPick)
     onMessageSent(threadId, baseText)
     // Attached figures/diagrams and/or selected text ranges all target the note assistant.
-    if ((selections.length > 0 || blockAttachments.length > 0) && scope.kind === 'NOTE') {
-      const mergedSelection = mergeChatSelections(selections)
+    if ((selections.length > 0 || blockAttachments.length > 0 || Boolean(imagesToSend)) && scope.kind === 'NOTE') {
+      const mergedSelection = selections.length > 0 ? mergeChatSelections(selections) : undefined
       const finalPrompt = blockAttachments.length > 0
         ? formatBlockAttachmentsPrompt(blockAttachments, text)
         : text
-      chat.send(finalPrompt, scope, 'note.assist', mergedSelection, at)
+      const figureAtts = blockAttachments.filter((a) => a.kind === 'figure' && a.targetId)
+      if (figureAtts.length > 0 && figureAtts[0]?.noteId) {
+        rememberAttachedFigures(
+          figureAtts[0].noteId,
+          figureAtts.map((a) => a.targetId),
+        )
+      }
+      chat.send(finalPrompt, scope, 'note.assist', mergedSelection, at, undefined, imagesToSend)
       if (selections.length > 0) clearSelection()
       if (blockAttachments.length > 0) clearBlockAttachment()
     } else if (command) {
-      chat.send(text, scope, command)
+      chat.send(text, scope, command, undefined, undefined, undefined, imagesToSend)
     } else {
       const web = modeRequest(mode)
-      chat.send(text, scope, web.command, undefined, at ?? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : undefined))
+      chat.send(text, scope, web.command, undefined, at ?? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : undefined), undefined, imagesToSend)
     }
     setDraft('')
     // The @-menu (and the web-off toggle) pick one submission only: reset, so the next question
@@ -785,20 +850,69 @@ function ChatBody({
           </div>
         </div>
       ) : null}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        className="hidden"
+        aria-label="Upload image to chat"
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? [])
+          event.target.value = ''
+          if (files.length) void addImageFiles(files)
+        }}
+      />
+      <div
+        onDragOver={(event) => {
+          if (Array.from(event.dataTransfer.types).includes('Files')) event.preventDefault()
+        }}
+        onDrop={(event) => {
+          const files = Array.from(event.dataTransfer.files ?? []).filter((f) => f.type.startsWith('image/'))
+          if (files.length > 0) {
+            event.preventDefault()
+            void addImageFiles(files)
+          }
+        }}
+      >
       <PromptInput id={promptId} value={draft} onValueChange={setDraft} onSubmit={(text) => send(text)} maxLength={MAX_PROMPT}
         onLongPaste={(text) => void attachPastedText(text)}
-        allowEmpty={Boolean(activeTool) || hasReadyPaste}
-        canSubmit={Boolean(scope) && !limited && !hasAttachingPaste && (hasReadyPaste || canSendWithChip(activeTool, draft, MIN_PROMPT))}
+        onImageFiles={(files) => void addImageFiles(files)}
+        allowEmpty={Boolean(activeTool) || hasReadyPaste || attachedImages.length > 0}
+        canSubmit={Boolean(scope) && !limited && !hasAttachingPaste && (hasReadyPaste || attachedImages.length > 0 || canSendWithChip(activeTool, draft, MIN_PROMPT))}
         loading={Boolean(chat.active)} onStop={chat.active ? () => chat.stop(chat.active!) : undefined}
-        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : pastedFiles.length > 0 ? 'Ask about the attached text file, or press Enter…' : blockAttachments.length > 1 ? `Ask about these ${blockAttachments.length} visuals, or ask for changes…` : blockAttachments.length === 1 ? (blockAttachments[0].kind === 'figure' ? `Ask about "${blockAttachments[0].title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selections.length > 1 ? `Ask about these ${selections.length} passages, or ask for changes…` : selections.length === 1 ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
-        actions={menu} onAction={(value) => setMode(value)} mentions={mentionMenu} onMention={(value) => {
+        placeholder={activeTool ? studyChips.find((chip) => chip.tool === activeTool)!.placeholder : attachedImages.length > 0 ? 'Describe what to do with this image, or press Enter…' : pastedFiles.length > 0 ? 'Ask about the attached text file, or press Enter…' : blockAttachments.length > 1 ? `Ask about these ${blockAttachments.length} visuals, or ask for changes…` : blockAttachments.length === 1 ? (blockAttachments[0].kind === 'figure' ? `Ask about "${blockAttachments[0].title}", or ask for changes…` : 'Ask about this diagram, or ask for changes…') : selections.length > 1 ? `Ask about these ${selections.length} passages, or ask for changes…` : selections.length === 1 ? 'Ask about the selected text, or ask for changes…' : mode.placeholder}
+        actions={menu} onAction={(value) => {
+          if (value === ADD_IMAGE_ACTION) {
+            imageInputRef.current?.click()
+            return
+          }
+          setMode(value)
+        }} mentions={mentionMenu} onMention={(value) => {
           if (value === 'quiz') { setMentionConfirm('QUIZ'); return }
           if (value === 'flashcards') { setMentionConfirm('FLASHCARDS'); return }
           if (value === 'roadmap') { setStudyTool('ROADMAP'); return }
           setWebPick(value as WebMention)
         }}
         hint={draft || limited || !scope ? hint : undefined}
-        header={chip || webChip || selections.length > 0 || blockAttachments.length > 0 || pastedFiles.length > 0 ? <div className="flex flex-col items-start gap-1.5 px-1">
+        header={chip || webChip || selections.length > 0 || blockAttachments.length > 0 || pastedFiles.length > 0 || attachedImages.length > 0 ? <div className="flex flex-col items-start gap-1.5 px-1">
+          {attachedImages.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2" data-chat-image-previews="true">
+              {attachedImages.map((img, idx) => (
+                <div key={`${img.name ?? 'img'}-${idx}`} className="group relative overflow-hidden rounded-xl border border-default bg-surface p-1">
+                  <img src={img.dataUrl} alt={img.name ?? 'Attached image'} className="h-14 w-14 rounded-lg object-cover" />
+                  <button
+                    type="button"
+                    aria-label={`Remove ${img.name ?? 'image'}`}
+                    onClick={() => setAttachedImages((prev) => prev.filter((_, i) => i !== idx))}
+                    className="absolute right-0.5 top-0.5 inline-flex size-5 items-center justify-center rounded-full bg-foreground/80 text-canvas opacity-90 transition-opacity hover:opacity-100"
+                  >
+                    <AppIcon name="close" className="size-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <PastedTextChips files={pastedFiles} onRemove={removePastedFile} />
           <AttachmentStack
             blockAttachments={blockAttachments}
@@ -818,6 +932,7 @@ function ChatBody({
               <AppIcon name={webChip.icon} className="size-3.5 text-muted" />{webChip.label}<AppIcon name="close" className="size-3.5 text-muted" /></span></button> : null}
         </div> : null}
         leadingAction={<><ScopeMenu choices={choices} value={scope} onChange={setPicked} /><WebOffToggle off={webPick === 'off'} onToggle={() => setWebPick((pick) => (pick === 'off' ? null : 'off'))} /></>} />
+      </div>
     </div>
   </div>
 }
@@ -903,7 +1018,7 @@ function Thread({ turns, scope, lookup, disabled, onSuggest, onRetry, onClarify,
     <p role="status" aria-live="polite" className="sr-only">{status}</p>
     {turns.length ? <ol className="space-y-6 px-4 py-5" aria-label="Conversation">
       {turns.map((turn) => <li key={turn.id} className="min-w-0">
-        {turn.role === 'user' ? <UserBubble text={turn.text} quote={turn.quote} label={turn.command === 'practice' ? 'Quiz' : null} tool={turn.studyTool} />
+        {turn.role === 'user' ? <UserBubble text={turn.text} quote={turn.quote} label={turn.command === 'practice' ? 'Quiz' : null} tool={turn.studyTool} images={turn.images} />
           : <AssistantReply turn={turn} isLatest={turn.id === latestAssistantId} lookup={lookup} onRetry={() => onRetry(turn)} onClarify={(option) => onClarify(turn, option)} onRevealed={() => onRevealed(turn.id)} onApproval={(toolCallId, decision) => onApproval(turn, toolCallId, decision)} onAnswer={(option) => onAnswer(turn, option)} />}
       </li>)}
     </ol> : <Welcome scope={scope} disabled={disabled} onSuggest={onSuggest} />}
@@ -927,7 +1042,7 @@ function Welcome({ scope, disabled, onSuggest }: { scope: ScopeChoice | null; di
   </div>
 }
 
-function UserBubble({ text, quote, label, tool }: { text: string; quote?: string; label: string | null; tool?: StudyTool }) {
+function UserBubble({ text, quote, label, tool, images }: { text: string; quote?: string; label: string | null; tool?: StudyTool; images?: AiImageAttachment[] }) {
   const parsed = parseBlockAttachmentsPrompt(text)
   const attachments = parsed?.attachments ?? []
   const visibleText = parsed ? parsed.userText : text
@@ -939,6 +1054,19 @@ function UserBubble({ text, quote, label, tool }: { text: string; quote?: string
       <div className="flex max-w-[85%] flex-col items-end gap-1">
         {quoteParts.map((part, idx) => (
           <p key={idx} className="line-clamp-3 break-words border-r-2 border-strong pr-3 text-right text-sm leading-6 text-muted">{part}</p>
+        ))}
+      </div>
+    ) : null}
+    {images && images.length > 0 ? (
+      <div className={`max-w-[85%] ${images.length > 1 ? 'grid grid-cols-2 gap-1.5' : ''}`}>
+        {images.map((img, idx) => (
+          <div key={`${img.name ?? 'img'}-${idx}`} className="overflow-hidden rounded-2xl border border-default bg-surface p-1.5">
+            <img
+              src={img.dataUrl}
+              alt={img.name ?? 'Attached image'}
+              className={`${images.length > 1 ? 'max-h-28' : 'max-h-44'} w-full rounded-xl bg-canvas object-contain`}
+            />
+          </div>
         ))}
       </div>
     ) : null}

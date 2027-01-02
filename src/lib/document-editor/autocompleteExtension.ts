@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core'
 import { isChangeOrigin } from '@tiptap/extension-collaboration'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { buildInlineMathFragment } from './mathPaste'
 
 export const AUTOCOMPLETE_DEBOUNCE_MS = 400
 const MIN_PREFIX_CHARS = 12
@@ -151,8 +152,11 @@ export const IncantlyAutocomplete = Extension.create<{
           return false
         }
         const { from } = this.editor.state.selection
-        const tr = this.editor.state.tr
-          .insertText(ghost.text, from)
+        const { fragment, hasMath } = buildInlineMathFragment(ghost.text, this.editor.state.schema)
+        const tr = (hasMath
+          ? this.editor.state.tr.replaceWith(from, from, fragment)
+          : this.editor.state.tr.insertText(ghost.text, from)
+        )
           .setMeta(META_ACCEPTED, true)
           .setMeta(META_SET, EMPTY_GHOST)
         this.editor.view.dispatch(tr)

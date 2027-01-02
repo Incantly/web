@@ -16,6 +16,7 @@ import { useCurrentUser } from '../SessionGate'
 import { useLibrary } from '@/hooks/use-library'
 import { useNavigation } from '@/hooks/use-navigation'
 import { useSpaces } from '@/hooks/use-spaces'
+import { useViewMode } from '@/hooks/use-view-mode'
 import { useWorkspaceUI } from '@/hooks/use-workspace-ui'
 import { SidePanel } from './sidePanel'
 import { SourceGlassFile } from './SourceGlassFile'
@@ -55,7 +56,7 @@ export function LibraryView() {
   const [kind, setKind] = useState<SourceKind | 'ALL'>('ALL')
   const [status, setStatus] = useState<SourceStatus | 'ALL'>('ALL')
   const [query, setQuery] = useState('')
-  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list')
+  const [viewMode, setViewMode] = useViewMode('incantly:view:library', 'list')
   const trimmedQuery = query.trim().toLowerCase()
   const visible = sources.filter((source) => {
     if (kind !== 'ALL' && source.kind !== kind) return false

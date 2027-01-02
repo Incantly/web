@@ -7,11 +7,15 @@ const KNOWN_KINDS = new Set(['editText', 'insertBlocks', 'replaceBlocks', 'delet
 /** What new content is, by its first block: "table", "list", "equation"… */
 const blockNouns: Record<string, string> = {
   table: 'table', bulletList: 'list', orderedList: 'list', checklist: 'checklist', blockquote: 'quote',
-  codeBlock: 'code', mathBlock: 'equation', image: 'image', heading: 'heading', horizontalRule: 'divider',
+  codeBlock: 'code', mathBlock: 'equation', image: 'image', figure: 'figure', heading: 'heading', horizontalRule: 'divider',
 }
 
 function contentNoun(change: Pick<ProposalChange, 'blocks' | 'texts'>, blocks: readonly unknown[] = change.blocks ?? []) {
   const types = blocks.map((block) => String((block as { type?: unknown }).type ?? ''))
+  if (blocks.length === 1 && types[0] === 'figure') {
+    const attrs = (blocks[0] as { attrs?: { spec?: { mode?: unknown } } }).attrs
+    if (attrs?.spec?.mode === 'controls') return 'controls'
+  }
   // Name the content by its main block: a heading over a list is still "a list".
   const rich = types.find((type) => blockNouns[type] && type !== 'heading' && type !== 'horizontalRule') ?? types.find((type) => blockNouns[type])
   if (rich) return blockNouns[rich]

@@ -3,7 +3,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { noteProposalsKey } from '@/hooks/use-note-suggestions'
-import { aiApi, streamJobEvents, type AiCommand, type AiJobEvent, type AiStudyTool, type ApprovalDecision, type ClarificationOption, type NoteSelection, type RunClarifyOption } from '../../../lib/api/ai'
+import { clearAttachedFigures, getAttachedFigures, overlayModeFromTool } from './figurePromptMode'
+import { aiApi, streamJobEvents, type AiCommand, type AiImageAttachment, type AiJobEvent, type AiStudyTool, type ApprovalDecision, type ClarificationOption, type NoteSelection, type RunClarifyOption } from '../../../lib/api/ai'
 import { ApiError, apiErrorMessage, isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/idempotency'
 import { poll } from '../../../lib/api/poll'
@@ -106,13 +107,20 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
           const tool = typeof ev.data?.tool === 'string' ? ev.data.tool : ''
           const figId = typeof ev.data?.figureId === 'string' ? ev.data.figureId : undefined
           if (ev.type === 'TOOL_STARTED' && (tool === 'draw_figure' || tool.includes('figure'))) {
-            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: true } }))
+            const mode = overlayModeFromTool(ev.data?.figureMode)
+            const targets = figId ? [figId] : getAttachedFigures(scopeNoteId)
+            // Only show the updating overlay on figures explicitly targeted for edit;
+            // creating a brand-new figure must never light up unrelated figures in the note.
+            for (const id of targets) {
+              window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: id, busy: true, mode } }))
+            }
           } else if (ev.type === 'TOOL_FINISHED' && (tool === 'draw_figure' || tool.includes('figure'))) {
-            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, figureId: figId, busy: false } }))
             if (scopeNoteId) void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           } else if (ev.type === 'TOOL_FINISHED' && tool === 'propose_note_edits' && scopeNoteId) {
             void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           } else if (ev.type === 'COMPLETED' && scopeNoteId) {
+            clearAttachedFigures(scopeNoteId)
+            window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, busy: false } }))
             void client.refetchQueries({ queryKey: noteProposalsKey(userId, scopeNoteId), type: 'active' })
           }
         }
@@ -147,6 +155,11 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
       if (signal.aborted) return
       update(turnId, { state: 'failed', error: errorCopy(error), progress: undefined, clarification: undefined, clarifying: undefined })
     } finally {
+      const scopeNoteId = requestNoteId()
+      if (scopeNoteId && typeof window !== 'undefined') {
+        clearAttachedFigures(scopeNoteId)
+        window.dispatchEvent(new CustomEvent('incantly:figure-ai-busy', { detail: { noteId: scopeNoteId, busy: false } }))
+      }
       if (controllers.current.get(turnId) === controller) controllers.current.delete(turnId)
     }
   }, [update, client, userId])
@@ -155,7 +168,7 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
     update(turnId, { state: 'sending', progress: 'Sending…', options: undefined, error: undefined, failureCode: undefined, job: undefined, passages: undefined, webSources: undefined, jobId: undefined, after: undefined, revealed: undefined, approvals: undefined, stateVersion: undefined, approvalError: undefined, steps: undefined, clarification: undefined, clarifying: undefined, clarifyPick: undefined, clarifyError: undefined, request })
     try {
       // One key per user action; the client reuses it for network retries of this send.
-      const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.studyTool ? { studyTool: request.studyTool } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
+      const response = await aiApi.ask({ surface: 'chat', text: request.text, scope: request.scope.scope, ...(request.command ? { command: request.command } : {}), ...(request.selection ? { selection: request.selection } : {}), ...(request.studyTool ? { studyTool: request.studyTool } : {}), ...(request.images?.length ? { images: request.images } : {}), ...(request.webSearch === undefined ? {} : request.webSearch ? { webSearch: true, webScope: request.webScope ?? 'web' } : { webSearch: false }), ...(clarified ? { clarified: true } : {}) }, newIdempotencyKey())
       if (response.outcome === 'CLARIFICATION_REQUIRED') {
         update(turnId, { state: 'clarify', options: response.options, progress: undefined })
         return
@@ -185,9 +198,9 @@ export function useAssistantChat(userId: string, scopeKey: string, threadId: str
    * its `webScope`, explicit `false` for "web off", or nothing for automatic (the server detects
    * web need from the question). The request keeps it for retries.
    */
-  const send = useCallback((text: string, scope: ScopeChoice, command?: AiCommand, selection?: NoteSelection & { quote: string }, web?: { webSearch: boolean; webScope?: Request['webScope'] }, studyTool?: AiStudyTool) => {
-    const userTurn: Turn = { id: crypto.randomUUID(), role: 'user', text, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { quote: selection.quote } : {}) }
-    const request: Request = { text, scope, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { selection: { revisionNumber: selection.revisionNumber, ranges: selection.ranges } } : {}), ...(web ? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : { webSearch: false as const }) : {}) }
+  const send = useCallback((text: string, scope: ScopeChoice, command?: AiCommand, selection?: NoteSelection & { quote: string }, web?: { webSearch: boolean; webScope?: Request['webScope'] }, studyTool?: AiStudyTool, images?: AiImageAttachment[]) => {
+    const userTurn: Turn = { id: crypto.randomUUID(), role: 'user', text, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { quote: selection.quote } : {}), ...(images?.length ? { images } : {}) }
+    const request: Request = { text, scope, ...(studyTool ? { studyTool } : {}), ...(command ? { command } : {}), ...(selection ? { selection: { revisionNumber: selection.revisionNumber, ranges: selection.ranges } } : {}), ...(images?.length ? { images } : {}), ...(web ? (web.webSearch ? { webSearch: true as const, webScope: web.webScope ?? 'web' } : { webSearch: false as const }) : {}) }
     const reply: AssistantTurn = { id: crypto.randomUUID(), role: 'assistant', state: 'sending', progress: 'Sending…', request }
     setTurns((current) => [...current, userTurn, reply])
     void dispatch(reply.id, request)

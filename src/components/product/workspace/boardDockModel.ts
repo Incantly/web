@@ -31,7 +31,7 @@ export const DRAG_SLOP = 4
 /** The grow animation. */
 export const DOCK_MS = 200
 /** The fold: starts immediately on click, glides slowly, accelerates into the hit, then rotates. */
-export const FOLD_MS = 750
+export const FOLD_MS = 220
 
 /** Leaning against the left or right wall opens vertically; top, bottom, and default open horizontally. */
 export function orientationFor(spot: DockSpot | null): DockOrientation {
