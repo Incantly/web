@@ -5,7 +5,7 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
     "postinstall": "node scripts/copy-harper-wasm.mjs",
-    "dev": "node server.mjs",
+    "dev": "NODE_ENV=development node server.mjs",
     "build": "npm run lint:next && next build",
     "build:cf": "npm run lint:next && NEXT_PUBLIC_SIGN_IN_OPEN=${NEXT_PUBLIC_SIGN_IN_OPEN:-true} NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=${NEXT_PUBLIC_GOOGLE_AUTH_ENABLED:-true} AUTH_BACKEND_URL=${AUTH_BACKEND_URL:-https://api.incantly.xyz} opennextjs-cloudflare build",
     "preview": "npm run build:cf && opennextjs-cloudflare preview",

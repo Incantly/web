@@ -3,6 +3,7 @@ import next from 'next'
 import nextEnv from '@next/env'
 import { createClientIdentity } from './server/client-identity.mjs'
 
+if (!process.env.NODE_ENV) process.env.NODE_ENV = 'development'
 const dev = process.env.NODE_ENV !== 'production'
 nextEnv.loadEnvConfig(process.cwd(), dev)
 const stamp = createClientIdentity(process.env.AUTH_PROXY_SECRET, process.env.AUTH_TRUSTED_PROXY_CIDRS)
