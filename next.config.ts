@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   // Reading it at runtime in browser code leaves it undefined even when the build env sets it.
   env: {
     NEXT_PUBLIC_GOOGLE_AUTH_ENABLED: process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED ?? 'false',
-    NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '',
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? (isDev ? '' : '0x4AAAAAAHOHPMwVW-tvLGq-'),
   },
   async headers() {
     return [
