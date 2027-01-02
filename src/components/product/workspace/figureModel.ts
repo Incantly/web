@@ -83,7 +83,36 @@ export function fitChartViewportIfNeeded(app: MountedApp): boolean {
     }
   }
 
-  if (!hasChart || !(x0 < x1) || !(y0 < y1)) return false
+  if (!hasChart) {
+    // Also stretch @view for probability density curves & regression plots (where X and Y have different units/scales)
+    const hasStretchedView = objects.some((obj) => {
+      if (obj.style?.shown === false || obj.cell?.defined === false) return false
+      const v = obj.cell?.value as { schema?: string; kind?: string; spec?: unknown } | undefined
+      if (!v) return false
+      if (v.schema === 'Fit' || v.kind === 'region') return true
+      return Boolean(v.spec && typeof v.spec === 'object' && 'pdf' in (v.spec as Record<string, unknown>))
+    })
+    if (hasStretchedView) {
+      const view = (app as unknown as { view?: { get?: () => { x0: number; x1: number; y0: number; y1: number } } }).view?.get?.()
+      if (view && Number.isFinite(view.x0) && Number.isFinite(view.x1) && view.x0 < view.x1 && view.y0 < view.y1) {
+        const box = { x0: view.x0, x1: view.x1, y0: view.y0, y1: view.y1 }
+        const applyFit = () => {
+          if (app.destroyed) return
+          fit.call(graph!.viewport, box, 24, true)
+          graph?.redraw?.()
+          graph?.paint?.()
+        }
+        applyFit()
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(applyFit)
+          window.setTimeout(applyFit, 80)
+        }
+        return true
+      }
+    }
+    return false
+  }
+  if (!(x0 < x1) || !(y0 < y1)) return false
   const box = { x0, x1, y0, y1 }
   const applyFit = () => {
     if (app.destroyed) return
